@@ -154,9 +154,10 @@ void CWunderlandAppList::Reset()
     DrawDeferred();
     }
 
-void CWunderlandAppList::AppendL(const TDesC& aName, const TDesC& aSubtitle, TInt aRating)
+void CWunderlandAppList::AppendL(const TDesC& aName, const TDesC& aSubtitle, TInt aRating, TInt aId)
     {
     TItem item;
+    item.iId = aId;
     item.iName = aName.Left(item.iName.MaxLength());
     item.iSubtitle = aSubtitle.Left(item.iSubtitle.MaxLength());
     item.iRating = aRating < 0 ? 0 : (aRating > KMaxStars ? KMaxStars : aRating);
@@ -184,10 +185,59 @@ void CWunderlandAppList::SetIcon(TInt aIndex, CFbsBitmap* aBitmap, CFbsBitmap* a
     DrawDeferred();
     }
 
+TInt CWunderlandAppList::ItemId(TInt aIndex) const
+    {
+    return aIndex >= 0 && aIndex < iItems.Count() ? iItems[aIndex].iId : 0;
+    }
+
+const TDesC& CWunderlandAppList::ItemName(TInt aIndex) const
+    {
+    if (aIndex < 0 || aIndex >= iItems.Count())
+        {
+        return KNullDesC;
+        }
+    return iItems[aIndex].iName;
+    }
+
 TSize CWunderlandAppList::IconSize() const
     {
     const TInt size = RowHeight() - 2 * Px(KIconPad);
     return TSize(size, size);
+    }
+
+TSize CWunderlandAppList::IconSize(TInt /*aRow*/, const TSize& /*aImageSize*/) const
+    {
+    return IconSize();   // every row's icon is the same square
+    }
+
+void CWunderlandAppList::SetHeader(MWunderlandAppListHeader* aHeader)
+    {
+    iHeader = aHeader;
+    HeaderChanged();
+    }
+
+void CWunderlandAppList::HeaderChanged()
+    {
+    SetScroll(iScrollY);   // the content height changed
+    DrawDeferred();
+    }
+
+void CWunderlandAppList::ScrollToShow(TInt aTop, TInt aBottom)
+    {
+    if (aTop < iScrollY)
+        {
+        SetScroll(aTop);
+        }
+    else if (aBottom > iScrollY + Rect().Height())
+        {
+        const TInt scroll = aBottom - Rect().Height();
+        SetScroll(scroll > aTop ? aTop : scroll);
+        }
+    }
+
+void CWunderlandAppList::ScrollToTop()
+    {
+    SetScroll(0);
     }
 
 TInt CWunderlandAppList::FirstVisible() const
@@ -373,9 +423,14 @@ TInt CWunderlandAppList::BoxRows() const
     return rows > 0 ? rows : 1;
     }
 
+TInt CWunderlandAppList::HeaderHeight() const
+    {
+    return iHeader ? iHeader->HeaderHeight() : 0;
+    }
+
 TInt CWunderlandAppList::RowsTop() const
     {
-    TInt top = Px(KMargin) + KBorder;
+    TInt top = HeaderHeight() + Px(KMargin) + KBorder;
     if (iTitle.Length() > 0)
         {
         top += TitleFont()->HeightInPixels() + Px(KTitleGap);
@@ -453,8 +508,9 @@ void CWunderlandAppList::SetScroll(TInt aScrollY)
 void CWunderlandAppList::EnsureVisible(TInt aIndex)
     {
     const TInt rowH = RowHeight();
-    // The first row brings the title back; the last one the margin under the box.
-    const TInt top = aIndex == 0 ? 0 : RowsTop() + aIndex * rowH;
+    // The first row brings the title back (not the header above it); the
+    // last one the margin under the box.
+    const TInt top = aIndex == 0 ? HeaderHeight() : RowsTop() + aIndex * rowH;
     // On the last row, also show the loading row under it
     const TInt shown = aIndex + (aIndex == Count() - 1 && iLoadState != ELoadDone ? 2 : 1);
     const TInt bottom = shown >= RowCount() ? ContentHeight() : RowsTop() + shown * rowH;
@@ -519,6 +575,13 @@ void CWunderlandAppList::HandlePointerEventL(const TPointerEvent& aPointerEvent)
             if (!iDragged)
                 {
                 const TInt item = ItemAt(pos);
+                const TPoint inContent(pos.iX - Rect().iTl.iX, pos.iY - Rect().iTl.iY + iScrollY);
+                if (iHeader && Rect().Contains(pos) && inContent.iY < HeaderHeight())
+                    {
+                    iDragged = EFalse;
+                    iHeader->HandleHeaderTapL(inContent);
+                    break;
+                    }
                 if (item >= 0)
                     {
                     SetHighlighted(item);
@@ -550,7 +613,17 @@ void CWunderlandAppList::Draw(const TRect& /*aRect*/) const
     gc.SetBrushColor(KBackgroundColor());
     gc.DrawRect(rect);
 
-    const TInt top = rect.iTl.iY - iScrollY;   // of the content
+    TInt top = rect.iTl.iY - iScrollY;   // of the content
+    if (iHeader)
+        {
+        const TInt headerH = HeaderHeight();
+        const TRect header(rect.iTl.iX, top, rect.iBr.iX, top + headerH);
+        if (header.iBr.iY > rect.iTl.iY)   // else scrolled off the top
+            {
+            iHeader->DrawHeader(gc, header);
+            }
+        top += headerH;   // the title and the box follow it
+        }
     if (iTitle.Length() > 0)
         {
         const CFont* font = TitleFont();
@@ -571,8 +644,9 @@ void CWunderlandAppList::Draw(const TRect& /*aRect*/) const
     // The white box with its outline; the rows go inside
     const TInt rowH = RowHeight();
     const TInt boxRows = BoxRows();
-    const TRect box(rect.iTl.iX + Px(KMargin), top + RowsTop() - KBorder,
-                    rect.iBr.iX - Px(KMargin), top + RowsTop() + boxRows * rowH + KBorder);
+    const TInt rowsTop = rect.iTl.iY - iScrollY + RowsTop();
+    const TRect box(rect.iTl.iX + Px(KMargin), rowsTop - KBorder,
+                    rect.iBr.iX - Px(KMargin), rowsTop + boxRows * rowH + KBorder);
     gc.SetPenStyle(CGraphicsContext::ESolidPen);
     gc.SetPenColor(KBorderColor());
     gc.SetBrushStyle(CGraphicsContext::ESolidBrush);

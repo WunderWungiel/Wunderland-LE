@@ -26,6 +26,7 @@ SOURCE            WunderlandSearchPage.cpp
 SOURCE            WunderlandSearchResultsPage.cpp
 SOURCE            WunderlandContentTypePage.cpp
 SOURCE            WunderlandContentListPage.cpp
+SOURCE            WunderlandItemPage.cpp
 SOURCE            WunderlandDrawUtils.cpp
 SOURCE            WunderlandJson.cpp
 SOURCE            WunderlandApiTypes.cpp

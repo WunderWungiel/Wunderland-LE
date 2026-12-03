@@ -14,6 +14,9 @@ with typed views in `inc/WunderlandApiTypes.h`.
   (`GET /content?category=` / `?type=`, page by page, `CWunderlandContentListPage`) and the search
   results (`GET /content?q=`, page by page). All entry lists show icons (`icon_url`, PNG, fetched through
   `StartFileL` and decoded/scaled by `CWunderlandIconLoader`).
+- An entry opens its item page (`CWunderlandItemPage`): details from `GET /content/{id}` (icon and
+  JPEG screenshots through the same icon loader), related items from `GET /content/{id}/related`.
+  Install state is a placeholder; Download, the description's ">>" and the screenshots do nothing yet.
 
 **Read `.claude/rules/symbian-cpp.md` and `docs/symbian-cpp-docs/AGENTS.md` before touching code.**
 

@@ -11,6 +11,7 @@
 #include "WunderlandContentListPage.h"
 #include "WunderlandContentTypePage.h"
 #include "WunderlandDrawUtils.h"
+#include "WunderlandItemPage.h"
 #include "WunderlandLE_0xE4F76EAD.rsg"
 #include "WunderlandSearchPage.h"
 #include "WunderlandSearchResultsPage.h"
@@ -23,6 +24,9 @@ namespace
     const TInt KTooltipTimeout = 1000000;   // microseconds the tab tooltip stays up
     const TInt KPageSize = 10;              // entries per loaded page (the API's default)
     const TInt KReferenceMaxAge = 1;        // hours categories are kept (the API's max-age)
+    const TInt KRelatedLimit = 10;          // related items asked for (the API's default)
+    const TInt KMaxItemHistory = 20;        // item pages Back can return to
+    const TInt KItemTitleGranularity = 4;
 
     _LIT(KLoadingText, "Loading...");
     _LIT(KLoadFailedText, "Loading failed. Press down or tap to retry");
@@ -44,7 +48,7 @@ CWunderlandContainer* CWunderlandContainer::NewL(const TRect& aRect)
     }
 
 CWunderlandContainer::CWunderlandContainer()
-    : iOverlay(EOverlayNone), iOpenType(-1), iListType(-1), iCategoriesWanted(-1),
+    : iOverlay(EOverlayNone), iItemReturn(EOverlayNone), iItemReturnRow(-1), iOpenType(-1), iListType(-1), iCategoriesWanted(-1),
       iCategoriesLoading(-1)
     {
     }
@@ -94,8 +98,15 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iContentTypePage->MakeVisible(EFalse);
     iResultsPage = CWunderlandSearchResultsPage::NewL(*this, *this);
     iResultsPage->MakeVisible(EFalse);
+    iResultsPage->SetObserver(this);
     iListPage = CWunderlandContentListPage::NewL(*this);
     iListPage->MakeVisible(EFalse);
+    iListPage->List().SetObserver(this);
+    iItemPage = CWunderlandItemPage::NewL(*this);
+    iItemPage->MakeVisible(EFalse);
+    iItemPage->SetObserver(this);
+    iItemPage->SetRetryObserver(this);
+    iItemTitles = new (ELeave) CDesCArrayFlat(KItemTitleGranularity);
     iTooltip = CWunderlandTooltip::NewL(*this);
     iTooltip->MakeVisible(EFalse);
     iTooltipTimer = CPeriodic::NewL(CActive::EPriorityStandard);
@@ -103,6 +114,8 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iHomeIcons = CWunderlandIconLoader::NewL(*iAppList, *iApi, *this);
     iResultsIcons = CWunderlandIconLoader::NewL(iResultsPage->List(), *iApi, *this);
     iListIcons = CWunderlandIconLoader::NewL(iListPage->List(), *iApi, *this);
+    iItemIcons = CWunderlandIconLoader::NewL(*iItemPage, *iApi, *this);
+    iRelatedIcons = CWunderlandIconLoader::NewL(iItemPage->List(), *iApi, *this);
     EnableDragEvents();   // touch scrolling of the list
 
     iHomeFeed.iList = iAppList;
@@ -111,9 +124,12 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iResultsFeed.iIcons = iResultsIcons;
     iListFeed.iList = &iListPage->List();
     iListFeed.iIcons = iListIcons;
+    iRelatedFeed.iList = &iItemPage->List();
+    iRelatedFeed.iIcons = iRelatedIcons;
     iAppList->SetLoader(this);
     iResultsPage->List().SetLoader(this);
     iListPage->List().SetLoader(this);
+    iRelatedFeed.iList->SetLoader(this);
 
     UpdatePage();
 
@@ -131,6 +147,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iContentTypePage->ActivateL();
     iResultsPage->ActivateL();
     iListPage->ActivateL();
+    iItemPage->ActivateL();
     }
 
 CWunderlandContainer::~CWunderlandContainer()
@@ -138,6 +155,8 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iResultsIcons;   // uses iApi and the results list
     delete iHomeIcons;      // uses iApi and the Home list
     delete iListIcons;      // uses iApi and the entry list
+    delete iItemIcons;      // uses iApi and the item page
+    delete iRelatedIcons;   // uses iApi and the related items
     delete iApi;   // cancels a request, so no callback reaches a half-deleted container
     iContentTypes.ResetAndDestroy();
     delete iLatestUrl;
@@ -147,6 +166,9 @@ CWunderlandContainer::~CWunderlandContainer()
         }
     delete iTooltipTimer;
     delete iTooltip;
+    iItemIds.Close();
+    delete iItemTitles;
+    delete iItemPage;
     delete iListPage;
     delete iResultsPage;
     delete iContentTypePage;
@@ -172,6 +194,10 @@ CWunderlandContainer::TFeed* CWunderlandContainer::FeedFor(const CWunderlandAppL
     if (&aList == iListFeed.iList)
         {
         return &iListFeed;
+        }
+    if (&aList == iRelatedFeed.iList)
+        {
+        return &iRelatedFeed;
         }
     return NULL;
     }
@@ -216,8 +242,9 @@ void CWunderlandContainer::StartNextLoad()
     if (!feed || !feed->iWanted)
         {
         feed = NULL;
-        TFeed* const others[] = { &iHomeFeed, &iListFeed, &iResultsFeed };
-        for (TInt i = 0; i < 3 && !feed; ++i)
+        TFeed* const others[] = { &iHomeFeed, &iListFeed, &iResultsFeed, &iRelatedFeed };
+        const TInt count = sizeof(others) / sizeof(others[0]);
+        for (TInt i = 0; i < count && !feed; ++i)
             {
             if (others[i]->iWanted)
                 {
@@ -243,7 +270,8 @@ void CWunderlandContainer::StartNextLoad()
 
 // Search results: GET /content?q=&page=&per_page=. An entry list:
 // GET /content?category= (the category's own type is implied; sending the
-// type too only risks a 400) or ?type=. Home: links.latest with
+// type too only risks a 400) or ?type=. Related items: GET
+// /content/{id}/related, one page. Home: links.latest with
 // &page=&per_page= added, as the API asks (never a path of our own); before
 // the first page GET / for the link, after which Home's page is wanted again
 // (ServerInfoLoadedL). Both are answered in ApiResponseL().
@@ -263,6 +291,16 @@ void CWunderlandContainer::StartLoadL(TFeed& aFeed)
         ptr.AppendFormat(KPageParams, aFeed.iNextPage + 1, KPageSize);   // the API counts pages from 1
         iApi->StartUrlL(*url, EWunderlandApiContentList);
         CleanupStack::PopAndDestroy(url);
+        return;
+        }
+    if (&aFeed == &iRelatedFeed)
+        {
+        const TInt id = ItemId();
+        if (id <= 0)
+            {
+            User::Leave(KErrNotFound);   // the item page was closed
+            }
+        iApi->StartRelatedL(id, KNullDesC, KRelatedLimit);
         return;
         }
     TWunderlandContentQuery query;
@@ -305,7 +343,7 @@ void CWunderlandContainer::ServerInfoLoadedL(const CWunderlandApiResponse& aResp
     iLatestUrl = url;
     }
 
-// One page of GET /content: a row per item (title, category, whole stars),
+// One page of GET /content (or the related items): a row per item (title, category, whole stars),
 // its icon queued. A leave keeps iNextPage, so a retry asks for the same
 // page again.
 void CWunderlandContainer::ContentPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse)
@@ -321,13 +359,14 @@ void CWunderlandContainer::ContentPageLoadedL(TFeed& aFeed, const CWunderlandApi
             {
             continue;   // not a content object
             }
-        list.AppendL(item.Title(), item.CategoryName(), item.Rating().Rounded());
+        list.AppendL(item.Title(), item.CategoryName(), item.Rating().Rounded(), item.Id());
         // Optional: without it the row keeps its placeholder
         TRAP_IGNORE(aFeed.iIcons->AddL(list.Count() - 1, item.IconUrl()));
         }
     aFeed.iIcons->Resume();   // the connection works again
     ++aFeed.iNextPage;
-    // An empty page is past the end, whatever meta says
+    // An empty page is past the end, whatever meta says. The related items
+    // have no pages (meta has no total_pages: no next page).
     list.SetMoreAvailable(count > 0 && aResponse.Meta().HasNextPage());
     if (first)
         {
@@ -354,6 +393,10 @@ void CWunderlandContainer::FocusFirstRow(TFeed& aFeed)
             iListPage->SetHighlighted(0);
             }
         }
+    else if (&aFeed == &iRelatedFeed)
+        {
+        // The item page highlights its Download button once its details are in
+        }
     else if (iOverlay == EOverlaySearchResults && iResultsPage->Highlighted() < 0)
         {
         // First result, or the search bar when there are none
@@ -369,6 +412,8 @@ CWunderlandContainer::TFeed* CWunderlandContainer::OpenFeed()
             return &iResultsFeed;
         case EOverlayContentList:
             return &iListFeed;
+        case EOverlayItem:
+            return &iRelatedFeed;
         default:
             return NULL;
         }
@@ -378,6 +423,10 @@ CWunderlandContainer::TFeed* CWunderlandContainer::OpenFeed()
 // is open; Home's otherwise, and after the open list's are done.
 void CWunderlandContainer::StartNextIconL()
     {
+    if (iOverlay == EOverlayItem && iItemIcons->StartNextL())
+        {
+        return;   // the item's icon and screenshots before its related items
+        }
     TFeed* feed = OpenFeed();
     if (feed && feed->iIcons->StartNextL())
         {
@@ -391,8 +440,9 @@ void CWunderlandContainer::StartNextIconL()
 //
 // The client runs one request at a time, shared with the pages of Home and
 // the search results and their icons. StartNextRequest() starts whatever
-// waits, in this order: the categories of the open content type page, the
-// content types, a list's page (StartNextLoad), then an icon. A running
+// waits, in this order: the open item page's details, the categories of the
+// open content type page, the content types, a list's page (StartNextLoad),
+// then an icon. A running
 // request isn't cancelled for another one, except categories of a type whose
 // page was left for another type's page.
 // No platform filter yet: the user can't pick one, so the counts, the
@@ -424,6 +474,7 @@ void CWunderlandContainer::LoadContentTypesL()
 // idle. A failure to start shows on the page it was for.
 void CWunderlandContainer::StartNextRequest()
     {
+    LoadItem();
     if (iCategoriesWanted >= iContentTypes.Count())
         {
         iCategoriesWanted = -1;   // the content types were reloaded meanwhile
@@ -495,7 +546,19 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
                 }
             break;
             }
+        case EWunderlandApiContent:
+            {
+            const TInt id = iItemLoading;
+            iItemLoading = 0;
+            TRAPD(err, ItemLoadedL(id, aResponse));
+            if (err != KErrNone)
+                {
+                ShowItemFailed(id);
+                }
+            break;
+            }
         case EWunderlandApiContentList:
+        case EWunderlandApiRelated:
             {
             TFeed* feed = iLoading;
             if (feed)
@@ -535,6 +598,8 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             }
         case EWunderlandApiFile:
             // Each loader ignores a response to a request it didn't start
+            iItemIcons->HandleResponse(aResponse);
+            iRelatedIcons->HandleResponse(aResponse);
             iResultsIcons->HandleResponse(aResponse);
             iListIcons->HandleResponse(aResponse);
             iHomeIcons->HandleResponse(aResponse);
@@ -680,6 +745,10 @@ void CWunderlandContainer::HandleRetryL(CCoeControl& aPage)
         {
         RetryOpenPageL();
         }
+    else if (&aPage == iItemPage)
+        {
+        RetryItemL();
+        }
     }
 
 void CWunderlandContainer::HandleBackL()
@@ -694,6 +763,9 @@ void CWunderlandContainer::HandleBackL()
             break;
         case EOverlaySearchResults:
             CloseSearchResultsL();
+            break;
+        case EOverlayItem:
+            CloseItemL();
             break;
         default:
             break;
@@ -884,6 +956,211 @@ void CWunderlandContainer::CloseSearchResultsL()
     DrawDeferred();
     }
 
+// ---------------------------------------------------------------------------
+// Item pages
+
+TInt CWunderlandContainer::ItemId() const
+    {
+    if (iOverlay != EOverlayItem || iItemIds.Count() == 0)
+        {
+        return 0;
+        }
+    return iItemIds[iItemIds.Count() - 1];
+    }
+
+void CWunderlandContainer::OpenItemL(const CWunderlandAppList& aList, TInt aRow)
+    {
+    const TInt id = aList.ItemId(aRow);
+    if (id > 0)
+        {
+        OpenItemL(id, aList.ItemName(aRow));
+        }
+    }
+
+// The first item page covers the list it was opened from (Home, an entry
+// list or the search results), which stays underneath with its row
+// highlighted, ready for Back. Items opened from the related items go on
+// top of the history.
+void CWunderlandContainer::OpenItemL(TInt aId, const TDesC& aTitle)
+    {
+    if (iOverlay != EOverlayItem)
+        {
+        iItemIds.Reset();
+        iItemTitles->Reset();
+        }
+    else if (iItemIds.Count() >= KMaxItemHistory)
+        {
+        iItemIds.Remove(0);   // the oldest can't be returned to any more
+        iItemTitles->Delete(0);
+        }
+    iItemIds.AppendL(aId);
+    TRAPD(err, iItemTitles->AppendL(aTitle));
+    if (err != KErrNone)
+        {
+        iItemIds.Remove(iItemIds.Count() - 1);   // keeps the two in step
+        User::Leave(err);
+        }
+
+    if (iOverlay != EOverlayItem)
+        {
+        iItemReturn = iOverlay;
+        switch (iOverlay)
+            {
+            case EOverlayContentList:
+                iItemReturnRow = iListPage->Highlighted();
+                iListPage->MakeVisible(EFalse);
+                break;
+            case EOverlaySearchResults:
+                iItemReturnRow = iResultsPage->Highlighted();
+                iResultsPage->SetHighlighted(-1);   // drops the search bar's focus
+                iResultsPage->MakeVisible(EFalse);
+                break;
+            default:   // Home
+                iItemReturn = EOverlayNone;
+                iItemReturnRow = iAppList->Highlighted();
+                SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_STOREMENU_BACK);
+                HideTooltip();
+                break;
+            }
+        iOverlay = EOverlayItem;
+        iItemPage->MakeVisible(ETrue);
+        }
+    ShowItemL();
+    }
+
+// Shows the last item of the history, from its name only, and loads its
+// details and related items (anything still loading for the one shown
+// before is dropped).
+void CWunderlandContainer::ShowItemL()
+    {
+    const TInt last = iItemIds.Count() - 1;
+    if (last < 0)
+        {
+        return;
+        }
+    iItemIcons->Reset();   // cancels its request, if one runs
+    if (iItemLoading > 0)
+        {
+        iApi->CancelRequest();   // the running request is the old item's details
+        iItemLoading = 0;
+        }
+    iItemPage->ResetL(iItemTitles->MdcaPoint(last));
+    iItemWanted = iItemIds[last];
+    ResetFeed(iRelatedFeed);   // starts the details first (StartNextRequest)
+    DrawDeferred();
+    }
+
+void CWunderlandContainer::CloseItemL()
+    {
+    if (iOverlay != EOverlayItem)
+        {
+        return;
+        }
+    if (iItemIds.Count() > 1)
+        {
+        iItemIds.Remove(iItemIds.Count() - 1);
+        iItemTitles->Delete(iItemTitles->Count() - 1);
+        ShowItemL();   // loaded again: only the ids are kept
+        return;
+        }
+    // Leaving the item pages: their loads stop
+    iItemWanted = 0;
+    if (iItemLoading > 0)
+        {
+        iApi->CancelRequest();
+        iItemLoading = 0;
+        }
+    iItemIcons->Reset();
+    iItemIds.Reset();
+    iItemTitles->Reset();
+    iItemPage->SetHighlighted(-1);
+    iItemPage->MakeVisible(EFalse);
+    iOverlay = iItemReturn;
+    switch (iItemReturn)
+        {
+        case EOverlayContentList:
+            iListPage->MakeVisible(ETrue);
+            iListPage->SetHighlighted(iItemReturnRow);
+            break;
+        case EOverlaySearchResults:
+            iResultsPage->MakeVisible(ETrue);
+            iResultsPage->SetHighlighted(iItemReturnRow);
+            break;
+        default:   // Home
+            SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_EXIT);
+            iTabBar->SetBarFocused(EFalse);
+            iAppList->SetHighlighted(iItemReturnRow);
+            break;
+        }
+    StartNextRequest();   // the cancelled request may have kept something waiting
+    DrawDeferred();
+    }
+
+// Starts the open item's details if they wait and the client is idle.
+void CWunderlandContainer::LoadItem()
+    {
+    if (iItemWanted <= 0 || iApi->IsBusy())
+        {
+        return;
+        }
+    const TInt id = iItemWanted;
+    iItemWanted = 0;
+    TRAPD(err, iApi->StartContentL(id));
+    if (err == KErrNone)
+        {
+        iItemLoading = id;
+        }
+    else
+        {
+        ShowItemFailed(id);
+        }
+    }
+
+// GET /content/{id}: the details, then the icon and screenshots to load.
+// A response for an item no longer shown is dropped.
+void CWunderlandContainer::ItemLoadedL(TInt aId, const CWunderlandApiResponse& aResponse)
+    {
+    if (aId <= 0 || aId != ItemId())
+        {
+        return;
+        }
+    User::LeaveIfError(aResponse.Error());
+    const TWunderlandContent item(aResponse.Data());
+    if (!item.IsValid())
+        {
+        User::Leave(KErrCorrupt);
+        }
+    iItemPage->SetContentL(item);
+    // Optional: without them the placeholders stay
+    TRAP_IGNORE(iItemIcons->AddL(CWunderlandItemPage::KIconRow, item.IconUrl()));
+    const TInt shots = iItemPage->ScreenshotCount();
+    for (TInt i = 0; i < shots; ++i)
+        {
+        TRAP_IGNORE(iItemIcons->AddL(CWunderlandItemPage::KFirstScreenshotRow + i, item.ScreenshotUrl(i)));
+        }
+    iItemIcons->Resume();   // the connection works again
+    }
+
+void CWunderlandContainer::ShowItemFailed(TInt aId)
+    {
+    if (aId > 0 && aId == ItemId())
+        {
+        TRAP_IGNORE(iItemPage->SetLoadFailedL());
+        }
+    }
+
+TBool CWunderlandContainer::RetryItemL()
+    {
+    if (iOverlay != EOverlayItem || !iItemPage->CanRetry() || iItemWanted > 0 || iItemLoading > 0)
+        {
+        return EFalse;
+        }
+    iItemPage->ResetL(iItemTitles->MdcaPoint(iItemTitles->Count() - 1));
+    iItemWanted = ItemId();
+    StartNextRequest();
+    return ETrue;
+    }
+
 void CWunderlandContainer::SetSoftkeysL(TInt aResourceId)
     {
     CEikButtonGroupContainer* cba = CEikButtonGroupContainer::Current();
@@ -1048,6 +1325,7 @@ void CWunderlandContainer::SizeChanged()
     iContentTypePage->SetRect(rect);   // no tab bar over them
     iResultsPage->SetRect(rect);
     iListPage->SetRect(rect);
+    iItemPage->SetRect(rect);
     TRAP_IGNORE(UpdateTooltipL(EFalse));   // only leaves on OOM; the old tooltip stays
     }
 
@@ -1084,6 +1362,8 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
                 return iContentTypePage;
             case EOverlayContentList:
                 return iListPage;
+            case EOverlayItem:
+                return iItemPage;
             default:
                 return iResultsPage;
             }
@@ -1129,6 +1409,22 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
             {
             OpenContentTypeL(iCategoryList->Highlighted());   // one tap opens, like Ovi Store
             }
+        else if (aControl == iAppList)
+            {
+            OpenItemL(*iAppList, iAppList->Highlighted());   // one tap opens
+            }
+        }
+    else if (aControl == &iListPage->List())
+        {
+        OpenItemL(iListPage->List(), iListPage->List().Highlighted());
+        }
+    else if (aControl == iResultsPage)
+        {
+        OpenItemL(iResultsPage->List(), iResultsPage->List().Highlighted());
+        }
+    else if (aControl == iItemPage)
+        {
+        OpenItemL(iItemPage->List(), iItemPage->List().Highlighted());   // a related item
         }
     else if (aControl == iContentTypePage)
         {
@@ -1171,10 +1467,14 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
         }
     if (iOverlay == EOverlaySearchResults)
         {
-        // Up/down through the bar and the results; Back is the right softkey.
-        // TODO: OK opens the highlighted entry.
+        // Up/down through the bar and the results, OK opens a result; Back
+        // is the right softkey.
         switch (aKeyEvent.iCode)
             {
+            case EKeyOK:
+            case EKeyEnter:
+                OpenItemL(iResultsPage->List(), iResultsPage->List().Highlighted());
+                return EKeyWasConsumed;
             case EKeyDownArrow:
             case EKeyUpArrow:
                 if (iResultsPage->Highlighted() < 0)
@@ -1193,10 +1493,13 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
         }
     if (iOverlay == EOverlayContentList)
         {
-        // Entry list: up/down only; Back is the right softkey.
-        // TODO: OK opens the highlighted entry.
+        // Entry list: up/down, OK opens the entry; Back is the right softkey.
         switch (aKeyEvent.iCode)
             {
+            case EKeyOK:
+            case EKeyEnter:
+                OpenItemL(iListPage->List(), iListPage->List().Highlighted());
+                return EKeyWasConsumed;
             case EKeyDownArrow:
             case EKeyUpArrow:
                 if (iListPage->Highlighted() < 0)
@@ -1209,6 +1512,45 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                     iListPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);
                     }
                 return EKeyWasConsumed;
+            default:
+                return EKeyWasNotConsumed;
+            }
+        }
+    if (iOverlay == EOverlayItem)
+        {
+        // Item page: up/down through Download, the description and the
+        // related items; OK opens a related item (Download and ">>" do
+        // nothing yet). Back is the right softkey.
+        switch (aKeyEvent.iCode)
+            {
+            case EKeyOK:
+            case EKeyEnter:
+                OpenItemL(iItemPage->List(), iItemPage->List().Highlighted());
+                return EKeyWasConsumed;
+            case EKeyDownArrow:
+            case EKeyUpArrow:
+                {
+                const TBool down = (aKeyEvent.iCode == EKeyDownArrow);
+                TBool moved = EFalse;
+                if (iItemPage->Highlighted() < 0)
+                    {
+                    if (iItemPage->Count() > 0)
+                        {
+                        iItemPage->SetHighlighted(0);
+                        moved = ETrue;
+                        }
+                    }
+                else
+                    {
+                    // No wrapping. Down on the last related item retries a failed page.
+                    moved = iItemPage->MoveHighlight(down ? 1 : -1);
+                    }
+                if (!moved && down)
+                    {
+                    RetryItemL();   // failed details
+                    }
+                return EKeyWasConsumed;
+                }
             default:
                 return EKeyWasNotConsumed;
             }
@@ -1270,6 +1612,11 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
             if (iTabBar->Active() == CWunderlandTabBar::ETabCategories && Page().Highlighted() >= 0)
                 {
                 OpenContentTypeL(Page().Highlighted());
+                return EKeyWasConsumed;
+                }
+            if (iTabBar->Active() == CWunderlandTabBar::ETabHome && iAppList->Highlighted() >= 0)
+                {
+                OpenItemL(*iAppList, iAppList->Highlighted());
                 return EKeyWasConsumed;
                 }
             return EKeyWasNotConsumed;

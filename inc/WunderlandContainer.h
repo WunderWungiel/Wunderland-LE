@@ -16,6 +16,7 @@ class CWunderlandSearchPage;
 class CWunderlandContentTypePage;
 class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
+class CWunderlandItemPage;
 class MWunderlandPage;
 
 // Main view: icon tab bar (Home / Categories / Search) on top, the page of
@@ -28,6 +29,11 @@ class MWunderlandPage;
 // search results after a search. Back returns to where they were opened
 // from. A type without categories opens its entries straight from the
 // Categories tab.
+// An entry of any list (Home, an entry list, the search results, or the
+// related items of an item page) opens its item page, also full-screen:
+// its details from GET /content/{id}, its related items from
+// GET /content/{id}/related. Back goes through the item pages opened from
+// each other's related items, then to the list the first one came from.
 // The Home list, the entry lists and the search results load page by page
 // (KPageSize entries) from the store API as the user scrolls, one page
 // request at a time: Home from links.latest of GET / (the store's home list,
@@ -103,6 +109,16 @@ private:
     void CloseContentListL();           // back to where it was opened from
     void OpenSearchResultsL(const TDesC& aQuery);
     void CloseSearchResultsL();         // back to the Search tab
+    // Item pages. aRow of aList: does nothing for a row without an id.
+    void OpenItemL(const CWunderlandAppList& aList, TInt aRow);
+    void OpenItemL(TInt aId, const TDesC& aTitle);   // on top of the history
+    void ShowItemL();                   // the history's last entry; loads it
+    void CloseItemL();                  // back one item, or to the list it came from
+    TInt ItemId() const;                // of the open item page; 0: none
+    void LoadItem();                    // the open item's details, when the client is idle
+    void ItemLoadedL(TInt aId, const CWunderlandApiResponse& aResponse);
+    void ShowItemFailed(TInt aId);      // on its page, if still open
+    TBool RetryItemL();                 // EFalse if the details didn't fail
     static void SetSoftkeysL(TInt aResourceId);
 
     TRect ContentRect() const;    // below the tab bar
@@ -118,7 +134,8 @@ private:
     // A list filled page by page: what has been loaded and what it wants.
     // A page is iNextPage+1 of links.latest (Home), of GET /content?type=
     // or ?category= (an entry list) or of GET /content?q= (results),
-    // KPageSize entries; "more" is meta's HasNextPage().
+    // KPageSize entries; "more" is meta's HasNextPage(). The related items
+    // come in one page.
     class TFeed
         {
     public:
@@ -145,14 +162,23 @@ private:
     CWunderlandContentTypePage* iContentTypePage;   // owned
     CWunderlandSearchResultsPage* iResultsPage;     // owned
     CWunderlandContentListPage* iListPage;          // owned
+    CWunderlandItemPage* iItemPage;                 // owned
     enum TOverlay
         {
         EOverlayNone,
         EOverlayContentType,
         EOverlayContentList,
-        EOverlaySearchResults
+        EOverlaySearchResults,
+        EOverlayItem
         };
     TOverlay iOverlay;               // full-screen page over the tabs, if any
+    // Item pages opened, oldest first; the last one is shown. Back drops it.
+    RArray<TInt> iItemIds;
+    CDesCArrayFlat* iItemTitles;     // owned; parallel to iItemIds: the names to show until loaded
+    TOverlay iItemReturn;            // what the first item page was opened from
+    TInt iItemReturnRow;             // its highlighted row then (its own numbering)
+    TInt iItemWanted;                // id whose details wait for the client; 0: none
+    TInt iItemLoading;               // id whose details are on the way; 0: none
     TInt iOpenType;                  // content type shown on iContentTypePage; -1: none
     // Of iListFeed: content type (index into iContentTypes) and category id
     // (0: the whole type). iListFromType: opened from iContentTypePage (Back
@@ -165,6 +191,7 @@ private:
     TFeed iHomeFeed;
     TFeed iResultsFeed;
     TFeed iListFeed;
+    TFeed iRelatedFeed;              // of the open item page
     TFeed* iLoading;                 // the feed whose request is on the way; NULL: none
     TBuf<KWunderlandMaxQuery> iSearchQuery;   // of iResultsFeed
     // links.latest of GET /: Home's list. NULL until read; empty if the
@@ -192,6 +219,8 @@ private:
     CWunderlandIconLoader* iHomeIcons;      // owned; icons of the Home list
     CWunderlandIconLoader* iResultsIcons;   // owned; icons of the search results
     CWunderlandIconLoader* iListIcons;      // owned; icons of iListPage
+    CWunderlandIconLoader* iItemIcons;      // owned; icon and screenshots of iItemPage
+    CWunderlandIconLoader* iRelatedIcons;   // owned; icons of iItemPage's related items
     RPointerArray<CContentType> iContentTypes;   // owned; in the server's order
     TBool iContentTypesFailed;       // the Categories tab shows the retry line
     TBool iContentTypesWanted;       // to start once the client is idle

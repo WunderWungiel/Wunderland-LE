@@ -2,13 +2,12 @@
 #include <fbs.h>
 #include <imageconversion.h>
 #include "WunderlandApiClient.h"
-#include "WunderlandAppList.h"
 #include "WunderlandIconLoader.h"
 
 namespace
     {
     const TInt KMaxReduction = 3;          // ICL decoders reduce by 1/2, 1/4, 1/8
-    const TInt KMaxDecodedSide = 1024;     // bigger (after reduction): not an icon
+    const TInt KMaxDecodedSide = 1024;     // bigger (after reduction): too big to scale
     const TInt KRgbBytes = 3;              // EColor16M: B, G, R
     const TUint KOpaque = 255;
 
@@ -167,17 +166,17 @@ CWunderlandIconLoader::CCachedIcon::~CCachedIcon()
     delete iMask;
     }
 
-CWunderlandIconLoader* CWunderlandIconLoader::NewL(CWunderlandAppList& aList,
+CWunderlandIconLoader* CWunderlandIconLoader::NewL(MWunderlandIconTarget& aTarget,
                                                    CWunderlandApiClient& aClient,
                                                    MWunderlandIconLoaderObserver& aObserver)
     {
-    return new (ELeave) CWunderlandIconLoader(aList, aClient, aObserver);
+    return new (ELeave) CWunderlandIconLoader(aTarget, aClient, aObserver);
     }
 
-CWunderlandIconLoader::CWunderlandIconLoader(CWunderlandAppList& aList,
+CWunderlandIconLoader::CWunderlandIconLoader(MWunderlandIconTarget& aTarget,
                                              CWunderlandApiClient& aClient,
                                              MWunderlandIconLoaderObserver& aObserver)
-    : CActive(EPriorityIdle), iList(aList), iClient(aClient), iObserver(aObserver)
+    : CActive(EPriorityIdle), iTarget(aTarget), iClient(aClient), iObserver(aObserver)
     {
     CActiveScheduler::Add(this);
     }
@@ -239,7 +238,7 @@ TBool CWunderlandIconLoader::IsFetching() const
 // of the list.
 TInt CWunderlandIconLoader::NextEntry() const
     {
-    const TInt first = iList.FirstVisible();
+    const TInt first = iTarget.FirstVisible();
     const TInt count = iEntries.Count();
     TInt fallback = KErrNotFound;
     for (TInt i = 0; i < count; ++i)
@@ -338,7 +337,7 @@ void CWunderlandIconLoader::StartDecodeL(HBufC8* aData)
                                        CImageDecoder::EOptionNone);
     const TFrameInfo& info = iDecoder->FrameInfo(0);
     const TSize full(info.iOverallSizeInPixels);
-    const TSize target(iList.IconSize());
+    const TSize target(iTarget.IconSize(iCurrent->iRow, full));
 
     // The strongest reduction that still gives at least the icon's size:
     // less to decode and to scale.
@@ -405,7 +404,9 @@ void CWunderlandIconLoader::DecodedL()
     {
     CFbsBitmap* bitmap = NULL;
     CFbsBitmap* mask = NULL;
-    ScaleLC(*iDecoded, iDecodedMask, iList.IconSize(), bitmap, mask);
+    // The size asked for the original image (the decoded one may be reduced)
+    const TSize full(iDecoder->FrameInfo(0).iOverallSizeInPixels);
+    ScaleLC(*iDecoded, iDecodedMask, iTarget.IconSize(iCurrent->iRow, full), bitmap, mask);
 
     CCachedIcon* cached = new (ELeave) CCachedIcon;
     cached->iBitmap = bitmap;
@@ -443,7 +444,7 @@ void CWunderlandIconLoader::ApplyToRowL(const CCachedIcon& aCached, TInt aRow)
         CleanupStack::Pop(mask);
         }
     CleanupStack::Pop(bitmap);
-    iList.SetIcon(aRow, bitmap, mask);   // takes both; never fails
+    iTarget.SetIcon(aRow, bitmap, mask);   // takes both; never fails
     }
 
 const CWunderlandIconLoader::CCachedIcon* CWunderlandIconLoader::Cached(const TDesC& aUrl) const

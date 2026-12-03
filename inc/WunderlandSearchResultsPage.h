@@ -14,7 +14,8 @@ class CWunderlandAppList;
 // fills it through List()).
 // Rows for the d-pad: 0 is the search bar, 1.. are the results. Up from the
 // first result goes to the bar.
-// Non-window-owning. Searches go to its MWunderlandSearchObserver.
+// Non-window-owning. Searches go to its MWunderlandSearchObserver; a tapped
+// result is reported to the observer as EEventStateChanged, highlighted.
 class CWunderlandSearchResultsPage : public CCoeControl, public MWunderlandPage,
                                      public MWunderlandSearchBarObserver,
                                      public MCoeControlObserver

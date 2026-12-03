@@ -5,9 +5,22 @@
 
 class CFbsBitmap;
 class CImageDecoder;
-class CWunderlandAppList;
 class CWunderlandApiClient;
 class CWunderlandApiResponse;
+
+// What a CWunderlandIconLoader fills: numbered images ("rows"), such as the
+// icons of a list's rows or the icon and screenshots of an item page.
+class MWunderlandIconTarget
+    {
+public:
+    // Size to scale row aRow's image to, given the image's own size.
+    virtual TSize IconSize(TInt aRow, const TSize& aImageSize) const = 0;
+    // Takes ownership of both (aMask may be NULL, else an EGray256 alpha
+    // mask of the same size). Must not fail; an unknown row deletes them.
+    virtual void SetIcon(TInt aRow, CFbsBitmap* aBitmap, CFbsBitmap* aMask) = 0;
+    // First row on screen: rows from there down load first.
+    virtual TInt FirstVisible() const = 0;
+    };
 
 class MWunderlandIconLoaderObserver
     {
@@ -18,12 +31,13 @@ public:
     virtual void HandleIconLoaderReady() = 0;
     };
 
-// Loads the icons (icon_url, PNG) of a CWunderlandAppList's rows, one at a
+// Loads the icons (icon_url, PNG) of a CWunderlandAppList's rows (or other
+// images, such as JPEG screenshots, of any MWunderlandIconTarget), one at a
 // time, through the API client the owner shares with its other requests:
 // the owner calls StartNextL() whenever the client is idle and nothing more
 // important waits, and passes the EWunderlandApiFile response back with
 // HandleResponse(). The icon is decoded with the Image Conversion Library,
-// scaled to the list's IconSize() (alpha kept as an EGray256 mask) and
+// scaled to the target's IconSize() (alpha kept as an EGray256 mask) and
 // given to the list.
 // Rows on screen go first, then the ones below them, then those above.
 // An icon URL already loaded (the store's default icon, mostly) is reused
@@ -33,7 +47,7 @@ public:
 class CWunderlandIconLoader : public CActive
     {
 public:
-    static CWunderlandIconLoader* NewL(CWunderlandAppList& aList, CWunderlandApiClient& aClient,
+    static CWunderlandIconLoader* NewL(MWunderlandIconTarget& aTarget, CWunderlandApiClient& aClient,
                                        MWunderlandIconLoaderObserver& aObserver);
     ~CWunderlandIconLoader();
 
@@ -77,8 +91,9 @@ private:
         TEntryState iState;
         };
 
-    // A decoded icon, kept for rows with the same URL. The bitmaps are
-    // duplicates of the list's (the pixel data is shared).
+    // A decoded icon, kept for rows with the same URL (at the size of the
+    // row it was decoded for). The bitmaps are duplicates of the target's
+    // (the pixel data is shared).
     class CCachedIcon : public CBase
         {
     public:
@@ -88,7 +103,7 @@ private:
         CFbsBitmap* iMask;      // owned; may be NULL
         };
 
-    CWunderlandIconLoader(CWunderlandAppList& aList, CWunderlandApiClient& aClient,
+    CWunderlandIconLoader(MWunderlandIconTarget& aTarget, CWunderlandApiClient& aClient,
                           MWunderlandIconLoaderObserver& aObserver);
 
     TInt NextEntry() const;     // index into iEntries; KErrNotFound if none waits
@@ -103,7 +118,7 @@ private:
     void ApplyToRowL(const CCachedIcon& aCached, TInt aRow);
 
 private:
-    CWunderlandAppList& iList;
+    MWunderlandIconTarget& iTarget;
     CWunderlandApiClient& iClient;
     MWunderlandIconLoaderObserver& iObserver;
     RPointerArray<CEntry> iEntries;        // owned; in row order

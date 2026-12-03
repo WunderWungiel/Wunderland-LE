@@ -4,11 +4,13 @@
 #include <coecntrl.h>
 #include "WunderlandPage.h"
 #include "WunderlandDrawUtils.h"
+#include "WunderlandIconLoader.h"
 
 class CFont;
 class CFbsBitmap;
 class CAsyncCallBack;
 class CWunderlandAppList;
+class CWindowGc;
 
 // Supplies a list's rows page by page. The list asks for the next page when
 // the user scrolls near its end (see CWunderlandAppList::SetMoreAvailable).
@@ -20,6 +22,20 @@ public:
     // page, asynchronously, never from inside a list method. A leave shows
     // the "loading failed" row.
     virtual void HandleLoadMoreL(CWunderlandAppList& aList) = 0;
+    };
+
+// Content drawn above a list's title and rows, scrolling with them (the
+// details of an item page above its related items). Its coordinates are
+// the list's content coordinates: 0 is the top of the unscrolled content.
+class MWunderlandAppListHeader
+    {
+public:
+    virtual TInt HeaderHeight() const = 0;   // for the list's current width
+    // aRect: where the header is now (control coordinates, scrolled; may
+    // reach off screen). The list's background is already drawn under it.
+    virtual void DrawHeader(CWindowGc& aGc, const TRect& aRect) const = 0;
+    // A tap (no drag) at aPos in header coordinates (0, 0 = its top left).
+    virtual void HandleHeaderTapL(const TPoint& aPos) = 0;
     };
 
 // Scrollable list of store entries in the Ovi Store style: on a very light
@@ -36,7 +52,9 @@ public:
 // the last one and the loader is asked for the next page as soon as that row
 // comes within a few rows of the screen. If a page fails, the row offers a
 // retry (Down on the last row, or a tap on it).
-class CWunderlandAppList : public CCoeControl, public MWunderlandPage
+// Optionally a header (MWunderlandAppListHeader) comes first, above the title.
+class CWunderlandAppList : public CCoeControl, public MWunderlandPage,
+                           public MWunderlandIconTarget
     {
 public:
     static CWunderlandAppList* NewL(const CCoeControl& aParent);
@@ -46,14 +64,29 @@ public:
     // until SetMoreAvailable(ETrue).
     void Reset();
     // aSubtitle may be empty: the name and the stars are then centred alone.
-    // aRating is clamped to 0..5.
-    void AppendL(const TDesC& aName, const TDesC& aSubtitle, TInt aRating);
+    // aRating is clamped to 0..5. aId is the caller's (the store entry's id).
+    void AppendL(const TDesC& aName, const TDesC& aSubtitle, TInt aRating, TInt aId = 0);
+    TInt ItemId(TInt aIndex) const;          // aId of AppendL(); 0 if out of range
+    const TDesC& ItemName(TInt aIndex) const;   // as shown (cut to 40 characters)
     // Gives row aIndex its icon; takes ownership of both (aMask may be NULL,
     // e.g. an EGray256 alpha mask of the same size). Best drawn at
     // IconSize(); other sizes are stretched. An out-of-range index deletes them.
     void SetIcon(TInt aIndex, CFbsBitmap* aBitmap, CFbsBitmap* aMask);
     TSize IconSize() const;        // of the icon square in a row; follows the layout
     TInt FirstVisible() const;     // first row at least partly on screen; 0 if empty
+
+    // The header above the title; NULL (the default): none. Not owned.
+    void SetHeader(MWunderlandAppListHeader* aHeader);
+    void HeaderChanged();          // its height or content changed: re-clamps, redraws
+    // Scrolls as little as needed to show content rows aTop..aBottom (header
+    // coordinates; the top wins if they don't fit).
+    void ScrollToShow(TInt aTop, TInt aBottom);
+    void ScrollToTop();
+
+    // The rows' small rating stars, for a header to draw the same ones
+    TInt StarsWidth() const;
+    TInt StarsHeight() const;
+    void DrawStars(CWindowGc& aGc, TInt aRating, const TPoint& aTopLeft) const;
     // Shown above the box; empty (the default): no title.
     void SetTitle(const TDesC& aTitle);
 
@@ -65,6 +98,9 @@ public:
     TBool IsLoading() const;       // a page was asked for and hasn't arrived
     // Asks for the failed page again. EFalse if no page had failed.
     TBool RetryLoad();
+
+public: // from MWunderlandIconTarget (SetIcon and FirstVisible are above)
+    TSize IconSize(TInt aRow, const TSize& aImageSize) const;   // IconSize()
 
 public: // from MWunderlandPage
     TInt Count() const;
@@ -86,6 +122,7 @@ private:
         TBuf<40> iName;
         TBuf<40> iSubtitle;
         TInt iRating;
+        TInt iId;
         };
 
     CWunderlandAppList();
@@ -97,6 +134,7 @@ private:
     const CFont* TitleFont() const;
     TInt RowHeight() const;
     // Content coordinates (0 = top of the content, unscrolled)
+    TInt HeaderHeight() const;    // 0 without a header
     TInt RowsTop() const;         // top of the first row
     TInt BoxRows() const;         // RowCount(), or 1 for the "No items" row
     TRect RowRect(TInt aRow) const;   // control coordinates, scrolled
@@ -117,9 +155,6 @@ private:
 
     void DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& aRow) const;
     void DrawIcon(CWindowGc& aGc, TInt aIndex, const TRect& aRect) const;
-    TInt StarsWidth() const;
-    TInt StarsHeight() const;
-    void DrawStars(CWindowGc& aGc, TInt aRating, const TPoint& aTopLeft) const;
     void DrawRowBackground(CWindowGc& aGc, TInt aRow, const TRect& aRect, TBool aHighlighted) const;
     void DrawScrollBar(CWindowGc& aGc) const;
 
@@ -152,6 +187,7 @@ private:
         };
     TLoadState iLoadState;
     MWunderlandAppListLoader* iLoader;   // not owned
+    MWunderlandAppListHeader* iHeader;   // not owned
     CAsyncCallBack* iLoadCallBack;       // owned; calls the loader outside list methods
     };
 

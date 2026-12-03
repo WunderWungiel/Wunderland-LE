@@ -117,7 +117,7 @@ void CWunderlandSearchResultsPage::HandleControlEventL(CCoeControl* aControl, TC
     if (aControl == iList && aEventType == EEventStateChanged)
         {
         iBar->SetFocusSpot(CWunderlandSearchBar::EFocusNone);   // the tapped row has the focus
-        // TODO: open the entry once there is a page for it.
+        ReportEventL(EEventStateChanged);   // the owner opens the entry
         }
     }
 

@@ -1,0 +1,1001 @@
+#include <aknutils.h>
+#include <fbs.h>
+#include <gdi.h>
+#include <w32std.h>
+#include "WunderlandApiTypes.h"
+#include "WunderlandAppList.h"
+#include "WunderlandDrawUtils.h"
+#include "WunderlandItemPage.h"
+
+using WunderlandDraw::FillGradient;
+using WunderlandDraw::Px;
+
+namespace
+    {
+    // Pixel sizes for a 360 px short screen side; used through Px().
+    const TInt KMargin = 10;           // around the info and the box (as in the list)
+    const TInt KBorder = 1;            // the box's outline
+    const TInt KPad = 10;              // inside the box's sections
+    const TInt KInfoGap = 10;          // between the icon and its text
+    const TInt KMinIconSide = 64;
+    const TInt KLoadingHeight = 60;    // the box while the details load
+    const TInt KButtonHPad = 16;       // "Download" to the button's left/right edge
+    const TInt KButtonVPad = 8;
+    const TInt KStackGap = 8;          // between the install state and the button under it
+    const TInt KMoreGap = 6;           // between the description and ">>"
+    const TInt KStarsGap = 8;          // between "Reviews (n)" and the stars
+    const TInt KShotHeight = 120;      // screenshot thumbnails
+    const TInt KShotGap = 8;
+    const TInt KMinShotSlot = 100;     // narrower slots: fewer screenshots in the row
+    const TInt KMinShotSlots = 3;
+    const TInt KLineGap = 2;           // between text lines (real pixels)
+    const TInt KFocusFrame = 2;        // around the focused button (real pixels)
+    const TInt KDescLines = 5;         // of the description shown here
+    const TInt KMaxDescription = 600;  // characters kept: more than five lines can show
+    const TInt KBoldPercent = 90;      // of the primary font, as the list's names
+    const TInt KTextPercent = 90;      // of the secondary font
+    const TInt KInfoBoldPercent = 85;  // of the secondary font: publisher, category
+    const TInt KInfoPercent = 78;      // of the secondary font: size, version (as the list's subtitles)
+    const TInt KMaxDrawnText = 80;
+
+    _LIT(KLoadingText, "Loading...");
+    _LIT(KLoadFailedText, "Loading failed. Press down or tap to retry");
+    _LIT(KNotInstalled, "Not installed");   // TODO: the real install state
+    _LIT(KDownload, "Download");
+    _LIT(KMore, ">>");
+    _LIT(KReviews, "Reviews");
+    _LIT(KRatingCount, " (%d)");
+    _LIT(KRelatedTitle, "Related items");
+    _LIT(KByFormat, "By %S");
+    _LIT(KCategoryFormat, "%S > %S");
+    _LIT(KVersionFormat, "v%S");
+    _LIT(KBytesFormat, "%d B");
+    _LIT(KKiloFormat, "%d KB");
+    _LIT(KMegaFormat, "%d.%d MB");
+
+    const TRgb KBoxColor()          { return KRgbWhite; }
+    const TRgb KBorderColor()       { return TRgb(0xD4, 0xD4, 0xD4); }
+    const TRgb KSeparatorColor()    { return TRgb(0xE6, 0xE6, 0xE6); }
+    const TRgb KTextColor()         { return KRgbBlack; }
+    const TRgb KGreyColor()         { return TRgb(0x80, 0x80, 0x80); }
+    const TRgb KDescColor()         { return TRgb(0x50, 0x50, 0x50); }
+    const TRgb KPlaceholderColor()  { return TRgb(0xDC, 0xDC, 0xDC); }
+    // Highlighted description: the list's highlight
+    const TRgb KHiTopColor()        { return TRgb(0x96, 0x96, 0x96); }
+    const TRgb KHiBottomColor()     { return TRgb(0x5E, 0x5E, 0x5E); }
+    const TRgb KHiTextColor()       { return KRgbWhite; }
+    // Download button: blue, like the search bar's Go; darker with a white frame when focused
+    const TRgb KButtonTopColor()      { return TRgb(0x4A, 0x97, 0xF0); }
+    const TRgb KButtonBottomColor()   { return TRgb(0x10, 0x56, 0xB4); }
+    const TRgb KButtonHiTopColor()    { return TRgb(0x1E, 0x6E, 0xD2); }
+    const TRgb KButtonHiBottomColor() { return TRgb(0x08, 0x38, 0x7C); }
+    const TRgb KButtonFrameColor()    { return KRgbWhite; }
+    const TRgb KButtonTextColor()     { return KRgbWhite; }
+
+    TBool IsSpace(TChar aChar)
+        {
+        return aChar == ' ' || aChar == '\t' || aChar == '\r' || aChar == '\n';
+        }
+
+    void DrawTextLine(CWindowGc& aGc, const CFont& aFont, const TDesC& aText, const TRgb& aColor,
+                      const TPoint& aTopLeft, TInt aWidth)
+        {
+        if (aWidth <= 0 || aText.Length() == 0)
+            {
+            return;
+            }
+        TBuf<KMaxDrawnText> text(aText.Left(KMaxDrawnText));
+        AknTextUtils::ClipToFit(text, aFont, aWidth);   // "..." when too long
+        aGc.UseFont(&aFont);
+        aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
+        aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+        aGc.SetPenColor(aColor);
+        aGc.DrawText(text, TPoint(aTopLeft.iX, aTopLeft.iY + aFont.AscentInPixels()));
+        aGc.DiscardFont();
+        }
+
+    // aImage fitted into aBox keeping its aspect ratio; never 0 wide or high.
+    TSize FitSize(const TSize& aImage, const TSize& aBox)
+        {
+        if (aImage.iWidth <= 0 || aImage.iHeight <= 0)
+            {
+            return aBox;
+            }
+        TSize size(aImage.iWidth * aBox.iHeight / aImage.iHeight, aBox.iHeight);
+        if (size.iWidth > aBox.iWidth)
+            {
+            size.SetSize(aBox.iWidth, aImage.iHeight * aBox.iWidth / aImage.iWidth);
+            }
+        if (size.iWidth < 1)
+            {
+            size.iWidth = 1;
+            }
+        if (size.iHeight < 1)
+            {
+            size.iHeight = 1;
+            }
+        return size;
+        }
+    }
+
+CWunderlandItemPage* CWunderlandItemPage::NewL(const CCoeControl& aParent)
+    {
+    CWunderlandItemPage* self = new (ELeave) CWunderlandItemPage;
+    CleanupStack::PushL(self);
+    self->ConstructL(aParent);
+    CleanupStack::Pop(self);
+    return self;
+    }
+
+CWunderlandItemPage::CWunderlandItemPage()
+    : iState(ELoading), iSpot(ESpotNone)
+    {
+    }
+
+void CWunderlandItemPage::ConstructL(const CCoeControl& aParent)
+    {
+    SetContainerWindowL(aParent);
+    iTitle = KNullDesC().AllocL();
+    iDescLines = new (ELeave) CArrayFixFlat<TPtrC>(KDescLines);
+    UpdateFonts();
+    iList = CWunderlandAppList::NewL(*this);
+    iList->SetObserver(this);
+    iList->SetTitle(KRelatedTitle);
+    iList->SetHeader(this);
+    }
+
+CWunderlandItemPage::~CWunderlandItemPage()
+    {
+    delete iList;
+    ClearImages();
+    for (TInt i = 0; i < EInfoLines; ++i)
+        {
+        delete iInfo[i];
+        }
+    delete iDescLines;
+    delete iDescWrap;
+    delete iDescription;
+    delete iTitle;
+    iBoldFont.Close();
+    iTextFont.Close();
+    iInfoBoldFont.Close();
+    iInfoFont.Close();
+    }
+
+CWunderlandAppList& CWunderlandItemPage::List() const
+    {
+    return *iList;
+    }
+
+void CWunderlandItemPage::SetRetryObserver(MWunderlandRetryObserver* aObserver)
+    {
+    iRetryObserver = aObserver;
+    }
+
+void CWunderlandItemPage::ClearImages()
+    {
+    delete iIcon;
+    iIcon = NULL;
+    delete iIconMask;
+    iIconMask = NULL;
+    for (TInt i = 0; i < KMaxScreenshots; ++i)
+        {
+        delete iShots[i];
+        iShots[i] = NULL;
+        delete iShotMasks[i];
+        iShotMasks[i] = NULL;
+        }
+    }
+
+void CWunderlandItemPage::ResetL(const TDesC& aTitle)
+    {
+    HBufC* title = aTitle.AllocL();
+    delete iTitle;
+    iTitle = title;
+    for (TInt i = 0; i < EInfoLines; ++i)
+        {
+        delete iInfo[i];
+        iInfo[i] = NULL;
+        }
+    delete iDescription;
+    iDescription = NULL;
+    delete iDescWrap;
+    iDescWrap = NULL;
+    iDescLines->Reset();
+    iRating = 0;
+    iRatingCount = 0;
+    iScreenshotCount = 0;
+    ClearImages();
+    iState = ELoading;
+    iSpot = ESpotNone;
+    iList->SetHighlighted(-1);
+    Layout();
+    iList->HeaderChanged();
+    iList->ScrollToTop();
+    DrawDeferred();
+    }
+
+// "391 KB", "1.2 MB"; NULL if the size is unknown.
+HBufC* CWunderlandItemPage::SizeTextL(TInt aBytes)
+    {
+    if (aBytes < 0)
+        {
+        return NULL;
+        }
+    TBuf<24> text;
+    if (aBytes < KKilo)
+        {
+        text.Format(KBytesFormat, aBytes);
+        }
+    else if (aBytes < KKilo * KKilo)
+        {
+        text.Format(KKiloFormat, (aBytes + KKilo / 2) / KKilo);
+        }
+    else
+        {
+        // Tenths of a megabyte, rounded; 64-bit so 2 GB doesn't overflow
+        const TInt tenths = static_cast<TInt>((static_cast<TInt64>(aBytes) * 10 + KKilo * KKilo / 2)
+                                              / (KKilo * KKilo));
+        text.Format(KMegaFormat, tenths / 10, tenths % 10);
+        }
+    return text.AllocL();
+    }
+
+void CWunderlandItemPage::SetContentL(const TWunderlandContent& aContent)
+    {
+    // Everything new is built first, so a leave keeps the page as it was
+    HBufC* title = aContent.Title().Length() > 0 ? aContent.Title().AllocLC() : iTitle->AllocLC();
+    HBufC* info[EInfoLines] = { NULL, NULL, NULL, NULL };
+    TInt pushed = 1;   // title
+    if (aContent.Publisher().Length() > 0)
+        {
+        info[EInfoPublisher] = HBufC::NewLC(KByFormat().Length() + aContent.Publisher().Length());
+        info[EInfoPublisher]->Des().Format(KByFormat, &aContent.Publisher());
+        ++pushed;
+        }
+    const TDesC& typeName = aContent.TypeName();
+    const TDesC& categoryName = aContent.CategoryName();
+    if (typeName.Length() > 0 && categoryName.Length() > 0)
+        {
+        info[EInfoCategory] = HBufC::NewLC(KCategoryFormat().Length() + typeName.Length()
+                                           + categoryName.Length());
+        info[EInfoCategory]->Des().Format(KCategoryFormat, &typeName, &categoryName);
+        ++pushed;
+        }
+    else if (typeName.Length() > 0 || categoryName.Length() > 0)
+        {
+        info[EInfoCategory] = (typeName.Length() > 0 ? typeName : categoryName).AllocLC();
+        ++pushed;
+        }
+    info[EInfoSize] = SizeTextL(aContent.Download().Size());
+    if (info[EInfoSize])
+        {
+        CleanupStack::PushL(info[EInfoSize]);
+        ++pushed;
+        }
+    if (aContent.Version().Length() > 0)
+        {
+        info[EInfoVersion] = HBufC::NewLC(KVersionFormat().Length() + aContent.Version().Length());
+        info[EInfoVersion]->Des().Format(KVersionFormat, &aContent.Version());
+        ++pushed;
+        }
+
+    // The description on one line, white space collapsed
+    HBufC* description = NULL;
+    const TDesC& source = aContent.Description();
+    if (source.Length() > 0)
+        {
+        description = HBufC::NewLC(KMaxDescription);
+        ++pushed;
+        TPtr ptr(description->Des());
+        TBool space = ETrue;   // drops leading white space
+        for (TInt i = 0; i < source.Length() && ptr.Length() < KMaxDescription; ++i)
+            {
+            if (IsSpace(source[i]))
+                {
+                if (!space)
+                    {
+                    ptr.Append(' ');
+                    space = ETrue;
+                    }
+                }
+            else
+                {
+                ptr.Append(source[i]);
+                space = EFalse;
+                }
+            }
+        ptr.TrimRight();
+        if (ptr.Length() == 0)
+            {
+            CleanupStack::PopAndDestroy(description);
+            --pushed;
+            description = NULL;
+            }
+        }
+    CleanupStack::Pop(pushed);
+
+    delete iTitle;
+    iTitle = title;
+    for (TInt i = 0; i < EInfoLines; ++i)
+        {
+        delete iInfo[i];
+        iInfo[i] = info[i];
+        }
+    delete iDescription;
+    iDescription = description;
+    const TWunderlandRating rating(aContent.Rating());
+    iRating = rating.Rounded();
+    iRatingCount = rating.Count();
+    iScreenshotCount = aContent.ScreenshotCount();
+    if (iScreenshotCount > KMaxScreenshots)
+        {
+        iScreenshotCount = KMaxScreenshots;
+        }
+    iState = ELoaded;
+
+    TRAPD(err, WrapDescriptionL());
+    if (err != KErrNone)
+        {
+        iDescLines->Reset();   // no description rather than none of the page
+        }
+    Layout();
+    iList->HeaderChanged();
+    if (Highlighted() < 0)
+        {
+        SetSpot(ESpotDownload);
+        }
+    DrawDeferred();   // the title bar
+    }
+
+void CWunderlandItemPage::SetLoadFailedL()
+    {
+    iState = EFailed;
+    Layout();
+    iList->HeaderChanged();
+    }
+
+TBool CWunderlandItemPage::CanRetry() const
+    {
+    return iState == EFailed;
+    }
+
+TInt CWunderlandItemPage::ScreenshotCount() const
+    {
+    return iScreenshotCount;
+    }
+
+// ---------------------------------------------------------------------------
+// Rows: the header's spots, then the related items
+
+TInt CWunderlandItemPage::SpotCount() const
+    {
+    if (iState != ELoaded)
+        {
+        return 0;
+        }
+    return iDescLines->Count() > 0 ? 2 : 1;
+    }
+
+TInt CWunderlandItemPage::Count() const
+    {
+    return SpotCount() + iList->Count();
+    }
+
+TInt CWunderlandItemPage::Highlighted() const
+    {
+    if (iSpot != ESpotNone)
+        {
+        return iSpot;
+        }
+    const TInt row = iList->Highlighted();
+    return row >= 0 ? SpotCount() + row : -1;
+    }
+
+void CWunderlandItemPage::SetHighlighted(TInt aIndex)
+    {
+    const TInt spots = SpotCount();
+    if (aIndex >= 0 && aIndex < spots)
+        {
+        iList->SetHighlighted(-1);
+        SetSpot(aIndex);
+        }
+    else
+        {
+        SetSpot(ESpotNone);
+        iList->SetHighlighted(aIndex >= spots ? aIndex - spots : -1);   // -1 also for out of range
+        }
+    }
+
+TBool CWunderlandItemPage::MoveHighlight(TInt aDelta)
+    {
+    const TInt current = Highlighted();
+    if (current >= SpotCount() && aDelta > 0)
+        {
+        return iList->MoveHighlight(aDelta);   // also retries a failed page at the end
+        }
+    const TInt target = current + aDelta;
+    if (current < 0 || target < 0 || target >= Count())
+        {
+        return EFalse;
+        }
+    SetHighlighted(target);
+    return ETrue;
+    }
+
+void CWunderlandItemPage::SetSpot(TInt aSpot)
+    {
+    if (aSpot >= SpotCount())
+        {
+        aSpot = ESpotNone;
+        }
+    if (aSpot != iSpot)
+        {
+        iSpot = aSpot;
+        iList->DrawDeferred();   // the header is drawn by the list
+        }
+    if (aSpot == ESpotDownload)
+        {
+        iList->ScrollToShow(0, iDescTop);   // the info above it too
+        }
+    else if (aSpot == ESpotMore)
+        {
+        iList->ScrollToShow(iDescTop, iReviewsTop);
+        }
+    }
+
+void CWunderlandItemPage::HandleControlEventL(CCoeControl* aControl, TCoeEvent aEventType)
+    {
+    if (aControl == iList && aEventType == EEventStateChanged)
+        {
+        SetSpot(ESpotNone);   // the tapped row has the focus
+        ReportEventL(EEventStateChanged);
+        }
+    }
+
+// Download and ">>" only take the highlight for now.
+void CWunderlandItemPage::HandleHeaderTapL(const TPoint& aPos)
+    {
+    if (iState == EFailed)
+        {
+        if (aPos.iY >= iBoxTop && iRetryObserver)
+            {
+            iRetryObserver->HandleRetryL(*this);
+            }
+        return;
+        }
+    if (iState != ELoaded)
+        {
+        return;
+        }
+    if (ButtonRect().Contains(aPos))
+        {
+        SetHighlighted(ESpotDownload);
+        }
+    else if (iDescLines->Count() > 0 && aPos.iY >= iDescTop && aPos.iY < iReviewsTop
+             && aPos.iX >= BoxLeft() && aPos.iX < BoxRight())
+        {
+        SetHighlighted(ESpotMore);
+        }
+    }
+
+// ---------------------------------------------------------------------------
+// Images: the icon and the screenshots
+
+TSize CWunderlandItemPage::IconSize(TInt aRow, const TSize& aImageSize) const
+    {
+    if (aRow == KIconRow)
+        {
+        return TSize(iIconSide, iIconSide);
+        }
+    return FitSize(aImageSize, TSize(ShotSlotWidth(), Px(KShotHeight)));
+    }
+
+void CWunderlandItemPage::SetIcon(TInt aRow, CFbsBitmap* aBitmap, CFbsBitmap* aMask)
+    {
+    const TInt shot = aRow - KFirstScreenshotRow;
+    if (aRow == KIconRow && aBitmap)
+        {
+        delete iIcon;
+        iIcon = aBitmap;
+        delete iIconMask;
+        iIconMask = aMask;
+        }
+    else if (shot >= 0 && shot < iScreenshotCount && aBitmap)
+        {
+        delete iShots[shot];
+        iShots[shot] = aBitmap;
+        delete iShotMasks[shot];
+        iShotMasks[shot] = aMask;
+        }
+    else
+        {
+        delete aBitmap;
+        delete aMask;
+        return;
+        }
+    iList->DrawDeferred();
+    }
+
+TInt CWunderlandItemPage::FirstVisible() const
+    {
+    return 0;   // the icon first, then the screenshots in order
+    }
+
+// ---------------------------------------------------------------------------
+// Layout
+
+void CWunderlandItemPage::UpdateFonts()
+    {
+    // Errors leave the previous (or the plain layout) font in use.
+    iBoldFont.Update(EAknLogicalFontPrimaryFont, KBoldPercent, ETrue);
+    iTextFont.Update(EAknLogicalFontSecondaryFont, KTextPercent, EFalse);
+    iInfoBoldFont.Update(EAknLogicalFontSecondaryFont, KInfoBoldPercent, ETrue);
+    iInfoFont.Update(EAknLogicalFontSecondaryFont, KInfoPercent, EFalse);
+    }
+
+const CFont* CWunderlandItemPage::InfoFont(TInt aLine) const
+    {
+    return aLine <= EInfoCategory ? iInfoBoldFont.Font() : iInfoFont.Font();
+    }
+
+const CFont* CWunderlandItemPage::BoldFont() const
+    {
+    return iBoldFont.Font();
+    }
+
+const CFont* CWunderlandItemPage::TextFont() const
+    {
+    return iTextFont.Font();
+    }
+
+TInt CWunderlandItemPage::BoxLeft() const
+    {
+    return Px(KMargin);
+    }
+
+TInt CWunderlandItemPage::BoxRight() const
+    {
+    return Rect().Width() - Px(KMargin);
+    }
+
+TInt CWunderlandItemPage::InnerLeft() const
+    {
+    return BoxLeft() + KBorder + Px(KPad);
+    }
+
+TInt CWunderlandItemPage::InnerRight() const
+    {
+    return BoxRight() - KBorder - Px(KPad);
+    }
+
+TRect CWunderlandItemPage::ButtonRect() const
+    {
+    const CFont* font = BoldFont();
+    const TInt w = font->TextWidthInPixels(KDownload) + 2 * Px(KButtonHPad);
+    const TInt h = font->HeightInPixels() + 2 * Px(KButtonVPad);
+    if (iStackedState)
+        {
+        // Under the install state's line, lined up with its text
+        const TInt top = iStateTop + Px(KPad) + font->HeightInPixels() + Px(KStackGap);
+        return TRect(InnerLeft(), top, InnerLeft() + w, top + h);
+        }
+    const TInt top = iStateTop + Px(KPad);
+    return TRect(InnerRight() - w, top, InnerRight(), top + h);
+    }
+
+TInt CWunderlandItemPage::ShotSlots() const
+    {
+    const TInt inner = InnerRight() - InnerLeft();
+    TInt slots = (inner + Px(KShotGap)) / (Px(KMinShotSlot) + Px(KShotGap));
+    return slots > KMinShotSlots ? slots : KMinShotSlots;
+    }
+
+TInt CWunderlandItemPage::ShotSlotWidth() const
+    {
+    const TInt slots = ShotSlots();
+    const TInt w = (InnerRight() - InnerLeft() - (slots - 1) * Px(KShotGap)) / slots;
+    return w > 1 ? w : 1;
+    }
+
+TInt CWunderlandItemPage::InfoTextHeight() const
+    {
+    TInt h = 0;
+    for (TInt i = 0; i < EInfoLines; ++i)
+        {
+        if (iInfo[i])
+            {
+            if (h > 0)
+                {
+                h += KLineGap;
+                }
+            h += InfoFont(i)->HeightInPixels();
+            }
+        }
+    return h;
+    }
+
+// Five lines at most, the last one ending in "..." if the text goes on.
+// The lines leave room on the right for ">>".
+void CWunderlandItemPage::WrapDescriptionL()
+    {
+    iDescLines->Reset();
+    if (!iDescription)
+        {
+        return;
+        }
+    const CFont* font = TextFont();
+    const TInt width = InnerRight() - InnerLeft() - BoldFont()->TextWidthInPixels(KMore) - Px(KMoreGap);
+    if (width <= 0)
+        {
+        return;
+        }
+    // The wrap writes into its text (the "..."), so it gets a fresh copy
+    // each time; the lines point into it.
+    if (!iDescWrap || iDescWrap->Des().MaxLength() < iDescription->Length() + 1)
+        {
+        HBufC* wrap = HBufC::NewL(iDescription->Length() + 1);
+        delete iDescWrap;
+        iDescWrap = wrap;
+        }
+    TPtr wrap(iDescWrap->Des());
+    wrap.Copy(*iDescription);
+    CArrayFixFlat<TInt>* widths = new (ELeave) CArrayFixFlat<TInt>(KDescLines);
+    CleanupStack::PushL(widths);
+    for (TInt i = 0; i < KDescLines; ++i)
+        {
+        widths->AppendL(width);
+        }
+    TRAPD(err, AknTextUtils::WrapToArrayAndClipL(wrap, *widths, *font, *iDescLines));
+    CleanupStack::PopAndDestroy(widths);
+    if (err != KErrNone)
+        {
+        iDescLines->Reset();
+        User::Leave(err);
+        }
+    }
+
+void CWunderlandItemPage::Layout()
+    {
+    const TInt pad = Px(KPad);
+    if (iState != ELoaded)
+        {
+        // Only the box, with the status line
+        iIconSide = 0;
+        iBoxTop = Px(KMargin);
+        iStateTop = iDescTop = iReviewsTop = iShotsTop = iBoxTop + KBorder;
+        iBoxBottom = iStateTop + Px(KLoadingHeight);
+        iHeaderHeight = iBoxBottom + KBorder;
+        return;
+        }
+    const TInt textH = InfoTextHeight();
+    iIconSide = textH > Px(KMinIconSide) ? textH : Px(KMinIconSide);
+    iBoxTop = Px(KMargin) + iIconSide + Px(KMargin);
+    iStateTop = iBoxTop + KBorder;
+
+    const CFont* bold = BoldFont();
+    const TInt buttonW = bold->TextWidthInPixels(KDownload) + 2 * Px(KButtonHPad);
+    iStackedState = bold->TextWidthInPixels(KNotInstalled) + pad + buttonW > InnerRight() - InnerLeft();
+    TInt stateH = bold->HeightInPixels() + 2 * Px(KButtonVPad);   // the button
+    if (iStackedState)
+        {
+        stateH += bold->HeightInPixels() + Px(KStackGap);   // the install state above it
+        }
+    stateH += 2 * pad;
+    iDescTop = iStateTop + stateH;
+
+    const TInt lines = iDescLines->Count();
+    TInt descH = 0;
+    if (lines > 0)
+        {
+        descH = lines * (TextFont()->HeightInPixels() + KLineGap) - KLineGap + 2 * pad;
+        }
+    iReviewsTop = iDescTop + descH;
+
+    const TInt starsH = iList->StarsHeight();
+    const TInt boldH = BoldFont()->HeightInPixels();
+    iShotsTop = iReviewsTop + (boldH > starsH ? boldH : starsH) + 2 * pad;
+
+    iBoxBottom = iShotsTop + (iScreenshotCount > 0 ? Px(KShotHeight) + 2 * pad : 0);
+    iHeaderHeight = iBoxBottom + KBorder;
+    }
+
+TInt CWunderlandItemPage::HeaderHeight() const
+    {
+    return iHeaderHeight;
+    }
+
+TRect CWunderlandItemPage::HeaderRect() const
+    {
+    const TRect rect(Rect());
+    return TRect(rect.iTl, TSize(rect.Width(), WunderlandDraw::PageHeaderHeight()));
+    }
+
+void CWunderlandItemPage::SizeChanged()
+    {
+    if (!iList)
+        {
+        return;
+        }
+    UpdateFonts();   // the layout fonts follow the screen layout
+    TRAPD(err, WrapDescriptionL());   // for the new width
+    if (err != KErrNone)
+        {
+        iDescLines->Reset();
+        }
+    if (iSpot >= SpotCount())
+        {
+        iSpot = ESpotNone;   // the description is gone
+        }
+    Layout();
+    const TRect rect(Rect());
+    iList->SetRect(TRect(rect.iTl.iX, HeaderRect().iBr.iY, rect.iBr.iX, rect.iBr.iY));
+    iList->HeaderChanged();
+    if (iSpot != ESpotNone)
+        {
+        SetSpot(iSpot);   // keeps it on screen
+        }
+    }
+
+TInt CWunderlandItemPage::CountComponentControls() const
+    {
+    return iList ? 1 : 0;
+    }
+
+CCoeControl* CWunderlandItemPage::ComponentControl(TInt aIndex) const
+    {
+    return aIndex == 0 ? iList : NULL;
+    }
+
+// ---------------------------------------------------------------------------
+// Drawing
+
+void CWunderlandItemPage::Draw(const TRect& /*aRect*/) const
+    {
+    // The list (with this page's header in it) covers the rest
+    WunderlandDraw::DrawPageHeader(SystemGc(), HeaderRect(), *iTitle);
+    }
+
+// Called by the list, inside its clipping rectangle, which stays set.
+void CWunderlandItemPage::DrawHeader(CWindowGc& aGc, const TRect& aRect) const
+    {
+    const TPoint origin(aRect.iTl);
+    if (iState == ELoaded)
+        {
+        DrawInfo(aGc, origin);
+        }
+    DrawBox(aGc, origin);
+    }
+
+void CWunderlandItemPage::DrawImage(CWindowGc& aGc, const CFbsBitmap* aBitmap, const CFbsBitmap* aMask,
+                                    const TRect& aRect)
+    {
+    const TRect source(aBitmap->SizeInPixels());
+    if (source.Size() == aRect.Size())
+        {
+        if (aMask)
+            {
+            aGc.BitBltMasked(aRect.iTl, aBitmap, source, aMask, EFalse);
+            }
+        else
+            {
+            aGc.BitBlt(aRect.iTl, aBitmap, source);
+            }
+        }
+    else if (aMask)   // made before a layout switch: stretched
+        {
+        aGc.DrawBitmapMasked(aRect, aBitmap, source, aMask, EFalse);
+        }
+    else
+        {
+        aGc.DrawBitmap(aRect, aBitmap, source);
+        }
+    }
+
+// The icon, and its lines beside it, centred on it as a block.
+void CWunderlandItemPage::DrawInfo(CWindowGc& aGc, const TPoint& aOrigin) const
+    {
+    const TRect icon(TPoint(aOrigin.iX + BoxLeft(), aOrigin.iY + Px(KMargin)), TSize(iIconSide, iIconSide));
+    if (iIcon)
+        {
+        DrawImage(aGc, iIcon, iIconMask, icon);
+        }
+    else
+        {
+        aGc.SetPenStyle(CGraphicsContext::ENullPen);
+        aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+        aGc.SetBrushColor(KPlaceholderColor());
+        aGc.DrawRect(icon);
+        }
+
+    const TInt left = icon.iBr.iX + Px(KInfoGap);
+    const TInt width = aOrigin.iX + BoxRight() - left;
+    TInt y = icon.iTl.iY + (iIconSide - InfoTextHeight()) / 2;
+    for (TInt i = 0; i < EInfoLines; ++i)
+        {
+        if (!iInfo[i])
+            {
+            continue;
+            }
+        const CFont* font = InfoFont(i);
+        DrawTextLine(aGc, *font, *iInfo[i], i <= EInfoCategory ? KTextColor() : KGreyColor(),
+                     TPoint(left, y), width);
+        y += font->HeightInPixels() + KLineGap;
+        }
+    }
+
+void CWunderlandItemPage::DrawBox(CWindowGc& aGc, const TPoint& aOrigin) const
+    {
+    const TInt left = aOrigin.iX + BoxLeft();
+    const TInt right = aOrigin.iX + BoxRight();
+    aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+    aGc.SetPenColor(KBorderColor());
+    aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+    aGc.SetBrushColor(KBoxColor());
+    aGc.DrawRect(TRect(left, aOrigin.iY + iBoxTop, right, aOrigin.iY + iBoxBottom + KBorder));
+
+    const TInt inLeft = left + KBorder;
+    const TInt inRight = right - KBorder;
+    if (iState != ELoaded)
+        {
+        const TRect status(inLeft + Px(KPad), aOrigin.iY + iStateTop, inRight - Px(KPad),
+                           aOrigin.iY + iBoxBottom);
+        WunderlandDraw::DrawStatusText(aGc, status, iState == EFailed ? KLoadFailedText() : KLoadingText());
+        return;
+        }
+    const TRect state(inLeft, aOrigin.iY + iStateTop, inRight, aOrigin.iY + iDescTop);
+    DrawState(aGc, aOrigin);
+    DrawSeparator(aGc, state);
+    if (iDescLines->Count() > 0)
+        {
+        const TRect desc(inLeft, aOrigin.iY + iDescTop, inRight, aOrigin.iY + iReviewsTop);
+        DrawDescription(aGc, desc);
+        DrawSeparator(aGc, desc);
+        }
+    const TRect reviews(inLeft, aOrigin.iY + iReviewsTop, inRight, aOrigin.iY + iShotsTop);
+    DrawReviews(aGc, reviews);
+    if (iScreenshotCount > 0)
+        {
+        DrawSeparator(aGc, reviews);
+        DrawScreenshots(aGc, TRect(inLeft, aOrigin.iY + iShotsTop, inRight, aOrigin.iY + iBoxBottom));
+        }
+    }
+
+// Under a section, inside the box
+void CWunderlandItemPage::DrawSeparator(CWindowGc& aGc, const TRect& aSection) const
+    {
+    aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+    aGc.SetPenColor(KSeparatorColor());
+    const TInt y = aSection.iBr.iY - 1;
+    aGc.DrawLine(TPoint(aSection.iTl.iX, y), TPoint(aSection.iBr.iX, y));   // end point excluded
+    }
+
+// The install state and the Download button: side by side, the texts on one
+// baseline, or the button under the state when both don't fit.
+void CWunderlandItemPage::DrawState(CWindowGc& aGc, const TPoint& aOrigin) const
+    {
+    const TRect button(ButtonRect().iTl + aOrigin, ButtonRect().Size());
+    const CFont* font = BoldFont();
+    const TInt textLeft = aOrigin.iX + InnerLeft();
+    TInt top;
+    TInt width;
+    if (iStackedState)
+        {
+        top = aOrigin.iY + iStateTop + Px(KPad);
+        width = aOrigin.iX + InnerRight() - textLeft;
+        }
+    else
+        {
+        // The button's text baseline (see DrawButton), less the ascent
+        const TInt baseline = (button.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+        top = button.iTl.iY + baseline - font->AscentInPixels();
+        width = button.iTl.iX - Px(KPad) - textLeft;
+        }
+    DrawTextLine(aGc, *font, KNotInstalled, KTextColor(), TPoint(textLeft, top), width);
+    DrawButton(aGc, button);
+    }
+
+void CWunderlandItemPage::DrawButton(CWindowGc& aGc, const TRect& aButton) const
+    {
+    if (iSpot == ESpotDownload)
+        {
+        aGc.SetPenStyle(CGraphicsContext::ENullPen);
+        aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+        aGc.SetBrushColor(KButtonFrameColor());
+        aGc.DrawRect(aButton);
+        TRect inner(aButton);
+        inner.Shrink(KFocusFrame, KFocusFrame);
+        FillGradient(aGc, inner, KButtonHiTopColor(), KButtonHiBottomColor());
+        }
+    else
+        {
+        FillGradient(aGc, aButton, KButtonTopColor(), KButtonBottomColor());
+        }
+    const CFont* font = BoldFont();
+    aGc.UseFont(font);
+    aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
+    aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+    aGc.SetPenColor(KButtonTextColor());
+    const TInt baseline = (aButton.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+    aGc.DrawText(KDownload, aButton, baseline, CGraphicsContext::ECenter);
+    aGc.DiscardFont();
+    }
+
+// The wrapped lines, ">>" at the right of the last one.
+void CWunderlandItemPage::DrawDescription(CWindowGc& aGc, const TRect& aSection) const
+    {
+    const TBool focused = (iSpot == ESpotMore);
+    if (focused)
+        {
+        FillGradient(aGc, aSection, KHiTopColor(), KHiBottomColor());
+        }
+    const CFont* font = TextFont();
+    const TInt left = aSection.iTl.iX + Px(KPad);
+    const TInt right = aSection.iBr.iX - Px(KPad);
+    const TInt moreW = BoldFont()->TextWidthInPixels(KMore);
+    const TInt lineH = font->HeightInPixels() + KLineGap;
+    TInt y = aSection.iTl.iY + Px(KPad);
+    const TInt count = iDescLines->Count();
+    for (TInt i = 0; i < count; ++i)
+        {
+        DrawTextLine(aGc, *font, (*iDescLines)[i], focused ? KHiTextColor() : KDescColor(),
+                     TPoint(left, y), right - moreW - Px(KMoreGap) - left);
+        if (i < count - 1)
+            {
+            y += lineH;
+            }
+        }
+    // Bottom aligned with the last line
+    const CFont* bold = BoldFont();
+    DrawTextLine(aGc, *bold, KMore, focused ? KHiTextColor() : KGreyColor(),
+                 TPoint(right - moreW, y + font->HeightInPixels() - bold->HeightInPixels()), moreW);
+    }
+
+// "Reviews (n)" and the stars, centred vertically.
+void CWunderlandItemPage::DrawReviews(CWindowGc& aGc, const TRect& aSection) const
+    {
+    const CFont* bold = BoldFont();
+    const CFont* font = TextFont();
+    const TInt centre = (aSection.iTl.iY + aSection.iBr.iY) / 2;
+    TInt x = aSection.iTl.iX + Px(KPad);
+    const TInt right = aSection.iBr.iX - Px(KPad);
+    DrawTextLine(aGc, *bold, KReviews, KTextColor(), TPoint(x, centre - bold->HeightInPixels() / 2), right - x);
+    x += bold->TextWidthInPixels(KReviews);
+    TBuf<24> count;
+    count.Format(KRatingCount, iRatingCount);
+    DrawTextLine(aGc, *font, count, KGreyColor(), TPoint(x, centre - font->HeightInPixels() / 2), right - x);
+    x += font->TextWidthInPixels(count) + Px(KStarsGap);
+    if (x + iList->StarsWidth() <= right)
+        {
+        iList->DrawStars(aGc, iRating, TPoint(x, centre - iList->StarsHeight() / 2));
+        }
+    }
+
+// One row of slots; each screenshot fitted into its slot, a grey slot until
+// it's loaded.
+void CWunderlandItemPage::DrawScreenshots(CWindowGc& aGc, const TRect& aSection) const
+    {
+    const TInt slots = ShotSlots();
+    const TInt slotW = ShotSlotWidth();
+    const TInt slotH = Px(KShotHeight);
+    const TInt top = aSection.iTl.iY + Px(KPad);
+    TInt x = aSection.iTl.iX + Px(KPad);
+    for (TInt i = 0; i < iScreenshotCount && i < slots; ++i)
+        {
+        const TRect slot(TPoint(x, top), TSize(slotW, slotH));
+        if (iShots[i])
+            {
+            const TSize size(FitSize(iShots[i]->SizeInPixels(), slot.Size()));
+            const TPoint tl(slot.iTl.iX + (slotW - size.iWidth) / 2, slot.iTl.iY + (slotH - size.iHeight) / 2);
+            DrawImage(aGc, iShots[i], iShotMasks[i], TRect(tl, size));
+            }
+        else
+            {
+            aGc.SetPenStyle(CGraphicsContext::ENullPen);
+            aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+            aGc.SetBrushColor(KPlaceholderColor());
+            aGc.DrawRect(slot);
+            }
+        x += slotW + Px(KShotGap);
+        }
+    }
