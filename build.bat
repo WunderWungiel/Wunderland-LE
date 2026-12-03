@@ -19,6 +19,10 @@ if /i "%1"=="sbs" goto sbs
 
 :abld
 set PLATFORM=gcce
+:: The 9.1 SDK has no import library for the SIS registry client: use ours (from the Symbian^3 SDK).
+set LIBDIR=%EPOCROOT%epoc32\release\armv5\lib
+if not exist "%LIBDIR%\sisregistryclient.dso" copy /y "%ROOT%lib\sisregistryclient.dso" "%LIBDIR%\sisregistryclient.dso" >nul || goto fail
+if not exist "%LIBDIR%\sisregistryclient{000a0000}.dso" copy /y "%ROOT%lib\sisregistryclient.dso" "%LIBDIR%\sisregistryclient{000a0000}.dso" >nul || goto fail
 pushd "%ROOT%group"
 call bldmake bldfiles || goto fail
 call .\abld.bat build gcce urel || goto fail

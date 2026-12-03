@@ -6,6 +6,8 @@
 #include "WunderlandApiClient.h"
 #include "WunderlandAppList.h"
 #include "WunderlandIconLoader.h"
+#include "WunderlandInstalled.h"
+#include "WunderlandItemPage.h"
 #include "WunderlandPage.h"
 #include "WunderlandSearchBar.h"
 
@@ -16,7 +18,6 @@ class CWunderlandSearchPage;
 class CWunderlandContentTypePage;
 class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
-class CWunderlandItemPage;
 class MWunderlandPage;
 
 // Main view: icon tab bar (Home / Categories / Search) on top, the page of
@@ -34,6 +35,8 @@ class MWunderlandPage;
 // its details from GET /content/{id}, its related items from
 // GET /content/{id}/related. Back goes through the item pages opened from
 // each other's related items, then to the list the first one came from.
+// Its install state comes from the SIS registry (by the entry's uid) and,
+// for an installed entry, from POST /updates; Open launches the app.
 // The Home list, the entry lists and the search results load page by page
 // (KPageSize entries) from the store API as the user scrolls, one page
 // request at a time: Home from links.latest of GET / (the store's home list,
@@ -51,7 +54,8 @@ class CWunderlandContainer : public CCoeControl, public MCoeControlObserver,
                              public MWunderlandAppListLoader,
                              public MWunderlandApiObserver,
                              public MWunderlandRetryObserver,
-                             public MWunderlandIconLoaderObserver
+                             public MWunderlandIconLoaderObserver,
+                             public MWunderlandItemPageObserver
     {
 public:
     static CWunderlandContainer* NewL(const TRect& aRect);
@@ -83,6 +87,8 @@ private: // from MWunderlandRetryObserver
     void HandleRetryL(CCoeControl& aPage);
 private: // from MWunderlandIconLoaderObserver
     void HandleIconLoaderReady();
+private: // from MWunderlandItemPageObserver
+    void HandleItemButtonL(CWunderlandItemPage::TButton aButton);
 private:
     CWunderlandContainer();
     void ConstructL(const TRect& aRect);
@@ -121,6 +127,9 @@ private:
     TInt ItemId() const;                // of the open item page; 0: none
     void LoadItem();                    // the open item's details, when the client is idle
     void ItemLoadedL(TInt aId, const CWunderlandApiResponse& aResponse);
+    void CheckInstalled(const TWunderlandContent& aItem);   // the page's install state; queues the update check
+    void LoadUpdate();                  // POST /updates for the open item, when the client is idle
+    void UpdateLoaded(TInt aId, const CWunderlandApiResponse& aResponse);
     void ShowItemFailed(TInt aId);      // on its page, if still open
     TBool RetryItemL();                 // EFalse if the details didn't fail
     static void SetSoftkeysL(TInt aResourceId);
@@ -183,6 +192,12 @@ private:
     TInt iItemReturnRow;             // its highlighted row then (its own numbering)
     TInt iItemWanted;                // id whose details wait for the client; 0: none
     TInt iItemLoading;               // id whose details are on the way; 0: none
+    // The open item's package, if installed (from CheckInstalled)
+    TUint32 iItemUid;
+    TBool iItemCanOpen;              // an app is registered under iItemUid
+    TBuf<KMaxVersionText> iItemVersion;
+    TInt iUpdateWanted;              // id whose update check waits for the client; 0: none
+    TInt iUpdateLoading;             // id whose update check is on the way; 0: none
     TInt iOpenType;                  // content type shown on iContentTypePage; -1: none
     // Of iListFeed: content type (index into iContentTypes) and category id
     // (0: the whole type). iListFromType: opened from iContentTypePage (Back

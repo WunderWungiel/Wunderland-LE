@@ -16,7 +16,10 @@ with typed views in `inc/WunderlandApiTypes.h`.
   `StartFileL` and decoded/scaled by `CWunderlandIconLoader`).
 - An entry opens its item page (`CWunderlandItemPage`): details from `GET /content/{id}` (icon and
   JPEG screenshots through the same icon loader), related items from `GET /content/{id}/related`.
-  Install state is a placeholder; Download, the description's ">>" and the screenshots do nothing yet.
+  Install state: the SIS registry by the entry's `uid` (`WunderlandInstalled`, declarations in
+  `inc/WunderlandSisRegistry.h`), then `POST /updates` for that one UID if installed; the button is
+  Download / Open / Update to match, and Open launches (or foregrounds) the app. Download, Update, the
+  description's ">>" and the screenshots do nothing yet.
 
 **Read `.claude/rules/symbian-cpp.md` and `docs/symbian-cpp-docs/AGENTS.md` before touching code.**
 
@@ -26,6 +29,7 @@ with typed views in `inc/WunderlandApiTypes.h`.
 - `data/` — `WunderlandLE_0xE4F76EAD.rss` (main) and `_reg.rss` (menu registration)
 - `gfx/` — SVG-Tiny app icon
 - `sis/` — `WunderlandLE.pkg` (packaged unsigned)
+- `lib/` — `sisregistryclient.dso` (missing from the 9.1 SDK; build.bat copies it in)
 - `docs/symbian-cpp-docs/` — documentation submodule
 
 ## Build

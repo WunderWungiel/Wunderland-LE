@@ -40,8 +40,13 @@ namespace
 
     _LIT(KLoadingText, "Loading...");
     _LIT(KLoadFailedText, "Loading failed. Press down or tap to retry");
-    _LIT(KNotInstalled, "Not installed");   // TODO: the real install state
+    _LIT(KNotInstalled, "Not installed");
+    _LIT(KInstalled, "Installed");
+    _LIT(KUpdateAvailable, "Update available");
+    _LIT(KDifferentVersion, "Different version available");
     _LIT(KDownload, "Download");
+    _LIT(KOpen, "Open");
+    _LIT(KUpdate, "Update");
     _LIT(KMore, ">>");
     _LIT(KReviews, "Reviews");
     _LIT(KRatingCount, " (%d)");
@@ -64,7 +69,7 @@ namespace
     const TRgb KHiTopColor()        { return TRgb(0x96, 0x96, 0x96); }
     const TRgb KHiBottomColor()     { return TRgb(0x5E, 0x5E, 0x5E); }
     const TRgb KHiTextColor()       { return KRgbWhite; }
-    // Download button: blue, like the search bar's Go; darker with a white frame when focused
+    // The install box's button: blue, like the search bar's Go; darker with a white frame when focused
     const TRgb KButtonTopColor()      { return TRgb(0x4A, 0x97, 0xF0); }
     const TRgb KButtonBottomColor()   { return TRgb(0x10, 0x56, 0xB4); }
     const TRgb KButtonHiTopColor()    { return TRgb(0x1E, 0x6E, 0xD2); }
@@ -128,7 +133,7 @@ CWunderlandItemPage* CWunderlandItemPage::NewL(const CCoeControl& aParent)
     }
 
 CWunderlandItemPage::CWunderlandItemPage()
-    : iState(ELoading), iSpot(ESpotNone)
+    : iState(ELoading), iSpot(ESpotNone), iInstallState(EInstallNoUid), iCanOpen(EFalse)
     {
     }
 
@@ -172,6 +177,11 @@ void CWunderlandItemPage::SetRetryObserver(MWunderlandRetryObserver* aObserver)
     iRetryObserver = aObserver;
     }
 
+void CWunderlandItemPage::SetItemObserver(MWunderlandItemPageObserver* aObserver)
+    {
+    iItemObserver = aObserver;
+    }
+
 void CWunderlandItemPage::ClearImages()
     {
     delete iIcon;
@@ -208,6 +218,8 @@ void CWunderlandItemPage::ResetL(const TDesC& aTitle)
     ClearImages();
     iState = ELoading;
     iSpot = ESpotNone;
+    iInstallState = EInstallNoUid;
+    iCanOpen = EFalse;
     iList->SetHighlighted(-1);
     Layout();
     iList->HeaderChanged();
@@ -333,19 +345,96 @@ void CWunderlandItemPage::SetContentL(const TWunderlandContent& aContent)
         iScreenshotCount = KMaxScreenshots;
         }
     iState = ELoaded;
+    iInstallState = EInstallNoUid;   // the owner sets the real one
+    iCanOpen = EFalse;
 
     TRAPD(err, WrapDescriptionL());
     if (err != KErrNone)
         {
         iDescLines->Reset();   // no description rather than none of the page
         }
+    if (SpotIndex(iSpot) < 0)
+        {
+        iSpot = ESpotNone;
+        }
     Layout();
     iList->HeaderChanged();
     if (Highlighted() < 0)
         {
-        SetSpot(ESpotDownload);
+        SetSpot(SpotAt(0));
         }
     DrawDeferred();   // the title bar
+    }
+
+void CWunderlandItemPage::SetInstallState(TInstallState aState, TBool aCanOpen)
+    {
+    iInstallState = aState;
+    iCanOpen = aCanOpen;
+    Layout();
+    iList->HeaderChanged();
+    // A highlighted spot that's still there keeps the highlight, without
+    // scrolling (the user may have scrolled away meanwhile)
+    if (iSpot != ESpotNone && SpotIndex(iSpot) < 0)
+        {
+        iSpot = ESpotNone;
+        SetHighlighted(0);   // the first row: a spot, or the first related item (if any)
+        }
+    iList->DrawDeferred();
+    }
+
+CWunderlandItemPage::TButton CWunderlandItemPage::Button() const
+    {
+    switch (iInstallState)
+        {
+        case EInstallInstalled:
+            return iCanOpen ? EButtonOpen : EButtonNone;
+        case EInstallUpdate:
+        case EInstallDifferent:
+            return EButtonUpdate;
+        case EInstallNoUid:
+        case EInstallNotInstalled:
+        default:
+            return EButtonDownload;
+        }
+    }
+
+TBool CWunderlandItemPage::ButtonHighlighted() const
+    {
+    return iSpot == ESpotButton && SpotIndex(ESpotButton) >= 0;
+    }
+
+const TDesC& CWunderlandItemPage::StateText() const
+    {
+    switch (iInstallState)
+        {
+        case EInstallNotInstalled:
+            return KNotInstalled;
+        case EInstallInstalled:
+            return KInstalled;
+        case EInstallUpdate:
+            return KUpdateAvailable;
+        case EInstallDifferent:
+            return KDifferentVersion;
+        case EInstallNoUid:
+        default:
+            return KNullDesC;
+        }
+    }
+
+const TDesC& CWunderlandItemPage::ButtonText() const
+    {
+    switch (Button())
+        {
+        case EButtonDownload:
+            return KDownload;
+        case EButtonOpen:
+            return KOpen;
+        case EButtonUpdate:
+            return KUpdate;
+        case EButtonNone:
+        default:
+            return KNullDesC;
+        }
     }
 
 void CWunderlandItemPage::SetLoadFailedL()
@@ -374,7 +463,32 @@ TInt CWunderlandItemPage::SpotCount() const
         {
         return 0;
         }
-    return iDescLines->Count() > 0 ? 2 : 1;
+    return (Button() != EButtonNone ? 1 : 0) + (iDescLines->Count() > 0 ? 1 : 0);
+    }
+
+CWunderlandItemPage::TSpot CWunderlandItemPage::SpotAt(TInt aIndex) const
+    {
+    if (aIndex < 0 || aIndex >= SpotCount())
+        {
+        return ESpotNone;
+        }
+    if (aIndex == 0 && Button() != EButtonNone)
+        {
+        return ESpotButton;
+        }
+    return ESpotMore;   // the only other spot
+    }
+
+TInt CWunderlandItemPage::SpotIndex(TSpot aSpot) const
+    {
+    for (TInt i = SpotCount() - 1; i >= 0; --i)
+        {
+        if (SpotAt(i) == aSpot)
+            {
+            return i;
+            }
+        }
+    return -1;
     }
 
 TInt CWunderlandItemPage::Count() const
@@ -386,7 +500,7 @@ TInt CWunderlandItemPage::Highlighted() const
     {
     if (iSpot != ESpotNone)
         {
-        return iSpot;
+        return SpotIndex(iSpot);
         }
     const TInt row = iList->Highlighted();
     return row >= 0 ? SpotCount() + row : -1;
@@ -398,7 +512,7 @@ void CWunderlandItemPage::SetHighlighted(TInt aIndex)
     if (aIndex >= 0 && aIndex < spots)
         {
         iList->SetHighlighted(-1);
-        SetSpot(aIndex);
+        SetSpot(SpotAt(aIndex));
         }
     else
         {
@@ -423,9 +537,9 @@ TBool CWunderlandItemPage::MoveHighlight(TInt aDelta)
     return ETrue;
     }
 
-void CWunderlandItemPage::SetSpot(TInt aSpot)
+void CWunderlandItemPage::SetSpot(TSpot aSpot)
     {
-    if (aSpot >= SpotCount())
+    if (SpotIndex(aSpot) < 0)
         {
         aSpot = ESpotNone;
         }
@@ -434,7 +548,7 @@ void CWunderlandItemPage::SetSpot(TInt aSpot)
         iSpot = aSpot;
         iList->DrawDeferred();   // the header is drawn by the list
         }
-    if (aSpot == ESpotDownload)
+    if (aSpot == ESpotButton)
         {
         iList->ScrollToShow(0, iDescTop);   // the info above it too
         }
@@ -453,7 +567,8 @@ void CWunderlandItemPage::HandleControlEventL(CCoeControl* aControl, TCoeEvent a
         }
     }
 
-// Download and ">>" only take the highlight for now.
+// The button takes the highlight and goes to the item observer; ">>" only
+// takes the highlight for now.
 void CWunderlandItemPage::HandleHeaderTapL(const TPoint& aPos)
     {
     if (iState == EFailed)
@@ -468,14 +583,18 @@ void CWunderlandItemPage::HandleHeaderTapL(const TPoint& aPos)
         {
         return;
         }
-    if (ButtonRect().Contains(aPos))
+    if (Button() != EButtonNone && ButtonRect().Contains(aPos))
         {
-        SetHighlighted(ESpotDownload);
+        SetHighlighted(SpotIndex(ESpotButton));
+        if (iItemObserver)
+            {
+            iItemObserver->HandleItemButtonL(Button());
+            }
         }
     else if (iDescLines->Count() > 0 && aPos.iY >= iDescTop && aPos.iY < iReviewsTop
              && aPos.iX >= BoxLeft() && aPos.iX < BoxRight())
         {
-        SetHighlighted(ESpotMore);
+        SetHighlighted(SpotIndex(ESpotMore));
         }
     }
 
@@ -571,8 +690,13 @@ TInt CWunderlandItemPage::InnerRight() const
 
 TRect CWunderlandItemPage::ButtonRect() const
     {
+    const TDesC& text = ButtonText();
+    if (text.Length() == 0)
+        {
+        return TRect();
+        }
     const CFont* font = BoldFont();
-    const TInt w = font->TextWidthInPixels(KDownload) + 2 * Px(KButtonHPad);
+    const TInt w = font->TextWidthInPixels(text) + 2 * Px(KButtonHPad);
     const TInt h = font->HeightInPixels() + 2 * Px(KButtonVPad);
     if (iStackedState)
         {
@@ -673,13 +797,29 @@ void CWunderlandItemPage::Layout()
     iBoxTop = Px(KMargin) + iIconSide + Px(KMargin);
     iStateTop = iBoxTop + KBorder;
 
+    // The install state's text and the button, side by side if they fit;
+    // one of them may be missing (not both: no button means "Installed")
     const CFont* bold = BoldFont();
-    const TInt buttonW = bold->TextWidthInPixels(KDownload) + 2 * Px(KButtonHPad);
-    iStackedState = bold->TextWidthInPixels(KNotInstalled) + pad + buttonW > InnerRight() - InnerLeft();
-    TInt stateH = bold->HeightInPixels() + 2 * Px(KButtonVPad);   // the button
-    if (iStackedState)
+    const TDesC& stateText = StateText();
+    const TDesC& buttonText = ButtonText();
+    const TBool hasText = stateText.Length() > 0;
+    const TBool hasButton = buttonText.Length() > 0;
+    iStackedState = EFalse;
+    TInt stateH = 0;
+    if (hasButton)
         {
-        stateH += bold->HeightInPixels() + Px(KStackGap);   // the install state above it
+        const TInt buttonW = bold->TextWidthInPixels(buttonText) + 2 * Px(KButtonHPad);
+        iStackedState = hasText
+            && bold->TextWidthInPixels(stateText) + pad + buttonW > InnerRight() - InnerLeft();
+        stateH = bold->HeightInPixels() + 2 * Px(KButtonVPad);   // the button
+        if (iStackedState)
+            {
+            stateH += bold->HeightInPixels() + Px(KStackGap);   // the install state above it
+            }
+        }
+    else
+        {
+        stateH = bold->HeightInPixels();   // the install state alone
         }
     stateH += 2 * pad;
     iDescTop = iStateTop + stateH;
@@ -723,7 +863,7 @@ void CWunderlandItemPage::SizeChanged()
         {
         iDescLines->Reset();
         }
-    if (iSpot >= SpotCount())
+    if (SpotIndex(iSpot) < 0)
         {
         iSpot = ESpotNone;   // the description is gone
         }
@@ -870,16 +1010,18 @@ void CWunderlandItemPage::DrawSeparator(CWindowGc& aGc, const TRect& aSection) c
     aGc.DrawLine(TPoint(aSection.iTl.iX, y), TPoint(aSection.iBr.iX, y));   // end point excluded
     }
 
-// The install state and the Download button: side by side, the texts on one
-// baseline, or the button under the state when both don't fit.
+// The install state and the button: side by side, the texts on one
+// baseline, or the button under the state when both don't fit. Either may
+// be missing.
 void CWunderlandItemPage::DrawState(CWindowGc& aGc, const TPoint& aOrigin) const
     {
+    const TBool hasButton = ButtonText().Length() > 0;
     const TRect button(ButtonRect().iTl + aOrigin, ButtonRect().Size());
     const CFont* font = BoldFont();
     const TInt textLeft = aOrigin.iX + InnerLeft();
     TInt top;
     TInt width;
-    if (iStackedState)
+    if (iStackedState || !hasButton)
         {
         top = aOrigin.iY + iStateTop + Px(KPad);
         width = aOrigin.iX + InnerRight() - textLeft;
@@ -891,13 +1033,16 @@ void CWunderlandItemPage::DrawState(CWindowGc& aGc, const TPoint& aOrigin) const
         top = button.iTl.iY + baseline - font->AscentInPixels();
         width = button.iTl.iX - Px(KPad) - textLeft;
         }
-    DrawTextLine(aGc, *font, KNotInstalled, KTextColor(), TPoint(textLeft, top), width);
-    DrawButton(aGc, button);
+    DrawTextLine(aGc, *font, StateText(), KTextColor(), TPoint(textLeft, top), width);   // nothing if empty
+    if (hasButton)
+        {
+        DrawButton(aGc, button);
+        }
     }
 
 void CWunderlandItemPage::DrawButton(CWindowGc& aGc, const TRect& aButton) const
     {
-    if (iSpot == ESpotDownload)
+    if (iSpot == ESpotButton)
         {
         aGc.SetPenStyle(CGraphicsContext::ENullPen);
         aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
@@ -917,7 +1062,7 @@ void CWunderlandItemPage::DrawButton(CWindowGc& aGc, const TRect& aButton) const
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KButtonTextColor());
     const TInt baseline = (aButton.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
-    aGc.DrawText(KDownload, aButton, baseline, CGraphicsContext::ECenter);
+    aGc.DrawText(ButtonText(), aButton, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
     }
 

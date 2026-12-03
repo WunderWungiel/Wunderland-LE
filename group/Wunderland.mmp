@@ -32,6 +32,7 @@ SOURCE            WunderlandJson.cpp
 SOURCE            WunderlandApiTypes.cpp
 SOURCE            WunderlandApiClient.cpp
 SOURCE            WunderlandIconLoader.cpp
+SOURCE            WunderlandInstalled.cpp
 
 SOURCEPATH        ..\data
 START RESOURCE    WunderlandLE_0xE4F76EAD.rss      // main resource: must come before _reg.rss
@@ -61,3 +62,7 @@ LIBRARY           eikcoctl.lib gdi.lib ws32.lib bafl.lib fbscli.lib aknicon.lib
 LIBRARY           etext.lib egul.lib // search field: CCharFormatLayer, TMargins8
 LIBRARY           http.lib inetprotutil.lib esock.lib ecom.lib charconv.lib // store API client
 LIBRARY           imageconversion.lib // PNG icons from the store
+LIBRARY           apgrfx.lib          // installed apps: RApaLsSession, TApaTaskList
+// SIS registry. The 9.1 SDK has no ARMV5 dso for it: build.bat copies ..\lib\sisregistryclient.dso
+// (from the Symbian^3 SDK) into the SDK. Declarations: WunderlandSisRegistry.h.
+LIBRARY           sisregistryclient.lib

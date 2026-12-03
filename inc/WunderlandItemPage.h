@@ -9,22 +9,24 @@
 
 class CFbsBitmap;
 class TWunderlandContent;
+class MWunderlandItemPageObserver;   // defined after the page
 
 // Full-screen page of one store entry (GET /content/{id}), shown instead of
 // the tab bar and its pages, like the search results:
 // - the page header with the entry's name (fixed; the rest scrolls),
 // - its icon with "By <publisher>", "<type> > <category>", the download
 //   size and "v<version>" beside it,
-// - a white box with the install state ("Not installed" for now) and a big
-//   Download button, the description cut to a few lines with ">>", the
+// - a white box with the install state and a big button to match (see
+//   SetInstallState()), the description cut to a few lines with ">>", the
 //   reviews (number of ratings and the stars) and a row of screenshots,
 // - "Related items" (GET /content/{id}/related) in the same list as the
 //   Home tab (a CWunderlandAppList; the owner fills it through List()).
 // Everything above the related items is the list's scrolling header, so
 // the whole page scrolls as one.
-// Rows for the d-pad: the Download button, the description (if any), then
-// the related items. Download and ">>" do nothing yet; nor do the
-// screenshots.
+// Rows for the d-pad: the button (if there is one), the description (if
+// any), then the related items. A tapped button is reported to the item
+// observer (the owner acts on OK itself, see ButtonHighlighted()); ">>" and
+// the screenshots do nothing yet.
 // Until SetContentL() the box only shows "Loading..." (or, after
 // SetLoadFailedL(), a retry line: a tap retries through the retry
 // observer, Down through the owner, see CanRetry()).
@@ -41,21 +43,52 @@ public:
     enum { KIconRow = 0, KFirstScreenshotRow = 1 };
     enum { KMaxScreenshots = 8 };   // more aren't loaded
 
+    // What the box says about the entry on this phone. The text and button:
+    // EInstallNoUid: none, Download; EInstallNotInstalled: "Not installed",
+    // Download; EInstallInstalled: "Installed", Open (none without an app to
+    // open); EInstallUpdate: "Update available", Update; EInstallDifferent:
+    // "Different version available", Update.
+    enum TInstallState
+        {
+        EInstallNoUid,           // the entry has no (valid) uid
+        EInstallNotInstalled,
+        EInstallInstalled,
+        EInstallUpdate,          // the store's version is newer
+        EInstallDifferent        // the versions differ but can't be compared
+        };
+    enum TButton
+        {
+        EButtonNone,
+        EButtonDownload,
+        EButtonOpen,
+        EButtonUpdate
+        };
+
     static CWunderlandItemPage* NewL(const CCoeControl& aParent);
     ~CWunderlandItemPage();
 
     CWunderlandAppList& List() const;   // the related items
     void SetRetryObserver(MWunderlandRetryObserver* aObserver);   // not owned
+    void SetItemObserver(MWunderlandItemPageObserver* aObserver);   // not owned
 
     // A new entry: only its name (from the list it was opened from) until
     // SetContentL(). Drops the old details and images, scrolls to the top.
     void ResetL(const TDesC& aTitle);
     // The details from GET /content/{id}. If nothing is highlighted, the
-    // Download button takes the highlight.
+    // first row (the button) takes the highlight. The install state starts
+    // as EInstallNoUid.
     void SetContentL(const TWunderlandContent& aContent);
     void SetLoadFailedL();
     TBool CanRetry() const;          // the details failed to load
     TInt ScreenshotCount() const;    // shown, at most KMaxScreenshots
+
+    // aCanOpen: an app is registered under the entry's UID (only matters for
+    // EInstallInstalled). Re-lays out the box; a highlighted button or
+    // description stays highlighted if it's still there, else the first row
+    // takes the highlight.
+    void SetInstallState(TInstallState aState, TBool aCanOpen);
+    TButton Button() const;          // the button the state shows
+    TBool ButtonHighlighted() const;
 
 public: // from MWunderlandPage
     TInt Count() const;
@@ -89,10 +122,11 @@ private:
         EFailed,
         ELoaded
         };
-    // The rows of the header the d-pad can highlight
+    // The rows of the header the d-pad can highlight, in this order, each
+    // only if it's shown
     enum TSpot
         {
-        ESpotDownload,
+        ESpotButton,
         ESpotMore,       // the description and its ">>"
         ESpotNone = -1
         };
@@ -109,7 +143,11 @@ private:
     void ConstructL(const CCoeControl& aParent);
 
     TInt SpotCount() const;
-    void SetSpot(TInt aSpot);        // ESpotNone: none; scrolls it into view
+    TSpot SpotAt(TInt aIndex) const;     // ESpotNone if out of range
+    TInt SpotIndex(TSpot aSpot) const;   // -1 if not shown
+    void SetSpot(TSpot aSpot);       // ESpotNone (or not shown): none; scrolls it into view
+    const TDesC& StateText() const;  // KNullDesC: none
+    const TDesC& ButtonText() const; // KNullDesC: no button
     void UpdateFonts();
     void WrapDescriptionL();         // iDescLines from iDescription, for the current width
     void Layout();                   // the header's section positions
@@ -122,7 +160,7 @@ private:
     TInt BoxRight() const;
     TInt InnerLeft() const;          // text inside the box
     TInt InnerRight() const;
-    TRect ButtonRect() const;
+    TRect ButtonRect() const;        // empty without a button
     TInt ShotSlots() const;          // screenshots that fit in one row
     TInt ShotSlotWidth() const;
     TInt InfoTextHeight() const;
@@ -145,8 +183,11 @@ private:
 private:
     CWunderlandAppList* iList;       // owned
     MWunderlandRetryObserver* iRetryObserver;   // not owned
+    MWunderlandItemPageObserver* iItemObserver; // not owned
     TState iState;
-    TInt iSpot;                      // TSpot
+    TSpot iSpot;
+    TInstallState iInstallState;
+    TBool iCanOpen;
     HBufC* iTitle;                   // owned; never NULL after ConstructL
     HBufC* iInfo[EInfoLines];        // owned; NULL: line not shown
     // The description on one line (line breaks and runs of white space made
@@ -169,8 +210,8 @@ private:
     RWunderlandFont iInfoFont;       // secondary, smaller: size, version
     // Layout, header coordinates (from Layout())
     TInt iIconSide;
-    // The Download button under the install state instead of beside it
-    // (narrow screens, where both don't fit on one line)
+    // The button under the install state instead of beside it (narrow
+    // screens, where both don't fit on one line)
     TBool iStackedState;
     TInt iBoxTop;                    // outer edge of the box's top border
     TInt iStateTop;
@@ -179,6 +220,13 @@ private:
     TInt iShotsTop;                  // == iBoxBottom without screenshots
     TInt iBoxBottom;                 // inner edge of the bottom border
     TInt iHeaderHeight;
+    };
+
+// Told when the item page's button is tapped.
+class MWunderlandItemPageObserver
+    {
+public:
+    virtual void HandleItemButtonL(CWunderlandItemPage::TButton aButton) = 0;
     };
 
 #endif // __WUNDERLANDITEMPAGE_H__

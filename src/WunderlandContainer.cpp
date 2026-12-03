@@ -2,6 +2,7 @@
 #include <avkon.hrh>
 #include <avkon.rsg>
 #include <eikbtgpc.h>
+#include <eikenv.h>
 #include <eikon.hrh>
 #include <gdi.h>
 #include "WunderlandApiTypes.h"
@@ -106,6 +107,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iItemPage->MakeVisible(EFalse);
     iItemPage->SetObserver(this);
     iItemPage->SetRetryObserver(this);
+    iItemPage->SetItemObserver(this);
     iItemTitles = new (ELeave) CDesCArrayFlat(KItemTitleGranularity);
     iTooltip = CWunderlandTooltip::NewL(*this);
     iTooltip->MakeVisible(EFalse);
@@ -475,6 +477,7 @@ void CWunderlandContainer::LoadContentTypesL()
 void CWunderlandContainer::StartNextRequest()
     {
     LoadItem();
+    LoadUpdate();
     if (iCategoriesWanted >= iContentTypes.Count())
         {
         iCategoriesWanted = -1;   // the content types were reloaded meanwhile
@@ -555,6 +558,13 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
                 {
                 ShowItemFailed(id);
                 }
+            break;
+            }
+        case EWunderlandApiUpdates:
+            {
+            const TInt id = iUpdateLoading;
+            iUpdateLoading = 0;
+            UpdateLoaded(id, aResponse);
             break;
             }
         case EWunderlandApiContentList:
@@ -1079,11 +1089,13 @@ void CWunderlandContainer::ShowItemL()
         return;
         }
     iItemIcons->Reset();   // cancels its request, if one runs
-    if (iItemLoading > 0)
+    if (iItemLoading > 0 || iUpdateLoading > 0)
         {
-        iApi->CancelRequest();   // the running request is the old item's details
+        iApi->CancelRequest();   // the running request is the old item's details or update check
         iItemLoading = 0;
+        iUpdateLoading = 0;
         }
+    iUpdateWanted = 0;
     iItemPage->ResetL(iItemTitles->MdcaPoint(last));
     iItemWanted = iItemIds[last];
     ResetFeed(iRelatedFeed);   // starts the details first (StartNextRequest)
@@ -1105,10 +1117,12 @@ void CWunderlandContainer::CloseItemL()
         }
     // Leaving the item pages: their loads stop
     iItemWanted = 0;
-    if (iItemLoading > 0)
+    iUpdateWanted = 0;
+    if (iItemLoading > 0 || iUpdateLoading > 0)
         {
         iApi->CancelRequest();
         iItemLoading = 0;
+        iUpdateLoading = 0;
         }
     iItemIcons->Reset();
     iItemIds.Reset();
@@ -1171,6 +1185,7 @@ void CWunderlandContainer::ItemLoadedL(TInt aId, const CWunderlandApiResponse& a
         User::Leave(KErrCorrupt);
         }
     iItemPage->SetContentL(item);
+    CheckInstalled(item);
     // Optional: without them the placeholders stay
     TRAP_IGNORE(iItemIcons->AddL(CWunderlandItemPage::KIconRow, item.IconUrl()));
     const TInt shots = iItemPage->ScreenshotCount();
@@ -1179,6 +1194,106 @@ void CWunderlandContainer::ItemLoadedL(TInt aId, const CWunderlandApiResponse& a
         TRAP_IGNORE(iItemIcons->AddL(CWunderlandItemPage::KFirstScreenshotRow + i, item.ScreenshotUrl(i)));
         }
     iItemIcons->Resume();   // the connection works again
+    }
+
+// The SIS registry by the entry's uid: no uid, not installed (also on any
+// registry error), or installed, which queues POST /updates for the item.
+void CWunderlandContainer::CheckInstalled(const TWunderlandContent& aItem)
+    {
+    iUpdateWanted = 0;
+    iItemCanOpen = EFalse;
+    iItemVersion.Zero();
+    if (aItem.UidValue(iItemUid) != KErrNone)
+        {
+        iItemUid = 0;
+        iItemPage->SetInstallState(CWunderlandItemPage::EInstallNoUid, EFalse);
+        return;
+        }
+    if (WunderlandInstalled::Find(iItemUid, iItemVersion) != KErrNone)
+        {
+        iItemPage->SetInstallState(CWunderlandItemPage::EInstallNotInstalled, EFalse);
+        return;
+        }
+    iItemCanOpen = WunderlandInstalled::CanOpen(iItemUid);
+    iItemPage->SetInstallState(CWunderlandItemPage::EInstallInstalled, iItemCanOpen);
+    iUpdateWanted = ItemId();   // StartNextRequest() runs after this response
+    }
+
+// Starts the open item's update check if it waits and the client is idle.
+// A failure leaves the page at Installed.
+void CWunderlandContainer::LoadUpdate()
+    {
+    if (iUpdateWanted <= 0 || iApi->IsBusy())
+        {
+        return;
+        }
+    const TInt id = iUpdateWanted;
+    iUpdateWanted = 0;
+    if (id != ItemId())
+        {
+        return;
+        }
+    RArray<TWunderlandInstalledApp> apps;
+    TInt err = apps.Append(TWunderlandInstalledApp(iItemUid, iItemVersion));
+    if (err == KErrNone)
+        {
+        TRAP(err, iApi->StartUpdatesL(KNullDesC, apps));   // no platform filter
+        }
+    apps.Close();
+    if (err == KErrNone)
+        {
+        iUpdateLoading = id;
+        }
+    }
+
+// POST /updates for one item: Update when the store has a newer (or, if the
+// versions can't be compared, a different) version. A response for an item
+// no longer shown, or an error, changes nothing.
+void CWunderlandContainer::UpdateLoaded(TInt aId, const CWunderlandApiResponse& aResponse)
+    {
+    if (aId <= 0 || aId != ItemId() || aResponse.Error() != KErrNone)
+        {
+        return;
+        }
+    const CWunderlandJsonValue* json = aResponse.ItemAt(0);
+    if (!json)
+        {
+        return;
+        }
+    const TWunderlandUpdate update(json);
+    if (!update.UpdateAvailable())
+        {
+        return;
+        }
+    switch (update.Comparison())
+        {
+        case TWunderlandUpdate::EComparisonNumeric:
+            iItemPage->SetInstallState(CWunderlandItemPage::EInstallUpdate, iItemCanOpen);
+            break;
+        case TWunderlandUpdate::EComparisonString:
+            iItemPage->SetInstallState(CWunderlandItemPage::EInstallDifferent, iItemCanOpen);
+            break;
+        default:
+            break;
+        }
+    }
+
+void CWunderlandContainer::HandleItemButtonL(CWunderlandItemPage::TButton aButton)
+    {
+    switch (aButton)
+        {
+        case CWunderlandItemPage::EButtonOpen:
+            {
+            TRAPD(err, WunderlandInstalled::OpenL(iItemUid));
+            if (err != KErrNone)
+                {
+                iEikonEnv->HandleError(err);
+                }
+            break;
+            }
+        default:   // Download and Update: nothing yet
+            break;
+        }
     }
 
 void CWunderlandContainer::ShowItemFailed(TInt aId)
@@ -1558,14 +1673,22 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
         }
     if (iOverlay == EOverlayItem)
         {
-        // Item page: up/down through Download, the description and the
-        // related items; OK opens a related item (Download and ">>" do
-        // nothing yet). Back is the right softkey.
+        // Item page: up/down through the install button, the description
+        // and the related items; OK presses the button (only Open does
+        // something yet) or opens a related item (">>" does nothing yet).
+        // Back is the right softkey.
         switch (aKeyEvent.iCode)
             {
             case EKeyOK:
             case EKeyEnter:
-                OpenItemL(iItemPage->List(), iItemPage->List().Highlighted());
+                if (iItemPage->ButtonHighlighted())
+                    {
+                    HandleItemButtonL(iItemPage->Button());
+                    }
+                else
+                    {
+                    OpenItemL(iItemPage->List(), iItemPage->List().Highlighted());
+                    }
                 return EKeyWasConsumed;
             case EKeyDownArrow:
             case EKeyUpArrow:
