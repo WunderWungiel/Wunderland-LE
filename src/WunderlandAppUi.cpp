@@ -1,9 +1,11 @@
 #include <avkon.hrh>
+#include <eikmenup.h>
 #include <eikspane.h>
 #include <ecom/ecom.h>
 #include "WunderlandAppUi.h"
 #include "WunderlandContainer.h"
 #include "Wunderland.hrh"
+#include "WunderlandLE_0xE4F76EAD.rsg"
 
 void CWunderlandAppUi::ConstructL()
     {
@@ -43,8 +45,21 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         case EAknSoftkeyBack:   // content type page, entry list, search results, item page
             iContainer->HandleBackL();
             break;
+        case EWunderlandCmdHome:
+            iContainer->GoHomeL();
+            break;
         default:
             break;
+        }
+    }
+
+// "Home" only over a full-screen page: on the tabs the tab bar does the same.
+// A dimmed item isn't shown in an Avkon options menu.
+void CWunderlandAppUi::DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPane)
+    {
+    if (aResourceId == R_WUNDERLAND_MENU && aMenuPane)
+        {
+        aMenuPane->SetItemDimmed(EWunderlandCmdHome, !(iContainer && iContainer->IsPageOpen()));
         }
     }
 

@@ -772,6 +772,46 @@ void CWunderlandContainer::HandleBackL()
         }
     }
 
+TBool CWunderlandContainer::IsPageOpen() const
+    {
+    return iOverlay != EOverlayNone;
+    }
+
+// Closes the pages from the top down, as Back would, without reloading the
+// item pages in between; then switches to Home (UpdatePage, through the tab
+// bar's event). Home's list is kept as it is.
+void CWunderlandContainer::GoHomeL()
+    {
+    if (iOverlay == EOverlayItem)
+        {
+        // Only the first item page left: CloseItemL leaves the item pages
+        while (iItemIds.Count() > 1)
+            {
+            iItemIds.Remove(iItemIds.Count() - 1);
+            iItemTitles->Delete(iItemTitles->Count() - 1);
+            }
+        CloseItemL();
+        }
+    if (iOverlay == EOverlayContentList)
+        {
+        CloseContentListL();
+        }
+    if (iOverlay == EOverlayContentType)
+        {
+        CloseContentTypeL();
+        }
+    if (iOverlay == EOverlaySearchResults)
+        {
+        CloseSearchResultsL();
+        }
+    iTabBar->SwitchTabL(CWunderlandTabBar::ETabHome - iTabBar->Active());
+    iTabBar->SetBarFocused(EFalse);
+    // Empty while still loading: FocusFirstRow highlights the first row later
+    iAppList->SetHighlighted(iAppList->Count() > 0 ? 0 : -1);
+    UpdateTooltipL();   // hides it: the bar isn't focused
+    DrawDeferred();
+    }
+
 // Covers the tab bar and the tab pages; the Categories tab stays active
 // underneath with the opened row highlighted, ready for Back.
 // A type without categories (show_categories false) has no page: its

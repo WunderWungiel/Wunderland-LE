@@ -58,6 +58,10 @@ public:
     ~CWunderlandContainer();
 
     void HandleBackL();   // closes the full-screen page, if any
+    TBool IsPageOpen() const;   // a full-screen page covers the tabs
+    // Closes every full-screen page (the item history too) and shows the
+    // Home tab with its first row highlighted.
+    void GoHomeL();
 
 public: // from CCoeControl
     TKeyResponse OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType);

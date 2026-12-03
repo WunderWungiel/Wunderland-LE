@@ -25,6 +25,8 @@ RESOURCE MENU_PANE r_wunderland_menu
     {
     items =
         {
+        // Only shown over a full-screen page (CWunderlandAppUi::DynInitMenuPaneL)
+        MENU_ITEM { command = EWunderlandCmdHome; txt = "Home"; },
         MENU_ITEM { command = EAknCmdExit; txt = "Exit"; }
         };
     }

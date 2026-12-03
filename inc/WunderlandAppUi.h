@@ -13,6 +13,8 @@ public:
 private: // from CEikAppUi
     void HandleCommandL(TInt aCommand);
     void HandleResourceChangeL(TInt aType);
+private: // from MEikMenuObserver
+    void DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPane);
 private:
     CWunderlandContainer* iContainer;   // owned
     };
