@@ -18,23 +18,23 @@ class CWunderlandSearchResultsPage;
 class MWunderlandPage;
 
 // Main view: icon tab bar (Home / Categories / Search) on top, the page of
-// the active tab below it: the list of entries (sample data for now) on Home,
-// the content types on Categories, the search bar on Search. While the tab
-// bar has the d-pad focus, a tooltip under the focused tab shows its name for
-// a moment.
+// the active tab below it: the store's newest entries on Home, the content
+// types on Categories, the search bar on Search. While the tab bar has the
+// d-pad focus, a tooltip under the focused tab shows its name for a moment.
 // Two pages can cover the whole view (no tab bar), with "Store menu" / "Back"
 // softkeys: a content type selected on Categories, and the search results
 // after a search. Back returns to the tab they were opened from.
 // The Home list and the search results load page by page (KPageSize entries)
-// as the user scrolls, one page request at a time: the search results from
-// the store API (GET /content?q=), Home for now from sample data after a
-// pretend network delay.
+// from the store API as the user scrolls, one page request at a time: Home
+// from links.latest of GET / (the store's home list, read once before the
+// first page), the search results from GET /content?q=.
 // The content types (Categories tab) and each type's categories come from
 // the store API: the types once at start-up, a type's categories when its
 // page opens (kept for an hour, as the API allows). A failed load shows a
 // retry line: Down or a tap retries.
-// The search results' icons (icon_url) load after everything else, one at a
-// time, while the results page is open (CWunderlandIconLoader).
+// The entries' icons (icon_url) load after everything else, one at a time
+// (CWunderlandIconLoader): the search results' while their page is open,
+// Home's otherwise.
 class CWunderlandContainer : public CCoeControl, public MCoeControlObserver,
                              public MWunderlandSearchObserver,
                              public MWunderlandAppListLoader,
@@ -71,10 +71,6 @@ private: // from MWunderlandIconLoaderObserver
 private:
     CWunderlandContainer();
     void ConstructL(const TRect& aRect);
-    void AddCategoriesL(const TText* const* aNames, TInt aCount);
-    void AddSampleCategoriesL();
-    void AddSampleAppsL();
-    void AppendAppL(CWunderlandAppList& aList, TInt aIndex) const;   // index into iApps
 
     // Store API: content types and categories
     void LoadContentTypes();          // GET /content-types; failure shows the retry line
@@ -108,35 +104,26 @@ private:
     void HideTooltip();
 
 private:
-    // One store entry (sample data until the store has an API)
-    class TApp
-        {
-    public:
-        TBuf<40> iName;
-        TInt iType;          // index into iContentTypes
-        TInt iCategory;      // index into iCategories[iType]
-        TInt iRating;        // 1..5
-        };
-
     // A list filled page by page: what has been loaded and what it wants.
-    // A results page is GET /content?q=&page=iNextPage+1&per_page=KPageSize;
-    // "more" is meta's HasNextPage().
+    // A page is iNextPage+1 of links.latest (Home) or of GET /content?q=
+    // (results), KPageSize entries; "more" is meta's HasNextPage().
     class TFeed
         {
     public:
         CWunderlandAppList* iList;   // not owned
+        CWunderlandIconLoader* iIcons;   // not owned; the icons of iList
         TInt iNextPage;              // 0-based
         TBool iWanted;               // the list asked for iNextPage; not started yet
         };
 
     TFeed* FeedFor(const CWunderlandAppList& aList);   // NULL if not ours
     void ResetFeed(TFeed& aFeed);     // empties the list; reloads from the first page
-    void StartNextLoad();             // if idle and a list wants a page
-    void StartLoadL(TFeed& aFeed);    // requests aFeed's iNextPage
-    static TInt LoadDoneCallBack(TAny* aSelf);
-    void DeliverPageL(TFeed& aFeed);  // Home's sample entries
+    void StartNextLoad();             // if the client is idle and a list wants a page
+    void StartLoadL(TFeed& aFeed);    // requests aFeed's iNextPage (Home: GET / first)
+    void ServerInfoLoadedL(const CWunderlandApiResponse& aResponse);   // keeps links.latest
     void ContentPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse);
     void FocusFirstRow(TFeed& aFeed); // after a list's first page
+    void StartNextIconL();            // the open list's icons first
 
     CWunderlandTabBar* iTabBar;      // owned
     CWunderlandAppList* iAppList;    // owned
@@ -154,13 +141,13 @@ private:
     TInt iOpenType;                  // content type shown on iContentTypePage; -1: none
     CWunderlandTooltip* iTooltip;    // owned
     CPeriodic* iTooltipTimer;        // owned; hides the tooltip
-    CPeriodic* iLoadTimer;           // owned; the pretend network delay of a page
     TFeed iHomeFeed;
     TFeed iResultsFeed;
-    TFeed* iLoading;                 // the feed whose page is on the way; NULL: idle
+    TFeed* iLoading;                 // the feed whose request is on the way; NULL: none
     TBuf<KWunderlandMaxQuery> iSearchQuery;   // of iResultsFeed
-    RArray<TApp> iApps;
-    RPointerArray<CDesCArrayFlat> iSampleCategories;   // owned; category names of the sample entries
+    // links.latest of GET /: Home's list. NULL until read; empty if the
+    // server has no such link (Home then asks GET /content?sort=created_at).
+    HBufC* iLatestUrl;               // owned
 
     // One content type from the API and its categories once loaded
     class CContentType : public CBase
@@ -180,6 +167,7 @@ private:
         };
 
     CWunderlandApiClient* iApi;      // owned
+    CWunderlandIconLoader* iHomeIcons;      // owned; icons of the Home list
     CWunderlandIconLoader* iResultsIcons;   // owned; icons of the search results
     RPointerArray<CContentType> iContentTypes;   // owned; in the server's order
     TBool iContentTypesFailed;       // the Categories tab shows the retry line

@@ -3,7 +3,6 @@
 #include <avkon.rsg>
 #include <eikbtgpc.h>
 #include <eikon.hrh>
-#include <e32math.h>
 #include <gdi.h>
 #include "WunderlandApiTypes.h"
 #include "WunderlandAppList.h"
@@ -20,12 +19,8 @@
 namespace
     {
     const TInt KCategoryGranularity = 16;
-    const TInt KContentTypes = 3;     // apps, games, themes
-    const TInt KAppsPerType = 30;     // sample entries per content type
-    const TInt KSampleSeed = 0x5EED;  // fixed: the same sample list on every start
     const TInt KTooltipTimeout = 1000000;   // microseconds the tab tooltip stays up
     const TInt KPageSize = 10;              // entries per loaded page (the API's default)
-    const TInt KSampleLatency = 600000;     // microseconds a sample page takes to "download"
     const TInt KReferenceMaxAge = 1;        // hours categories are kept (the API's max-age)
 
     _LIT(KLoadingText, "Loading...");
@@ -33,11 +28,9 @@ namespace
     _LIT(KNoContentTypes, "No content types");
     _LIT(KNoCategories, "No categories");
 
-    // Pseudo-random number in 0..aRange-1
-    TInt Random(TInt64& aSeed, TInt aRange)
-        {
-        return (Math::Rand(aSeed) & KMaxTInt) % aRange;
-        }
+    _LIT8(KLinkLatest, "latest");           // GET /: links.latest, the home list
+    _LIT(KPageParams, "page=%d&per_page=%d");
+    const TInt KMaxPageParams = 40;         // KPageParams with two 32-bit numbers
     }
 
 CWunderlandContainer* CWunderlandContainer::NewL(const TRect& aRect)
@@ -86,7 +79,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iTabBar->SetObserver(this);
     iAppList = CWunderlandAppList::NewL(*this);
     iAppList->SetObserver(this);
-    _LIT(KHomeTitle, "Recommended");
+    _LIT(KHomeTitle, "Latest");
     iAppList->SetTitle(KHomeTitle);
     iCategoryList = CWunderlandCategoryList::NewL(*this);
     iCategoryList->SetObserver(this);
@@ -102,18 +95,18 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iTooltip = CWunderlandTooltip::NewL(*this);
     iTooltip->MakeVisible(EFalse);
     iTooltipTimer = CPeriodic::NewL(CActive::EPriorityStandard);
-    iLoadTimer = CPeriodic::NewL(CActive::EPriorityStandard);
     iApi = CWunderlandApiClient::NewL(*this);
+    iHomeIcons = CWunderlandIconLoader::NewL(*iAppList, *iApi, *this);
     iResultsIcons = CWunderlandIconLoader::NewL(iResultsPage->List(), *iApi, *this);
     EnableDragEvents();   // touch scrolling of the list
 
     iHomeFeed.iList = iAppList;
+    iHomeFeed.iIcons = iHomeIcons;
     iResultsFeed.iList = &iResultsPage->List();
+    iResultsFeed.iIcons = iResultsIcons;
     iAppList->SetLoader(this);
     iResultsPage->List().SetLoader(this);
 
-    AddSampleCategoriesL();
-    AddSampleAppsL();
     UpdatePage();
 
     SetRect(aRect);   // lays out the children via SizeChanged()
@@ -134,15 +127,10 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
 CWunderlandContainer::~CWunderlandContainer()
     {
     delete iResultsIcons;   // uses iApi and the results list
+    delete iHomeIcons;      // uses iApi and the Home list
     delete iApi;   // cancels a request, so no callback reaches a half-deleted container
     iContentTypes.ResetAndDestroy();
-    if (iLoadTimer)
-        {
-        iLoadTimer->Cancel();
-        }
-    delete iLoadTimer;
-    iApps.Close();
-    iSampleCategories.ResetAndDestroy();
+    delete iLatestUrl;
     if (iTooltipTimer)
         {
         iTooltipTimer->Cancel();
@@ -155,137 +143,6 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iCategoryList;
     delete iAppList;
     delete iTabBar;
-    }
-
-// Category names for the sample entries of Home:
-// one list each for apps, games and themes. The Categories tab doesn't use
-// them; its content types and categories come from the API.
-void CWunderlandContainer::AddSampleCategoriesL()
-    {
-    const TText* const apps[] =
-        {
-        _S("Camera, photos, videos"), _S("Emulator"), _S("Business"), _S("Communication"),
-        _S("Entertainment"), _S("Maps & navigation"), _S("Music & audio"), _S("News & weather"),
-        _S("Productivity"), _S("Social networks"), _S("Tools & utilities"), _S("Travel")
-        };
-    const TText* const games[] =
-        {
-        _S("Action"), _S("Adventure"), _S("Arcade"), _S("Board"), _S("Card & casino"),
-        _S("Educational"), _S("Puzzle"), _S("Racing"), _S("Sports"), _S("Strategy")
-        };
-    const TText* const themes[] =
-        {
-        _S("Abstract"), _S("Animals"), _S("Cartoons"), _S("Holidays"), _S("Nature"),
-        _S("Sports"), _S("Technology")
-        };
-    #define WUNDERLAND_COUNT(a) (static_cast<TInt>(sizeof(a) / sizeof((a)[0])))
-    AddCategoriesL(apps, WUNDERLAND_COUNT(apps));
-    AddCategoriesL(games, WUNDERLAND_COUNT(games));
-    AddCategoriesL(themes, WUNDERLAND_COUNT(themes));
-    #undef WUNDERLAND_COUNT
-    }
-
-void CWunderlandContainer::AddCategoriesL(const TText* const* aNames, TInt aCount)
-    {
-    CDesCArrayFlat* list = new (ELeave) CDesCArrayFlat(KCategoryGranularity);
-    CleanupStack::PushL(list);
-    for (TInt i = 0; i < aCount; ++i)
-        {
-        list->AppendL(TPtrC(aNames[i]));
-        }
-    iSampleCategories.AppendL(list);
-    CleanupStack::Pop(list);
-    }
-
-// Random names, categories and ratings, generated from a fixed seed.
-void CWunderlandContainer::AddSampleAppsL()
-    {
-    const TText* const appFirst[] =
-        {
-        _S("Smart"), _S("Pocket"), _S("Quick"), _S("Easy"), _S("Mobile"), _S("Tiny"),
-        _S("Handy"), _S("Simple"), _S("Night"), _S("Open"), _S("Super"), _S("Daily")
-        };
-    const TText* const appSecond[] =
-        {
-        _S("Notes"), _S("Radio"), _S("Camera"), _S("Tracker"), _S("Browser"), _S("Weather"),
-        _S("Tasks"), _S("Player"), _S("Maps"), _S("Chat"), _S("Clock"), _S("Reader")
-        };
-    const TText* const gameFirst[] =
-        {
-        _S("Space"), _S("Pixel"), _S("Turbo"), _S("Crazy"), _S("Jungle"), _S("Galaxy"),
-        _S("Mini"), _S("Retro"), _S("Ninja"), _S("Castle")
-        };
-    const TText* const gameSecond[] =
-        {
-        _S("Racer"), _S("Golf"), _S("Quest"), _S("Blocks"), _S("Pinball"), _S("Chess"),
-        _S("Rally"), _S("Puzzle"), _S("Defender"), _S("Bowling")
-        };
-    const TText* const themeFirst[] =
-        {
-        _S("Blue"), _S("Dark"), _S("Neon"), _S("Autumn"), _S("Ocean"), _S("Carbon"),
-        _S("Spring"), _S("Sunset")
-        };
-    const TText* const themeSecond[] =
-        {
-        _S("Glass"), _S("Waves"), _S("Lines"), _S("Dreams"), _S("Leaves"), _S("Shine"),
-        _S("Bubbles"), _S("Metal")
-        };
-    #define WUNDERLAND_COUNT(a) (static_cast<TInt>(sizeof(a) / sizeof((a)[0])))
-
-    TInt64 seed = KSampleSeed;
-    for (TInt type = 0; type < KContentTypes; ++type)
-        {
-        const TInt categories = iSampleCategories[type]->MdcaCount();
-        const TText* const* first;
-        const TText* const* second;
-        TInt firstCount;
-        TInt secondCount;
-        switch (type)
-            {
-            case 0:   // apps
-                first = appFirst;     firstCount = WUNDERLAND_COUNT(appFirst);
-                second = appSecond;   secondCount = WUNDERLAND_COUNT(appSecond);
-                break;
-            case 1:   // games
-                first = gameFirst;    firstCount = WUNDERLAND_COUNT(gameFirst);
-                second = gameSecond;  secondCount = WUNDERLAND_COUNT(gameSecond);
-                break;
-            default:  // themes
-                first = themeFirst;   firstCount = WUNDERLAND_COUNT(themeFirst);
-                second = themeSecond; secondCount = WUNDERLAND_COUNT(themeSecond);
-                break;
-            }
-        for (TInt i = 0; i < KAppsPerType; ++i)
-            {
-            TApp app;
-            const TPtrC firstWord(first[Random(seed, firstCount)]);
-            const TPtrC secondWord(second[Random(seed, secondCount)]);
-            app.iName.Copy(firstWord.Left(app.iName.MaxLength()));
-            if (app.iName.Length() + 1 + secondWord.Length() <= app.iName.MaxLength())
-                {
-                app.iName.Append(' ');
-                app.iName.Append(secondWord);
-                }
-            app.iType = type;
-            app.iCategory = categories > 0 ? Random(seed, categories) : 0;
-            app.iRating = 1 + Random(seed, 5);
-            iApps.AppendL(app);
-            }
-        }
-    #undef WUNDERLAND_COUNT
-    }
-
-// One row: the entry's name, its category under it, its rating.
-void CWunderlandContainer::AppendAppL(CWunderlandAppList& aList, TInt aIndex) const
-    {
-    const TApp& app = iApps[aIndex];
-    TPtrC subtitle(KNullDesC);
-    if (app.iType >= 0 && app.iType < iSampleCategories.Count()
-        && app.iCategory >= 0 && app.iCategory < iSampleCategories[app.iType]->MdcaCount())
-        {
-        subtitle.Set(iSampleCategories[app.iType]->MdcaPoint(app.iCategory));
-        }
-    aList.AppendL(app.iName, subtitle, app.iRating);
     }
 
 // ---------------------------------------------------------------------------
@@ -306,20 +163,10 @@ CWunderlandContainer::TFeed* CWunderlandContainer::FeedFor(const CWunderlandAppL
 
 void CWunderlandContainer::ResetFeed(TFeed& aFeed)
     {
-    if (&aFeed == &iResultsFeed)
-        {
-        iResultsIcons->Reset();   // cancels an icon request; the rows go below
-        }
+    aFeed.iIcons->Reset();   // cancels an icon request; the rows go below
     if (iLoading == &aFeed)
         {
-        if (&aFeed == &iResultsFeed)
-            {
-            iApi->CancelRequest();   // the running request is this feed's page
-            }
-        else
-            {
-            iLoadTimer->Cancel();
-            }
+        iApi->CancelRequest();   // the running request is this feed's
         iLoading = NULL;
         }
     aFeed.iNextPage = 0;
@@ -342,18 +189,16 @@ void CWunderlandContainer::HandleLoadMoreL(CWunderlandAppList& aList)
     StartNextRequest();
     }
 
-// One page at a time, the page on screen first. A results page needs the
-// API client; while it runs another request the page waits for
-// StartNextRequest().
+// One page at a time, through the API client; while it runs another request
+// the page waits for StartNextRequest(). The list on screen goes first.
 void CWunderlandContainer::StartNextLoad()
     {
-    if (iLoading)
+    if (iLoading || iApi->IsBusy())
         {
-        return;   // StartNextLoad() runs again when it arrives
+        return;   // StartNextLoad() runs again when the client is idle
         }
-    const TBool resultsReady = iResultsFeed.iWanted && !iApi->IsBusy();
     TFeed* feed = NULL;
-    if (resultsReady && iOverlay == EOverlaySearchResults)
+    if (iResultsFeed.iWanted && iOverlay == EOverlaySearchResults)
         {
         feed = &iResultsFeed;
         }
@@ -361,7 +206,7 @@ void CWunderlandContainer::StartNextLoad()
         {
         feed = &iHomeFeed;
         }
-    else if (resultsReady)
+    else if (iResultsFeed.iWanted)
         {
         feed = &iResultsFeed;
         }
@@ -381,64 +226,56 @@ void CWunderlandContainer::StartNextLoad()
         }
     }
 
-// Search results: GET /content?q=&page=&per_page=, answered in
-// ApiResponseL(). Home: sample data after a pretend delay.
-// TODO: Home from the API too (the same request without q).
+// Search results: GET /content?q=&page=&per_page=. Home: links.latest with
+// &page=&per_page= added, as the API asks (never a path of our own); before
+// the first page GET / for the link, after which Home's page is wanted again
+// (ServerInfoLoadedL). Both are answered in ApiResponseL().
 void CWunderlandContainer::StartLoadL(TFeed& aFeed)
     {
-    if (&aFeed == &iResultsFeed)
+    if (&aFeed == &iHomeFeed && !iLatestUrl)
         {
-        TWunderlandContentQuery query;
-        query.iSearch.Set(iSearchQuery);
-        query.iPage = aFeed.iNextPage + 1;   // the API counts pages from 1
-        query.iPerPage = KPageSize;
-        iApi->StartContentListL(query);
+        iApi->StartServerInfoL();
         return;
         }
-    iLoadTimer->Cancel();
-    iLoadTimer->Start(KSampleLatency, KSampleLatency,
-                      TCallBack(CWunderlandContainer::LoadDoneCallBack, this));
+    if (&aFeed == &iHomeFeed && iLatestUrl->Length() > 0)
+        {
+        HBufC* url = HBufC::NewLC(iLatestUrl->Length() + 1 + KMaxPageParams);
+        TPtr ptr(url->Des());
+        ptr.Copy(*iLatestUrl);
+        ptr.Append(ptr.Locate('?') == KErrNotFound ? '?' : '&');
+        ptr.AppendFormat(KPageParams, aFeed.iNextPage + 1, KPageSize);   // the API counts pages from 1
+        iApi->StartUrlL(*url, EWunderlandApiContentList);
+        CleanupStack::PopAndDestroy(url);
+        return;
+        }
+    TWunderlandContentQuery query;
+    if (&aFeed == &iResultsFeed)
+        {
+        query.iSearch.Set(iSearchQuery);
+        }
+    else
+        {
+        // A server without links.latest: the same list, newest first
+        query.iSort = TWunderlandContentQuery::ESortCreatedAt;
+        }
+    query.iPage = aFeed.iNextPage + 1;   // the API counts pages from 1
+    query.iPerPage = KPageSize;
+    iApi->StartContentListL(query);
     }
 
-TInt CWunderlandContainer::LoadDoneCallBack(TAny* aSelf)
+// GET / for Home: keeps links.latest (empty if the server has none).
+void CWunderlandContainer::ServerInfoLoadedL(const CWunderlandApiResponse& aResponse)
     {
-    CWunderlandContainer* self = static_cast<CWunderlandContainer*>(aSelf);
-    self->iLoadTimer->Cancel();   // CPeriodic repeats; one tick is enough
-    TFeed* feed = self->iLoading;
-    self->iLoading = NULL;
-    if (feed)
-        {
-        TRAPD(err, self->DeliverPageL(*feed));
-        if (err != KErrNone)
-            {
-            feed->iList->SetLoadFailed();
-            }
-        }
-    self->StartNextRequest();
-    return EFalse;
+    User::LeaveIfError(aResponse.Error());
+    const TWunderlandServerInfo info(aResponse.Data());
+    HBufC* url = info.Link(KLinkLatest).AllocL();
+    delete iLatestUrl;
+    iLatestUrl = url;
     }
 
-// Appends page iNextPage of the sample entries (Home only).
-void CWunderlandContainer::DeliverPageL(TFeed& aFeed)
-    {
-    CWunderlandAppList& list = *aFeed.iList;
-    const TBool first = (list.Count() == 0);
-    const TInt total = iApps.Count();
-    const TInt start = aFeed.iNextPage * KPageSize;
-    for (TInt pos = start; pos < start + KPageSize && pos < total; ++pos)
-        {
-        AppendAppL(list, pos);
-        }
-    ++aFeed.iNextPage;
-    list.SetMoreAvailable(start + KPageSize < total);
-    if (first)
-        {
-        FocusFirstRow(aFeed);
-        }
-    }
-
-// One page of GET /content: a row per item (title, category, whole stars).
-// A leave keeps iNextPage, so a retry asks for the same page again.
+// One page of GET /content: a row per item (title, category, whole stars),
+// its icon queued. A leave keeps iNextPage, so a retry asks for the same
+// page again.
 void CWunderlandContainer::ContentPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse)
     {
     User::LeaveIfError(aResponse.Error());
@@ -453,16 +290,10 @@ void CWunderlandContainer::ContentPageLoadedL(TFeed& aFeed, const CWunderlandApi
             continue;   // not a content object
             }
         list.AppendL(item.Title(), item.CategoryName(), item.Rating().Rounded());
-        if (&aFeed == &iResultsFeed)
-            {
-            // Optional: without it the row keeps its placeholder
-            TRAP_IGNORE(iResultsIcons->AddL(list.Count() - 1, item.IconUrl()));
-            }
+        // Optional: without it the row keeps its placeholder
+        TRAP_IGNORE(aFeed.iIcons->AddL(list.Count() - 1, item.IconUrl()));
         }
-    if (&aFeed == &iResultsFeed)
-        {
-        iResultsIcons->Resume();   // the connection works again
-        }
+    aFeed.iIcons->Resume();   // the connection works again
     ++aFeed.iNextPage;
     // An empty page is past the end, whatever meta says
     list.SetMoreAvailable(count > 0 && aResponse.Meta().HasNextPage());
@@ -491,16 +322,28 @@ void CWunderlandContainer::FocusFirstRow(TFeed& aFeed)
         }
     }
 
+// The client must be idle. The search results' icons only while their page
+// is open; Home's otherwise, and after the results' are done.
+void CWunderlandContainer::StartNextIconL()
+    {
+    if (iOverlay == EOverlaySearchResults && iResultsIcons->StartNextL())
+        {
+        return;
+        }
+    iHomeIcons->StartNextL();
+    }
+
 // ---------------------------------------------------------------------------
 // Store API: content types and categories
 //
-// The client runs one request at a time, shared with the search results
-// pages. StartNextRequest() starts whatever waits, in this order: the
-// categories of the open content type page, the content types, then a
-// results page. A running request isn't cancelled for another one, except
-// categories of a type whose page was left for another type's page.
-// No platform filter yet: the user can't pick one, so the counts and the
-// non-empty categories are over all platforms.
+// The client runs one request at a time, shared with the pages of Home and
+// the search results and their icons. StartNextRequest() starts whatever
+// waits, in this order: the categories of the open content type page, the
+// content types, a list's page (StartNextLoad), then an icon. A running
+// request isn't cancelled for another one, except categories of a type whose
+// page was left for another type's page.
+// No platform filter yet: the user can't pick one, so the counts, the
+// non-empty categories and the lists are over all platforms.
 
 void CWunderlandContainer::LoadContentTypes()
     {
@@ -560,10 +403,10 @@ void CWunderlandContainer::StartNextRequest()
             TRAP_IGNORE(iCategoryList->SetStatusL(KLoadFailedText, ETrue));
             }
         }
-    StartNextLoad();   // a results page if the client is still idle; Home anyway
-    if (!iApi->IsBusy() && iOverlay == EOverlaySearchResults)
+    StartNextLoad();   // a list's page if the client is still idle
+    if (!iApi->IsBusy())
         {
-        TRAP_IGNORE(iResultsIcons->StartNextL());   // last: icons wait for everything else
+        TRAP_IGNORE(StartNextIconL());   // last: icons wait for everything else
         }
     }
 
@@ -582,15 +425,33 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
     {
     switch (aResponse.Request())
         {
-        case EWunderlandApiContentList:
+        case EWunderlandApiServerInfo:
             {
-            if (iLoading == &iResultsFeed)
+            if (iLoading == &iHomeFeed)
                 {
                 iLoading = NULL;
-                TRAPD(err, ContentPageLoadedL(iResultsFeed, aResponse));
+                TRAPD(err, ServerInfoLoadedL(aResponse));
+                if (err == KErrNone)
+                    {
+                    iHomeFeed.iWanted = ETrue;   // its first page, from StartNextRequest()
+                    }
+                else
+                    {
+                    iHomeFeed.iList->SetLoadFailed();   // a retry asks GET / again
+                    }
+                }
+            break;
+            }
+        case EWunderlandApiContentList:
+            {
+            TFeed* feed = iLoading;
+            if (feed)
+                {
+                iLoading = NULL;
+                TRAPD(err, ContentPageLoadedL(*feed, aResponse));
                 if (err != KErrNone)
                     {
-                    iResultsFeed.iList->SetLoadFailed();   // offers a retry
+                    feed->iList->SetLoadFailed();   // offers a retry
                     }
                 }
             break;
@@ -620,7 +481,9 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             break;
             }
         case EWunderlandApiFile:
+            // Each loader ignores a response to a request it didn't start
             iResultsIcons->HandleResponse(aResponse);
+            iHomeIcons->HandleResponse(aResponse);
             break;
         default:
             break;
