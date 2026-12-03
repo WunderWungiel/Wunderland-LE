@@ -41,6 +41,45 @@ RESOURCE CBA r_wunderland_softkeys_storemenu_back
         };
     }
 
+// Download progress (CWunderlandInstaller); the text is set from code
+RESOURCE DIALOG r_wunderland_download_note
+    {
+    flags = EAknProgressNoteFlags;
+    buttons = R_AVKON_SOFTKEYS_CANCEL;
+    items =
+        {
+        DLG_LINE
+            {
+            type = EAknCtNote;
+            id = EWunderlandDownloadNote;
+            control = AVKON_NOTE
+                {
+                layout = EProgressLayout;
+                singular_label = "Downloading";
+                };
+            }
+        };
+    }
+
+// Yes/No question; the prompt is given from code
+RESOURCE DIALOG r_wunderland_confirm_query
+    {
+    flags = EGeneralQueryFlags;
+    buttons = R_AVKON_SOFTKEYS_YES_NO;
+    items =
+        {
+        DLG_LINE
+            {
+            type = EAknCtQuery;
+            id = EGeneralQuery;
+            control = AVKON_CONFIRMATION_QUERY
+                {
+                layout = EConfirmationQueryLayout;
+                };
+            }
+        };
+    }
+
 RESOURCE LOCALISABLE_APP_INFO r_wunderland_localisable_app_info
     {
     short_caption = "WunderlandLE";

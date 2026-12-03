@@ -5,6 +5,7 @@
 #include <eikenv.h>
 #include <eikon.hrh>
 #include <gdi.h>
+#include <aknnotewrappers.h>
 #include "WunderlandApiTypes.h"
 #include "WunderlandAppList.h"
 #include "WunderlandCategoryList.h"
@@ -38,6 +39,47 @@ namespace
     _LIT8(KLinkLatest, "latest");           // GET /: links.latest, the home list
     _LIT(KPageParams, "page=%d&per_page=%d");
     const TInt KMaxPageParams = 40;         // KPageParams with two 32-bit numbers
+    const TInt KMaxDownloadName = 64;       // characters of a downloaded file's name
+
+    _LIT(KNoDownload, "This item has no file to download");
+    _LIT(KItemFileName, "item%d");          // when the URL gives no usable name
+
+    // The last segment of a URL ("handynotes.sis" of .../files/handynotes.sis),
+    // keeping only ASCII letters, digits, '.', '-' and '_', so it's a safe file
+    // name; empty if nothing is left.
+    void FileNameFromUrl(const TDesC& aUrl, TDes& aName)
+        {
+        aName.Zero();
+        TPtrC url(aUrl);
+        TInt end = url.Locate('?');
+        if (end >= 0)
+            {
+            url.Set(url.Left(end));
+            }
+        end = url.Locate('#');
+        if (end >= 0)
+            {
+            url.Set(url.Left(end));
+            }
+        const TInt slash = url.LocateReverse('/');
+        if (slash >= 0)
+            {
+            url.Set(url.Mid(slash + 1));
+            }
+        for (TInt i = 0; i < url.Length() && aName.Length() < aName.MaxLength(); ++i)
+            {
+            const TUint c = url[i];
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                || c == '.' || c == '-' || c == '_')
+                {
+                aName.Append(c);
+                }
+            }
+        if (aName.Length() > 0 && aName[0] == '.')
+            {
+            aName.Zero();   // no name, only an extension (or "..")
+            }
+        }
     }
 
 CWunderlandContainer* CWunderlandContainer::NewL(const TRect& aRect)
@@ -116,6 +158,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iTooltip->MakeVisible(EFalse);
     iTooltipTimer = CPeriodic::NewL(CActive::EPriorityStandard);
     iApi = CWunderlandApiClient::NewL(*this);
+    iInstaller = CWunderlandInstaller::NewL(*this);
     iHomeIcons = CWunderlandIconLoader::NewL(*iAppList, *iApi, *this);
     iResultsIcons = CWunderlandIconLoader::NewL(iResultsPage->List(), *iApi, *this);
     iListIcons = CWunderlandIconLoader::NewL(iListPage->List(), *iApi, *this);
@@ -159,6 +202,9 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
 
 CWunderlandContainer::~CWunderlandContainer()
     {
+    delete iInstaller;   // closes its note and installer; no callback after this
+    delete iDownloadUrl;
+    delete iDownloadName;
     delete iResultsIcons;   // uses iApi and the results list
     delete iHomeIcons;      // uses iApi and the Home list
     delete iListIcons;      // uses iApi and the entry list
@@ -1210,6 +1256,7 @@ void CWunderlandContainer::ItemLoadedL(TInt aId, const CWunderlandApiResponse& a
         User::Leave(KErrCorrupt);
         }
     iItemPage->SetContentL(item);
+    TRAP_IGNORE(KeepDownloadL(item));   // without it, Download says there's no file
     CheckInstalled(item);
     // Optional: without them the placeholders stay
     TRAP_IGNORE(iItemIcons->AddL(CWunderlandItemPage::KIconRow, item.IconUrl()));
@@ -1227,12 +1274,21 @@ void CWunderlandContainer::ItemLoadedL(TInt aId, const CWunderlandApiResponse& a
 // registry error), or installed, which queues POST /updates for the item.
 void CWunderlandContainer::CheckInstalled(const TWunderlandContent& aItem)
     {
+    iItemHasUid = (aItem.UidValue(iItemUid) == KErrNone);
+    if (!iItemHasUid)
+        {
+        iItemUid = 0;
+        }
+    RefreshInstalled();
+    }
+
+void CWunderlandContainer::RefreshInstalled()
+    {
     iUpdateWanted = 0;
     iItemCanOpen = EFalse;
     iItemVersion.Zero();
-    if (aItem.UidValue(iItemUid) != KErrNone)
+    if (!iItemHasUid)
         {
-        iItemUid = 0;
         iItemPage->SetInstallState(CWunderlandItemPage::EInstallNoUid, EFalse);
         return;
         }
@@ -1318,8 +1374,74 @@ void CWunderlandContainer::HandleItemButtonL(CWunderlandItemPage::TButton aButto
                 }
             break;
             }
-        default:   // Download and Update: nothing yet
+        case CWunderlandItemPage::EButtonDownload:
+        case CWunderlandItemPage::EButtonUpdate:
+            StartInstallL();
             break;
+        default:
+            break;
+        }
+    }
+
+// The open item's download info from GET /content/{id}, kept for
+// StartInstallL(): the response is gone by the time the button is pressed.
+void CWunderlandContainer::KeepDownloadL(const TWunderlandContent& aItem)
+    {
+    iDownloadItem = 0;
+    delete iDownloadUrl;
+    iDownloadUrl = NULL;
+    delete iDownloadName;
+    iDownloadName = NULL;
+
+    const TWunderlandDownload download(aItem.Download());
+    if (download.Url().Length() == 0)
+        {
+        return;   // no file
+        }
+    TBuf<KMaxDownloadName> name;
+    FileNameFromUrl(download.DirectUrl(), name);
+    if (name.Length() == 0)
+        {
+        name.Format(KItemFileName, aItem.Id());   // recognised from its content
+        }
+    iDownloadUrl = download.Url().AllocL();
+    iDownloadName = name.AllocL();
+    iDownloadSize = download.Size();
+    iDownloadExternal = download.IsExternal();
+    iDownloadItem = aItem.Id();
+    }
+
+// Download or Update: the file of the open item, into the phone's installer.
+void CWunderlandContainer::StartInstallL()
+    {
+    const TInt id = ItemId();
+    if (id <= 0 || iInstaller->IsBusy())
+        {
+        return;
+        }
+    if (id != iDownloadItem || !iDownloadUrl || !iDownloadName)
+        {
+        CAknInformationNote* note = new (ELeave) CAknInformationNote(ETrue);
+        note->ExecuteLD(KNoDownload);
+        return;
+        }
+    const TDesC& title = iItemTitles->MdcaPoint(iItemTitles->Count() - 1);
+    if (iInstaller->StartL(*iDownloadUrl, *iDownloadName, title, iDownloadSize, iDownloadExternal))
+        {
+        iInstallItem = id;
+        }
+    }
+
+// The installer closed (or the download didn't make it): what's installed
+// may have changed, so the open item's state is read again.
+void CWunderlandContainer::HandleInstallDoneL()
+    {
+    const TInt id = iInstallItem;
+    iInstallItem = 0;
+    if (id > 0 && id == ItemId() && id == iDownloadItem)   // still open, with its details
+        {
+        RefreshInstalled();
+        StartNextRequest();   // the update check, if it's installed now
         }
     }
 

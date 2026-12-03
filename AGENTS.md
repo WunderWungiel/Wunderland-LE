@@ -21,8 +21,12 @@ with typed views in `inc/WunderlandApiTypes.h`.
   Download / Open / Update to match, and Open launches (or foregrounds) the app. The screenshot row
   scrolls sideways (d-pad Left/Right with a frame, or touch drag); OK or a tap opens the screenshot
   full-screen (`CWunderlandScreenshotViewer`, loaded at screen size by its own icon loader;
-  Left/Right or a swipe for the others, Back returns). Download, Update and the description's ">>"
-  do nothing yet.
+  Left/Right or a swipe for the others, Back returns). Download and Update fetch `download.url`
+  (`GET /content/{id}/download`, redirect followed) into `\private\E4F76EAD\downloads\` with a
+  progress note (`CWunderlandDownloader`, its own HTTP session attached to the open connection), then
+  open the system installer embedded through `CDocumentHandler` (`CWunderlandInstaller`); when it
+  closes the file is deleted and the install state is read again. No silent install: that needs
+  TrustedUI. The description's ">>" does nothing yet.
 
 **Read `.claude/rules/symbian-cpp.md` and `docs/symbian-cpp-docs/AGENTS.md` before touching code.**
 

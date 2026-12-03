@@ -7,6 +7,7 @@
 #include "WunderlandAppList.h"
 #include "WunderlandIconLoader.h"
 #include "WunderlandInstalled.h"
+#include "WunderlandInstaller.h"
 #include "WunderlandItemPage.h"
 #include "WunderlandPage.h"
 #include "WunderlandSearchBar.h"
@@ -38,6 +39,9 @@ class MWunderlandPage;
 // each other's related items, then to the list the first one came from.
 // Its install state comes from the SIS registry (by the entry's uid) and,
 // for an installed entry, from POST /updates; Open launches the app.
+// Download and Update fetch the entry's file (GET /content/{id}/download)
+// with a progress note and open the phone's installer on it
+// (CWunderlandInstaller); when that closes, the install state is read again.
 // A screenshot opened from the item page (OK on its row, or a tap) shows
 // full-screen over it (CWunderlandScreenshotViewer), loaded at screen size;
 // Back returns to the item page with that screenshot framed.
@@ -59,7 +63,8 @@ class CWunderlandContainer : public CCoeControl, public MCoeControlObserver,
                              public MWunderlandApiObserver,
                              public MWunderlandRetryObserver,
                              public MWunderlandIconLoaderObserver,
-                             public MWunderlandItemPageObserver
+                             public MWunderlandItemPageObserver,
+                             public MWunderlandInstallerObserver
     {
 public:
     static CWunderlandContainer* NewL(const TRect& aRect);
@@ -94,6 +99,8 @@ private: // from MWunderlandIconLoaderObserver
 private: // from MWunderlandItemPageObserver
     void HandleItemButtonL(CWunderlandItemPage::TButton aButton);
     void HandleItemScreenshotL(TInt aIndex);
+private: // from MWunderlandInstallerObserver
+    void HandleInstallDoneL();
 private:
     CWunderlandContainer();
     void ConstructL(const TRect& aRect);
@@ -133,6 +140,9 @@ private:
     void LoadItem();                    // the open item's details, when the client is idle
     void ItemLoadedL(TInt aId, const CWunderlandApiResponse& aResponse);
     void CheckInstalled(const TWunderlandContent& aItem);   // the page's install state; queues the update check
+    void RefreshInstalled();            // the same for iItemUid (after an install)
+    void KeepDownloadL(const TWunderlandContent& aItem);   // the open item's file, for StartInstallL
+    void StartInstallL();               // downloads and installs the open item's file
     void LoadUpdate();                  // POST /updates for the open item, when the client is idle
     void UpdateLoaded(TInt aId, const CWunderlandApiResponse& aResponse);
     void ShowItemFailed(TInt aId);      // on its page, if still open
@@ -205,6 +215,14 @@ private:
     TUint32 iItemUid;
     TBool iItemCanOpen;              // an app is registered under iItemUid
     TBuf<KMaxVersionText> iItemVersion;
+    TBool iItemHasUid;               // iItemUid is the entry's (valid) uid
+    // The open item's file (from KeepDownloadL), for item iDownloadItem
+    TInt iDownloadItem;              // 0: none
+    HBufC* iDownloadUrl;             // owned; download.url
+    HBufC* iDownloadName;            // owned; the name to save it under
+    TInt iDownloadSize;              // bytes; KErrNotFound: unknown
+    TBool iDownloadExternal;
+    TInt iInstallItem;               // item whose install runs; 0: none
     TInt iUpdateWanted;              // id whose update check waits for the client; 0: none
     TInt iUpdateLoading;             // id whose update check is on the way; 0: none
     TInt iOpenType;                  // content type shown on iContentTypePage; -1: none
@@ -244,6 +262,7 @@ private:
         };
 
     CWunderlandApiClient* iApi;      // owned
+    CWunderlandInstaller* iInstaller;   // owned
     CWunderlandIconLoader* iHomeIcons;      // owned; icons of the Home list
     CWunderlandIconLoader* iResultsIcons;   // owned; icons of the search results
     CWunderlandIconLoader* iListIcons;      // owned; icons of iListPage
