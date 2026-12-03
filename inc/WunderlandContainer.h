@@ -14,6 +14,7 @@ class CWunderlandTooltip;
 class CWunderlandCategoryList;
 class CWunderlandSearchPage;
 class CWunderlandContentTypePage;
+class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
 class MWunderlandPage;
 
@@ -21,20 +22,24 @@ class MWunderlandPage;
 // the active tab below it: the store's newest entries on Home, the content
 // types on Categories, the search bar on Search. While the tab bar has the
 // d-pad focus, a tooltip under the focused tab shows its name for a moment.
-// Two pages can cover the whole view (no tab bar), with "Store menu" / "Back"
-// softkeys: a content type selected on Categories, and the search results
-// after a search. Back returns to the tab they were opened from.
-// The Home list and the search results load page by page (KPageSize entries)
-// from the store API as the user scrolls, one page request at a time: Home
-// from links.latest of GET / (the store's home list, read once before the
-// first page), the search results from GET /content?q=.
+// Full-screen pages cover the whole view (no tab bar), with "Store menu" /
+// "Back" softkeys: a content type selected on Categories, the entries of one
+// of its categories (or all of them, "See all") opened from there, and the
+// search results after a search. Back returns to where they were opened
+// from. A type without categories opens its entries straight from the
+// Categories tab.
+// The Home list, the entry lists and the search results load page by page
+// (KPageSize entries) from the store API as the user scrolls, one page
+// request at a time: Home from links.latest of GET / (the store's home list,
+// read once before the first page), an entry list from
+// GET /content?category= or ?type=, the search results from GET /content?q=.
 // The content types (Categories tab) and each type's categories come from
 // the store API: the types once at start-up, a type's categories when its
 // page opens (kept for an hour, as the API allows). A failed load shows a
 // retry line: Down or a tap retries.
 // The entries' icons (icon_url) load after everything else, one at a time
-// (CWunderlandIconLoader): the search results' while their page is open,
-// Home's otherwise.
+// (CWunderlandIconLoader): those of the open full-screen list first, then
+// Home's.
 class CWunderlandContainer : public CCoeControl, public MCoeControlObserver,
                              public MWunderlandSearchObserver,
                              public MWunderlandAppListLoader,
@@ -90,6 +95,12 @@ private:
     void UpdatePage();                  // after the active tab changed
     void OpenContentTypeL(TInt aType);  // index into iContentTypes
     void CloseContentTypeL();           // back to the Categories tab
+    // A row of the open content type page: 0 is "See all", 1.. its categories.
+    void OpenContentTypeRowL(TInt aRow);
+    // Entries of content type aType, of its category aCategory (an id) or,
+    // for 0, all of them, under the title aTitle.
+    void OpenContentListL(TInt aType, TInt aCategory, const TDesC& aTitle);
+    void CloseContentListL();           // back to where it was opened from
     void OpenSearchResultsL(const TDesC& aQuery);
     void CloseSearchResultsL();         // back to the Search tab
     static void SetSoftkeysL(TInt aResourceId);
@@ -105,8 +116,9 @@ private:
 
 private:
     // A list filled page by page: what has been loaded and what it wants.
-    // A page is iNextPage+1 of links.latest (Home) or of GET /content?q=
-    // (results), KPageSize entries; "more" is meta's HasNextPage().
+    // A page is iNextPage+1 of links.latest (Home), of GET /content?type=
+    // or ?category= (an entry list) or of GET /content?q= (results),
+    // KPageSize entries; "more" is meta's HasNextPage().
     class TFeed
         {
     public:
@@ -123,6 +135,7 @@ private:
     void ServerInfoLoadedL(const CWunderlandApiResponse& aResponse);   // keeps links.latest
     void ContentPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse);
     void FocusFirstRow(TFeed& aFeed); // after a list's first page
+    TFeed* OpenFeed();                // of the open full-screen list; NULL: none
     void StartNextIconL();            // the open list's icons first
 
     CWunderlandTabBar* iTabBar;      // owned
@@ -131,18 +144,27 @@ private:
     CWunderlandSearchPage* iSearchPage;       // owned
     CWunderlandContentTypePage* iContentTypePage;   // owned
     CWunderlandSearchResultsPage* iResultsPage;     // owned
+    CWunderlandContentListPage* iListPage;          // owned
     enum TOverlay
         {
         EOverlayNone,
         EOverlayContentType,
+        EOverlayContentList,
         EOverlaySearchResults
         };
     TOverlay iOverlay;               // full-screen page over the tabs, if any
     TInt iOpenType;                  // content type shown on iContentTypePage; -1: none
+    // Of iListFeed: content type (index into iContentTypes) and category id
+    // (0: the whole type). iListFromType: opened from iContentTypePage (Back
+    // returns there), else straight from the Categories tab.
+    TInt iListType;
+    TInt iListCategory;
+    TBool iListFromType;
     CWunderlandTooltip* iTooltip;    // owned
     CPeriodic* iTooltipTimer;        // owned; hides the tooltip
     TFeed iHomeFeed;
     TFeed iResultsFeed;
+    TFeed iListFeed;
     TFeed* iLoading;                 // the feed whose request is on the way; NULL: none
     TBuf<KWunderlandMaxQuery> iSearchQuery;   // of iResultsFeed
     // links.latest of GET /: Home's list. NULL until read; empty if the
@@ -169,6 +191,7 @@ private:
     CWunderlandApiClient* iApi;      // owned
     CWunderlandIconLoader* iHomeIcons;      // owned; icons of the Home list
     CWunderlandIconLoader* iResultsIcons;   // owned; icons of the search results
+    CWunderlandIconLoader* iListIcons;      // owned; icons of iListPage
     RPointerArray<CContentType> iContentTypes;   // owned; in the server's order
     TBool iContentTypesFailed;       // the Categories tab shows the retry line
     TBool iContentTypesWanted;       // to start once the client is idle

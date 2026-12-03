@@ -8,6 +8,7 @@
 #include "WunderlandAppList.h"
 #include "WunderlandCategoryList.h"
 #include "WunderlandContainer.h"
+#include "WunderlandContentListPage.h"
 #include "WunderlandContentTypePage.h"
 #include "WunderlandDrawUtils.h"
 #include "WunderlandLE_0xE4F76EAD.rsg"
@@ -43,7 +44,8 @@ CWunderlandContainer* CWunderlandContainer::NewL(const TRect& aRect)
     }
 
 CWunderlandContainer::CWunderlandContainer()
-    : iOverlay(EOverlayNone), iOpenType(-1), iCategoriesWanted(-1), iCategoriesLoading(-1)
+    : iOverlay(EOverlayNone), iOpenType(-1), iListType(-1), iCategoriesWanted(-1),
+      iCategoriesLoading(-1)
     {
     }
 
@@ -92,20 +94,26 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iContentTypePage->MakeVisible(EFalse);
     iResultsPage = CWunderlandSearchResultsPage::NewL(*this, *this);
     iResultsPage->MakeVisible(EFalse);
+    iListPage = CWunderlandContentListPage::NewL(*this);
+    iListPage->MakeVisible(EFalse);
     iTooltip = CWunderlandTooltip::NewL(*this);
     iTooltip->MakeVisible(EFalse);
     iTooltipTimer = CPeriodic::NewL(CActive::EPriorityStandard);
     iApi = CWunderlandApiClient::NewL(*this);
     iHomeIcons = CWunderlandIconLoader::NewL(*iAppList, *iApi, *this);
     iResultsIcons = CWunderlandIconLoader::NewL(iResultsPage->List(), *iApi, *this);
+    iListIcons = CWunderlandIconLoader::NewL(iListPage->List(), *iApi, *this);
     EnableDragEvents();   // touch scrolling of the list
 
     iHomeFeed.iList = iAppList;
     iHomeFeed.iIcons = iHomeIcons;
     iResultsFeed.iList = &iResultsPage->List();
     iResultsFeed.iIcons = iResultsIcons;
+    iListFeed.iList = &iListPage->List();
+    iListFeed.iIcons = iListIcons;
     iAppList->SetLoader(this);
     iResultsPage->List().SetLoader(this);
+    iListPage->List().SetLoader(this);
 
     UpdatePage();
 
@@ -122,12 +130,14 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iSearchPage->ActivateL();
     iContentTypePage->ActivateL();
     iResultsPage->ActivateL();
+    iListPage->ActivateL();
     }
 
 CWunderlandContainer::~CWunderlandContainer()
     {
     delete iResultsIcons;   // uses iApi and the results list
     delete iHomeIcons;      // uses iApi and the Home list
+    delete iListIcons;      // uses iApi and the entry list
     delete iApi;   // cancels a request, so no callback reaches a half-deleted container
     iContentTypes.ResetAndDestroy();
     delete iLatestUrl;
@@ -137,6 +147,7 @@ CWunderlandContainer::~CWunderlandContainer()
         }
     delete iTooltipTimer;
     delete iTooltip;
+    delete iListPage;
     delete iResultsPage;
     delete iContentTypePage;
     delete iSearchPage;
@@ -157,6 +168,10 @@ CWunderlandContainer::TFeed* CWunderlandContainer::FeedFor(const CWunderlandAppL
     if (&aList == iResultsFeed.iList)
         {
         return &iResultsFeed;
+        }
+    if (&aList == iListFeed.iList)
+        {
+        return &iListFeed;
         }
     return NULL;
     }
@@ -197,18 +212,18 @@ void CWunderlandContainer::StartNextLoad()
         {
         return;   // StartNextLoad() runs again when the client is idle
         }
-    TFeed* feed = NULL;
-    if (iResultsFeed.iWanted && iOverlay == EOverlaySearchResults)
+    TFeed* feed = OpenFeed();
+    if (!feed || !feed->iWanted)
         {
-        feed = &iResultsFeed;
-        }
-    else if (iHomeFeed.iWanted)
-        {
-        feed = &iHomeFeed;
-        }
-    else if (iResultsFeed.iWanted)
-        {
-        feed = &iResultsFeed;
+        feed = NULL;
+        TFeed* const others[] = { &iHomeFeed, &iListFeed, &iResultsFeed };
+        for (TInt i = 0; i < 3 && !feed; ++i)
+            {
+            if (others[i]->iWanted)
+                {
+                feed = others[i];
+                }
+            }
         }
     if (!feed)
         {
@@ -226,7 +241,9 @@ void CWunderlandContainer::StartNextLoad()
         }
     }
 
-// Search results: GET /content?q=&page=&per_page=. Home: links.latest with
+// Search results: GET /content?q=&page=&per_page=. An entry list:
+// GET /content?category= (the category's own type is implied; sending the
+// type too only risks a 400) or ?type=. Home: links.latest with
 // &page=&per_page= added, as the API asks (never a path of our own); before
 // the first page GET / for the link, after which Home's page is wanted again
 // (ServerInfoLoadedL). Both are answered in ApiResponseL().
@@ -252,6 +269,21 @@ void CWunderlandContainer::StartLoadL(TFeed& aFeed)
     if (&aFeed == &iResultsFeed)
         {
         query.iSearch.Set(iSearchQuery);
+        }
+    else if (&aFeed == &iListFeed)
+        {
+        if (iListType < 0 || iListType >= iContentTypes.Count())
+            {
+            User::Leave(KErrNotFound);   // the content types were reloaded
+            }
+        if (iListCategory > 0)
+            {
+            query.iCategory = iListCategory;
+            }
+        else
+            {
+            query.iType.Set(*iContentTypes[iListType]->iId);
+            }
         }
     else
         {
@@ -315,6 +347,13 @@ void CWunderlandContainer::FocusFirstRow(TFeed& aFeed)
             iAppList->SetHighlighted(0);
             }
         }
+    else if (&aFeed == &iListFeed)
+        {
+        if (iOverlay == EOverlayContentList && iListPage->Highlighted() < 0 && iListPage->Count() > 0)
+            {
+            iListPage->SetHighlighted(0);
+            }
+        }
     else if (iOverlay == EOverlaySearchResults && iResultsPage->Highlighted() < 0)
         {
         // First result, or the search bar when there are none
@@ -322,11 +361,25 @@ void CWunderlandContainer::FocusFirstRow(TFeed& aFeed)
         }
     }
 
-// The client must be idle. The search results' icons only while their page
-// is open; Home's otherwise, and after the results' are done.
+CWunderlandContainer::TFeed* CWunderlandContainer::OpenFeed()
+    {
+    switch (iOverlay)
+        {
+        case EOverlaySearchResults:
+            return &iResultsFeed;
+        case EOverlayContentList:
+            return &iListFeed;
+        default:
+            return NULL;
+        }
+    }
+
+// The client must be idle. A full-screen list's icons only while its page
+// is open; Home's otherwise, and after the open list's are done.
 void CWunderlandContainer::StartNextIconL()
     {
-    if (iOverlay == EOverlaySearchResults && iResultsIcons->StartNextL())
+    TFeed* feed = OpenFeed();
+    if (feed && feed->iIcons->StartNextL())
         {
         return;
         }
@@ -483,6 +536,7 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
         case EWunderlandApiFile:
             // Each loader ignores a response to a request it didn't start
             iResultsIcons->HandleResponse(aResponse);
+            iListIcons->HandleResponse(aResponse);
             iHomeIcons->HandleResponse(aResponse);
             break;
         default:
@@ -635,6 +689,9 @@ void CWunderlandContainer::HandleBackL()
         case EOverlayContentType:
             CloseContentTypeL();
             break;
+        case EOverlayContentList:
+            CloseContentListL();
+            break;
         case EOverlaySearchResults:
             CloseSearchResultsL();
             break;
@@ -645,8 +702,8 @@ void CWunderlandContainer::HandleBackL()
 
 // Covers the tab bar and the tab pages; the Categories tab stays active
 // underneath with the opened row highlighted, ready for Back.
-// A type without categories (show_categories false) has no page: it opens
-// nothing for now.
+// A type without categories (show_categories false) has no page: its
+// entries open instead.
 // Categories loaded within the last hour are shown at once; otherwise they
 // load under a "Loading..." line.
 void CWunderlandContainer::OpenContentTypeL(TInt aType)
@@ -658,8 +715,7 @@ void CWunderlandContainer::OpenContentTypeL(TInt aType)
     const CContentType& type = *iContentTypes[aType];
     if (!type.iShowCategories)
         {
-        // TODO: open the type's entries (GET /content?type=) once there is
-        // a page for them.
+        OpenContentListL(aType, 0, *type.iName);
         return;
         }
     iContentTypePage->SetContentL(*type.iName);
@@ -702,6 +758,80 @@ void CWunderlandContainer::CloseContentTypeL()
     iCategoryList->SetHighlighted(iOpenType);
     iOverlay = EOverlayNone;
     iOpenType = -1;
+    DrawDeferred();
+    }
+
+// Row 0 ("See all") lists the whole type under its name, rows 1.. one
+// category each under the category's name.
+void CWunderlandContainer::OpenContentTypeRowL(TInt aRow)
+    {
+    if (iOverlay != EOverlayContentType || iOpenType < 0 || iOpenType >= iContentTypes.Count())
+        {
+        return;
+        }
+    const CContentType& type = *iContentTypes[iOpenType];
+    if (aRow == 0)
+        {
+        OpenContentListL(iOpenType, 0, *type.iName);
+        }
+    else if (type.iCategoryNames && aRow - 1 < type.iCategoryIds.Count()
+             && aRow - 1 < type.iCategoryNames->MdcaCount())
+        {
+        OpenContentListL(iOpenType, type.iCategoryIds[aRow - 1], type.iCategoryNames->MdcaPoint(aRow - 1));
+        }
+    }
+
+// Covers everything, the content type page included (if it was opened from
+// there, it stays underneath with its row highlighted, ready for Back).
+void CWunderlandContainer::OpenContentListL(TInt aType, TInt aCategory, const TDesC& aTitle)
+    {
+    if (aType < 0 || aType >= iContentTypes.Count())
+        {
+        return;
+        }
+    iListPage->SetTitleL(aTitle);
+    iListFromType = (iOverlay == EOverlayContentType);
+    if (iListFromType)
+        {
+        iContentTypePage->MakeVisible(EFalse);
+        }
+    else
+        {
+        SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_STOREMENU_BACK);
+        HideTooltip();
+        }
+    iListType = aType;
+    iListCategory = aCategory;
+    iOverlay = EOverlayContentList;
+    iListPage->MakeVisible(ETrue);
+    // No highlight until the first page arrives (FocusFirstRow)
+    iListPage->SetHighlighted(-1);
+    ResetFeed(iListFeed);   // drops another list's entries, loads these
+    DrawDeferred();
+    }
+
+void CWunderlandContainer::CloseContentListL()
+    {
+    if (iOverlay != EOverlayContentList)
+        {
+        return;
+        }
+    // The entries stay until another list opens; a page or icon still on
+    // the way just completes in the background.
+    iListPage->SetHighlighted(-1);
+    iListPage->MakeVisible(EFalse);
+    if (iListFromType)
+        {
+        iOverlay = EOverlayContentType;
+        iContentTypePage->MakeVisible(ETrue);
+        }
+    else
+        {
+        SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_EXIT);
+        iOverlay = EOverlayNone;
+        iTabBar->SetBarFocused(EFalse);
+        iCategoryList->SetHighlighted(iListType);
+        }
     DrawDeferred();
     }
 
@@ -917,6 +1047,7 @@ void CWunderlandContainer::SizeChanged()
     iSearchPage->SetRect(ContentRect());
     iContentTypePage->SetRect(rect);   // no tab bar over them
     iResultsPage->SetRect(rect);
+    iListPage->SetRect(rect);
     TRAP_IGNORE(UpdateTooltipL(EFalse));   // only leaves on OOM; the old tooltip stays
     }
 
@@ -947,11 +1078,15 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
             {
             return NULL;
             }
-        if (iOverlay == EOverlayContentType)
+        switch (iOverlay)
             {
-            return iContentTypePage;
+            case EOverlayContentType:
+                return iContentTypePage;
+            case EOverlayContentList:
+                return iListPage;
+            default:
+                return iResultsPage;
             }
-        return iResultsPage;
         }
     switch (aIndex)
         {
@@ -995,8 +1130,10 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
             OpenContentTypeL(iCategoryList->Highlighted());   // one tap opens, like Ovi Store
             }
         }
-    // A tapped row on iContentTypePage is only highlighted.
-    // TODO: open the category's entries once there is a page for them.
+    else if (aControl == iContentTypePage)
+        {
+        OpenContentTypeRowL(iContentTypePage->Highlighted());   // one tap opens, like Categories
+        }
     }
 
 void CWunderlandContainer::Draw(const TRect& /*aRect*/) const
@@ -1054,12 +1191,40 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                 return EKeyWasNotConsumed;
             }
         }
-    if (iOverlay == EOverlayContentType)
+    if (iOverlay == EOverlayContentList)
         {
-        // Content type page: up/down only; Back is the right softkey.
-        // TODO: OK opens the highlighted category's entries.
+        // Entry list: up/down only; Back is the right softkey.
+        // TODO: OK opens the highlighted entry.
         switch (aKeyEvent.iCode)
             {
+            case EKeyDownArrow:
+            case EKeyUpArrow:
+                if (iListPage->Highlighted() < 0)
+                    {
+                    iListPage->SetHighlighted(0);
+                    }
+                else
+                    {
+                    // No wrapping. Down on the last row retries a failed page.
+                    iListPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);
+                    }
+                return EKeyWasConsumed;
+            default:
+                return EKeyWasNotConsumed;
+            }
+        }
+    if (iOverlay == EOverlayContentType)
+        {
+        // Content type page: up/down, OK opens the row; Back is the right softkey.
+        switch (aKeyEvent.iCode)
+            {
+            case EKeyOK:
+            case EKeyEnter:
+                if (iContentTypePage->Highlighted() >= 0)
+                    {
+                    OpenContentTypeRowL(iContentTypePage->Highlighted());
+                    }
+                return EKeyWasConsumed;
             case EKeyDownArrow:
             case EKeyUpArrow:
                 if (iContentTypePage->Highlighted() < 0)
