@@ -18,8 +18,11 @@ with typed views in `inc/WunderlandApiTypes.h`.
   JPEG screenshots through the same icon loader), related items from `GET /content/{id}/related`.
   Install state: the SIS registry by the entry's `uid` (`WunderlandInstalled`, declarations in
   `inc/WunderlandSisRegistry.h`), then `POST /updates` for that one UID if installed; the button is
-  Download / Open / Update to match, and Open launches (or foregrounds) the app. Download, Update, the
-  description's ">>" and the screenshots do nothing yet.
+  Download / Open / Update to match, and Open launches (or foregrounds) the app. The screenshot row
+  scrolls sideways (d-pad Left/Right with a frame, or touch drag); OK or a tap opens the screenshot
+  full-screen (`CWunderlandScreenshotViewer`, loaded at screen size by its own icon loader;
+  Left/Right or a swipe for the others, Back returns). Download, Update and the description's ">>"
+  do nothing yet.
 
 **Read `.claude/rules/symbian-cpp.md` and `docs/symbian-cpp-docs/AGENTS.md` before touching code.**
 

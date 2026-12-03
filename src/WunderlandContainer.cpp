@@ -14,6 +14,7 @@
 #include "WunderlandDrawUtils.h"
 #include "WunderlandItemPage.h"
 #include "WunderlandLE_0xE4F76EAD.rsg"
+#include "WunderlandScreenshotViewer.h"
 #include "WunderlandSearchPage.h"
 #include "WunderlandSearchResultsPage.h"
 #include "WunderlandTabBar.h"
@@ -108,6 +109,8 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iItemPage->SetObserver(this);
     iItemPage->SetRetryObserver(this);
     iItemPage->SetItemObserver(this);
+    iViewer = CWunderlandScreenshotViewer::NewL(*this, *iItemPage);
+    iViewer->MakeVisible(EFalse);
     iItemTitles = new (ELeave) CDesCArrayFlat(KItemTitleGranularity);
     iTooltip = CWunderlandTooltip::NewL(*this);
     iTooltip->MakeVisible(EFalse);
@@ -118,6 +121,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iListIcons = CWunderlandIconLoader::NewL(iListPage->List(), *iApi, *this);
     iItemIcons = CWunderlandIconLoader::NewL(*iItemPage, *iApi, *this);
     iRelatedIcons = CWunderlandIconLoader::NewL(iItemPage->List(), *iApi, *this);
+    iShotIcons = CWunderlandIconLoader::NewL(*iViewer, *iApi, *this);
     EnableDragEvents();   // touch scrolling of the list
 
     iHomeFeed.iList = iAppList;
@@ -150,6 +154,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iResultsPage->ActivateL();
     iListPage->ActivateL();
     iItemPage->ActivateL();
+    iViewer->ActivateL();
     }
 
 CWunderlandContainer::~CWunderlandContainer()
@@ -159,6 +164,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iListIcons;      // uses iApi and the entry list
     delete iItemIcons;      // uses iApi and the item page
     delete iRelatedIcons;   // uses iApi and the related items
+    delete iShotIcons;      // uses iApi and the viewer
     delete iApi;   // cancels a request, so no callback reaches a half-deleted container
     iContentTypes.ResetAndDestroy();
     delete iLatestUrl;
@@ -170,6 +176,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iTooltip;
     iItemIds.Close();
     delete iItemTitles;
+    delete iViewer;         // uses the item page
     delete iItemPage;
     delete iListPage;
     delete iResultsPage;
@@ -425,6 +432,10 @@ CWunderlandContainer::TFeed* CWunderlandContainer::OpenFeed()
 // is open; Home's otherwise, and after the open list's are done.
 void CWunderlandContainer::StartNextIconL()
     {
+    if (iOverlay == EOverlayItem && iViewerOpen && iShotIcons->StartNextL())
+        {
+        return;   // the screenshots on screen first
+        }
     if (iOverlay == EOverlayItem && iItemIcons->StartNextL())
         {
         return;   // the item's icon and screenshots before its related items
@@ -608,6 +619,7 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             }
         case EWunderlandApiFile:
             // Each loader ignores a response to a request it didn't start
+            iShotIcons->HandleResponse(aResponse);
             iItemIcons->HandleResponse(aResponse);
             iRelatedIcons->HandleResponse(aResponse);
             iResultsIcons->HandleResponse(aResponse);
@@ -763,6 +775,11 @@ void CWunderlandContainer::HandleRetryL(CCoeControl& aPage)
 
 void CWunderlandContainer::HandleBackL()
     {
+    if (iViewerOpen)
+        {
+        CloseScreenshot();
+        return;
+        }
     switch (iOverlay)
         {
         case EOverlayContentType:
@@ -792,6 +809,10 @@ TBool CWunderlandContainer::IsPageOpen() const
 // bar's event). Home's list is kept as it is.
 void CWunderlandContainer::GoHomeL()
     {
+    if (iViewerOpen)
+        {
+        CloseScreenshot();
+        }
     if (iOverlay == EOverlayItem)
         {
         // Only the first item page left: CloseItemL leaves the item pages
@@ -1089,6 +1110,8 @@ void CWunderlandContainer::ShowItemL()
         return;
         }
     iItemIcons->Reset();   // cancels its request, if one runs
+    iShotIcons->Reset();
+    iViewer->Reset();
     if (iItemLoading > 0 || iUpdateLoading > 0)
         {
         iApi->CancelRequest();   // the running request is the old item's details or update check
@@ -1125,6 +1148,8 @@ void CWunderlandContainer::CloseItemL()
         iUpdateLoading = 0;
         }
     iItemIcons->Reset();
+    iShotIcons->Reset();
+    iViewer->Reset();
     iItemIds.Reset();
     iItemTitles->Reset();
     iItemPage->SetHighlighted(-1);
@@ -1192,8 +1217,10 @@ void CWunderlandContainer::ItemLoadedL(TInt aId, const CWunderlandApiResponse& a
     for (TInt i = 0; i < shots; ++i)
         {
         TRAP_IGNORE(iItemIcons->AddL(CWunderlandItemPage::KFirstScreenshotRow + i, item.ScreenshotUrl(i)));
+        TRAP_IGNORE(iShotIcons->AddL(i, item.ScreenshotUrl(i)));   // only fetched while the viewer is open
         }
     iItemIcons->Resume();   // the connection works again
+    iShotIcons->Resume();
     }
 
 // The SIS registry by the entry's uid: no uid, not installed (also on any
@@ -1314,6 +1341,42 @@ TBool CWunderlandContainer::RetryItemL()
     iItemWanted = ItemId();
     StartNextRequest();
     return ETrue;
+    }
+
+void CWunderlandContainer::HandleItemScreenshotL(TInt aIndex)
+    {
+    OpenScreenshotL(aIndex);
+    }
+
+// Covers the item page; its softkeys ("Store menu" / "Back") stay. The
+// screenshots load at screen size from here on, the shown one first.
+void CWunderlandContainer::OpenScreenshotL(TInt aIndex)
+    {
+    if (iOverlay != EOverlayItem || iViewerOpen || iItemPage->ScreenshotCount() <= 0)
+        {
+        return;
+        }
+    iViewer->SetCurrent(aIndex);
+    iViewerOpen = ETrue;
+    iItemPage->MakeVisible(EFalse);
+    iViewer->MakeVisible(ETrue);
+    iShotIcons->Resume();   // a lost connection gets another try
+    StartNextRequest();
+    DrawDeferred();
+    }
+
+// The item page again, with the last screenshot shown framed in its row.
+void CWunderlandContainer::CloseScreenshot()
+    {
+    if (!iViewerOpen)
+        {
+        return;
+        }
+    iViewerOpen = EFalse;
+    iViewer->MakeVisible(EFalse);
+    iItemPage->MakeVisible(ETrue);
+    iItemPage->SetShotFocus(iViewer->Current());
+    DrawDeferred();
     }
 
 void CWunderlandContainer::SetSoftkeysL(TInt aResourceId)
@@ -1481,6 +1544,7 @@ void CWunderlandContainer::SizeChanged()
     iResultsPage->SetRect(rect);
     iListPage->SetRect(rect);
     iItemPage->SetRect(rect);
+    iViewer->SetRect(rect);
     TRAP_IGNORE(UpdateTooltipL(EFalse));   // only leaves on OOM; the old tooltip stays
     }
 
@@ -1518,7 +1582,7 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
             case EOverlayContentList:
                 return iListPage;
             case EOverlayItem:
-                return iItemPage;
+                return iViewerOpen ? static_cast<CCoeControl*>(iViewer) : iItemPage;
             default:
                 return iResultsPage;
             }
@@ -1671,19 +1735,49 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                 return EKeyWasNotConsumed;
             }
         }
-    if (iOverlay == EOverlayItem)
+    if (iOverlay == EOverlayItem && iViewerOpen)
         {
-        // Item page: up/down through the install button, the description
-        // and the related items; OK presses the button (only Open does
-        // something yet) or opens a related item (">>" does nothing yet).
-        // Back is the right softkey.
+        // Full-screen screenshot: left/right through them; Back is the right softkey.
         switch (aKeyEvent.iCode)
             {
+            case EKeyLeftArrow:
+            case EKeyRightArrow:
+                iViewer->Move(aKeyEvent.iCode == EKeyLeftArrow ? -1 : 1);   // stays at the ends
+                return EKeyWasConsumed;
+            case EKeyOK:
+            case EKeyEnter:
+            case EKeyUpArrow:
+            case EKeyDownArrow:
+                return EKeyWasConsumed;
+            default:
+                return EKeyWasNotConsumed;
+            }
+        }
+    if (iOverlay == EOverlayItem)
+        {
+        // Item page: up/down through the install button, the description,
+        // the screenshots and the related items; left/right through the
+        // screenshots. OK presses the button (only Open does something yet),
+        // opens the framed screenshot full-screen or opens a related item
+        // (">>" does nothing yet). Back is the right softkey.
+        switch (aKeyEvent.iCode)
+            {
+            case EKeyLeftArrow:
+            case EKeyRightArrow:
+                if (iItemPage->ShotsHighlighted())
+                    {
+                    iItemPage->MoveShotFocus(aKeyEvent.iCode == EKeyLeftArrow ? -1 : 1);   // stays at the ends
+                    }
+                return EKeyWasConsumed;
             case EKeyOK:
             case EKeyEnter:
                 if (iItemPage->ButtonHighlighted())
                     {
                     HandleItemButtonL(iItemPage->Button());
+                    }
+                else if (iItemPage->ShotsHighlighted())
+                    {
+                    OpenScreenshotL(iItemPage->ShotFocus());
                     }
                 else
                     {

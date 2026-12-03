@@ -18,15 +18,19 @@ class MWunderlandItemPageObserver;   // defined after the page
 //   size and "v<version>" beside it,
 // - a white box with the install state and a big button to match (see
 //   SetInstallState()), the description cut to a few lines with ">>", the
-//   reviews (number of ratings and the stars) and a row of screenshots,
+//   reviews (number of ratings and the stars) and a row of screenshots
+//   that scrolls sideways when they don't all fit,
 // - "Related items" (GET /content/{id}/related) in the same list as the
 //   Home tab (a CWunderlandAppList; the owner fills it through List()).
 // Everything above the related items is the list's scrolling header, so
 // the whole page scrolls as one.
 // Rows for the d-pad: the button (if there is one), the description (if
-// any), then the related items. A tapped button is reported to the item
-// observer (the owner acts on OK itself, see ButtonHighlighted()); ">>" and
-// the screenshots do nothing yet.
+// any), the screenshots (if any), then the related items. On the
+// screenshots one of them has a frame; Left/Right move it (the owner feeds
+// them to MoveShotFocus()) and the row scrolls to show it. On touch the row
+// also scrolls by dragging it sideways. A tapped button or screenshot is
+// reported to the item observer (the owner acts on OK itself, see
+// ButtonHighlighted() and ShotsHighlighted()); ">>" does nothing yet.
 // Until SetContentL() the box only shows "Loading..." (or, after
 // SetLoadFailedL(), a retry line: a tap retries through the retry
 // observer, Down through the owner, see CanRetry()).
@@ -90,6 +94,16 @@ public:
     TButton Button() const;          // the button the state shows
     TBool ButtonHighlighted() const;
 
+    // The screenshot row: the framed one, and its loaded thumbnails
+    TBool ShotsHighlighted() const;
+    TInt ShotFocus() const;          // 0 without screenshots
+    // Moves the frame; EFalse at either end (no wrapping) or without screenshots.
+    TBool MoveShotFocus(TInt aDelta);
+    // Frames screenshot aIndex (clamped) and scrolls the row to show it.
+    void SetShotFocus(TInt aIndex);
+    // NULL until loaded (aMask may stay NULL); not transferred.
+    void Thumbnail(TInt aIndex, const CFbsBitmap*& aBitmap, const CFbsBitmap*& aMask) const;
+
 public: // from MWunderlandPage
     TInt Count() const;
     TInt Highlighted() const;
@@ -105,6 +119,8 @@ private: // from MWunderlandAppListHeader
     TInt HeaderHeight() const;
     void DrawHeader(CWindowGc& aGc, const TRect& aRect) const;
     void HandleHeaderTapL(const TPoint& aPos);
+    TBool HeaderDragStart(const TPoint& aPos);
+    void HandleHeaderDrag(TInt aDeltaX);
 
 private: // from MCoeControlObserver
     void HandleControlEventL(CCoeControl* aControl, TCoeEvent aEventType);   // a tapped related item
@@ -128,6 +144,7 @@ private:
         {
         ESpotButton,
         ESpotMore,       // the description and its ">>"
+        ESpotShots,      // the screenshot row
         ESpotNone = -1
         };
     enum TInfoLine
@@ -162,7 +179,14 @@ private:
     TInt InnerRight() const;
     TRect ButtonRect() const;        // empty without a button
     TInt ShotSlots() const;          // screenshots that fit in one row
+    // A little narrower when there are more screenshots than slots, so the
+    // next one shows half
     TInt ShotSlotWidth() const;
+    TInt ShotLeft(TInt aIndex) const;   // of its slot, from the row's start, unscrolled
+    TInt MaxShotScroll() const;
+    void SetShotScroll(TInt aScroll);   // clamps; redraws
+    void ShowShotFocus();               // scrolls the row to the framed screenshot
+    TInt ShotAt(const TPoint& aPos) const;   // header coordinates; -1 if none
     TInt InfoTextHeight() const;
 
     const CFont* BoldFont() const;
@@ -177,8 +201,6 @@ private:
     void DrawReviews(CWindowGc& aGc, const TRect& aSection) const;
     void DrawScreenshots(CWindowGc& aGc, const TRect& aSection) const;
     void DrawSeparator(CWindowGc& aGc, const TRect& aSection) const;
-    static void DrawImage(CWindowGc& aGc, const CFbsBitmap* aBitmap, const CFbsBitmap* aMask,
-                          const TRect& aRect);
 
 private:
     CWunderlandAppList* iList;       // owned
@@ -200,6 +222,9 @@ private:
     TInt iRating;                    // 0-5 whole stars
     TInt iRatingCount;
     TInt iScreenshotCount;
+    TInt iShotFocus;                 // the framed screenshot
+    TInt iShotScroll;                // pixels the row is scrolled to the left
+    TInt iShotDragStart;             // iShotScroll when a sideways drag began
     CFbsBitmap* iIcon;               // owned; NULL until loaded
     CFbsBitmap* iIconMask;           // owned
     CFbsBitmap* iShots[KMaxScreenshots];       // owned; NULL until loaded
@@ -222,11 +247,13 @@ private:
     TInt iHeaderHeight;
     };
 
-// Told when the item page's button is tapped.
+// Told when the item page's button or a screenshot is tapped.
 class MWunderlandItemPageObserver
     {
 public:
     virtual void HandleItemButtonL(CWunderlandItemPage::TButton aButton) = 0;
+    // A screenshot was tapped (it's framed now).
+    virtual void HandleItemScreenshotL(TInt aIndex) = 0;
     };
 
 #endif // __WUNDERLANDITEMPAGE_H__

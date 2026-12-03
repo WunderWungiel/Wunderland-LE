@@ -18,6 +18,7 @@ class CWunderlandSearchPage;
 class CWunderlandContentTypePage;
 class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
+class CWunderlandScreenshotViewer;
 class MWunderlandPage;
 
 // Main view: icon tab bar (Home / Categories / Search) on top, the page of
@@ -37,6 +38,9 @@ class MWunderlandPage;
 // each other's related items, then to the list the first one came from.
 // Its install state comes from the SIS registry (by the entry's uid) and,
 // for an installed entry, from POST /updates; Open launches the app.
+// A screenshot opened from the item page (OK on its row, or a tap) shows
+// full-screen over it (CWunderlandScreenshotViewer), loaded at screen size;
+// Back returns to the item page with that screenshot framed.
 // The Home list, the entry lists and the search results load page by page
 // (KPageSize entries) from the store API as the user scrolls, one page
 // request at a time: Home from links.latest of GET / (the store's home list,
@@ -89,6 +93,7 @@ private: // from MWunderlandIconLoaderObserver
     void HandleIconLoaderReady();
 private: // from MWunderlandItemPageObserver
     void HandleItemButtonL(CWunderlandItemPage::TButton aButton);
+    void HandleItemScreenshotL(TInt aIndex);
 private:
     CWunderlandContainer();
     void ConstructL(const TRect& aRect);
@@ -132,6 +137,8 @@ private:
     void UpdateLoaded(TInt aId, const CWunderlandApiResponse& aResponse);
     void ShowItemFailed(TInt aId);      // on its page, if still open
     TBool RetryItemL();                 // EFalse if the details didn't fail
+    void OpenScreenshotL(TInt aIndex);  // of the open item page, full-screen
+    void CloseScreenshot();             // back to the item page
     static void SetSoftkeysL(TInt aResourceId);
 
     TRect ContentRect() const;    // below the tab bar
@@ -176,6 +183,8 @@ private:
     CWunderlandSearchResultsPage* iResultsPage;     // owned
     CWunderlandContentListPage* iListPage;          // owned
     CWunderlandItemPage* iItemPage;                 // owned
+    CWunderlandScreenshotViewer* iViewer;           // owned; over iItemPage while iViewerOpen
+    TBool iViewerOpen;               // only with EOverlayItem
     enum TOverlay
         {
         EOverlayNone,
@@ -240,6 +249,7 @@ private:
     CWunderlandIconLoader* iListIcons;      // owned; icons of iListPage
     CWunderlandIconLoader* iItemIcons;      // owned; icon and screenshots of iItemPage
     CWunderlandIconLoader* iRelatedIcons;   // owned; icons of iItemPage's related items
+    CWunderlandIconLoader* iShotIcons;      // owned; iItemPage's screenshots at screen size, for iViewer
     RPointerArray<CContentType> iContentTypes;   // owned; in the server's order
     TBool iContentTypesFailed;       // the Categories tab shows the retry line
     TBool iContentTypesWanted;       // to start once the client is idle

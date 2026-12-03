@@ -7,7 +7,9 @@
 #include "WunderlandDrawUtils.h"
 #include "WunderlandItemPage.h"
 
+using WunderlandDraw::DrawImage;
 using WunderlandDraw::FillGradient;
+using WunderlandDraw::FitSize;
 using WunderlandDraw::Px;
 
 namespace
@@ -30,6 +32,7 @@ namespace
     const TInt KMinShotSlots = 3;
     const TInt KLineGap = 2;           // between text lines (real pixels)
     const TInt KFocusFrame = 2;        // around the focused button (real pixels)
+    const TInt KShotFrame = 3;         // around the framed screenshot
     const TInt KDescLines = 5;         // of the description shown here
     const TInt KMaxDescription = 600;  // characters kept: more than five lines can show
     const TInt KBoldPercent = 90;      // of the primary font, as the list's names
@@ -76,6 +79,8 @@ namespace
     const TRgb KButtonHiBottomColor() { return TRgb(0x08, 0x38, 0x7C); }
     const TRgb KButtonFrameColor()    { return KRgbWhite; }
     const TRgb KButtonTextColor()     { return KRgbWhite; }
+    // The framed screenshot: the button's blue
+    const TRgb KShotFrameColor()      { return TRgb(0x10, 0x56, 0xB4); }
 
     TBool IsSpace(TChar aChar)
         {
@@ -97,29 +102,6 @@ namespace
         aGc.SetPenColor(aColor);
         aGc.DrawText(text, TPoint(aTopLeft.iX, aTopLeft.iY + aFont.AscentInPixels()));
         aGc.DiscardFont();
-        }
-
-    // aImage fitted into aBox keeping its aspect ratio; never 0 wide or high.
-    TSize FitSize(const TSize& aImage, const TSize& aBox)
-        {
-        if (aImage.iWidth <= 0 || aImage.iHeight <= 0)
-            {
-            return aBox;
-            }
-        TSize size(aImage.iWidth * aBox.iHeight / aImage.iHeight, aBox.iHeight);
-        if (size.iWidth > aBox.iWidth)
-            {
-            size.SetSize(aBox.iWidth, aImage.iHeight * aBox.iWidth / aImage.iWidth);
-            }
-        if (size.iWidth < 1)
-            {
-            size.iWidth = 1;
-            }
-        if (size.iHeight < 1)
-            {
-            size.iHeight = 1;
-            }
-        return size;
         }
     }
 
@@ -215,6 +197,8 @@ void CWunderlandItemPage::ResetL(const TDesC& aTitle)
     iRating = 0;
     iRatingCount = 0;
     iScreenshotCount = 0;
+    iShotFocus = 0;
+    iShotScroll = 0;
     ClearImages();
     iState = ELoading;
     iSpot = ESpotNone;
@@ -344,6 +328,8 @@ void CWunderlandItemPage::SetContentL(const TWunderlandContent& aContent)
         {
         iScreenshotCount = KMaxScreenshots;
         }
+    iShotFocus = 0;
+    iShotScroll = 0;
     iState = ELoaded;
     iInstallState = EInstallNoUid;   // the owner sets the real one
     iCanOpen = EFalse;
@@ -463,7 +449,8 @@ TInt CWunderlandItemPage::SpotCount() const
         {
         return 0;
         }
-    return (Button() != EButtonNone ? 1 : 0) + (iDescLines->Count() > 0 ? 1 : 0);
+    return (Button() != EButtonNone ? 1 : 0) + (iDescLines->Count() > 0 ? 1 : 0)
+           + (iScreenshotCount > 0 ? 1 : 0);
     }
 
 CWunderlandItemPage::TSpot CWunderlandItemPage::SpotAt(TInt aIndex) const
@@ -472,11 +459,21 @@ CWunderlandItemPage::TSpot CWunderlandItemPage::SpotAt(TInt aIndex) const
         {
         return ESpotNone;
         }
-    if (aIndex == 0 && Button() != EButtonNone)
+    TSpot shown[3];
+    TInt count = 0;
+    if (Button() != EButtonNone)
         {
-        return ESpotButton;
+        shown[count++] = ESpotButton;
         }
-    return ESpotMore;   // the only other spot
+    if (iDescLines->Count() > 0)
+        {
+        shown[count++] = ESpotMore;
+        }
+    if (iScreenshotCount > 0)
+        {
+        shown[count++] = ESpotShots;
+        }
+    return shown[aIndex];   // aIndex < SpotCount() == count
     }
 
 TInt CWunderlandItemPage::SpotIndex(TSpot aSpot) const
@@ -556,6 +553,156 @@ void CWunderlandItemPage::SetSpot(TSpot aSpot)
         {
         iList->ScrollToShow(iDescTop, iReviewsTop);
         }
+    else if (aSpot == ESpotShots)
+        {
+        iList->ScrollToShow(iShotsTop, iBoxBottom + KBorder);
+        }
+    }
+
+// ---------------------------------------------------------------------------
+// The screenshot row
+
+TBool CWunderlandItemPage::ShotsHighlighted() const
+    {
+    return iSpot == ESpotShots && SpotIndex(ESpotShots) >= 0;
+    }
+
+TInt CWunderlandItemPage::ShotFocus() const
+    {
+    return iShotFocus;
+    }
+
+TBool CWunderlandItemPage::MoveShotFocus(TInt aDelta)
+    {
+    const TInt target = iShotFocus + aDelta;
+    if (iScreenshotCount <= 0 || target < 0 || target >= iScreenshotCount)
+        {
+        return EFalse;
+        }
+    SetShotFocus(target);
+    return ETrue;
+    }
+
+void CWunderlandItemPage::SetShotFocus(TInt aIndex)
+    {
+    if (aIndex >= iScreenshotCount)
+        {
+        aIndex = iScreenshotCount - 1;
+        }
+    if (aIndex < 0)
+        {
+        aIndex = 0;
+        }
+    iShotFocus = aIndex;
+    ShowShotFocus();
+    iList->DrawDeferred();   // the frame moved
+    }
+
+void CWunderlandItemPage::Thumbnail(TInt aIndex, const CFbsBitmap*& aBitmap, const CFbsBitmap*& aMask) const
+    {
+    aBitmap = NULL;
+    aMask = NULL;
+    if (aIndex >= 0 && aIndex < iScreenshotCount)
+        {
+        aBitmap = iShots[aIndex];
+        aMask = iShotMasks[aIndex];
+        }
+    }
+
+TInt CWunderlandItemPage::ShotLeft(TInt aIndex) const
+    {
+    return aIndex * (ShotSlotWidth() + Px(KShotGap));
+    }
+
+TInt CWunderlandItemPage::MaxShotScroll() const
+    {
+    if (iScreenshotCount <= 0)
+        {
+        return 0;
+        }
+    const TInt max = ShotLeft(iScreenshotCount - 1) + ShotSlotWidth() - (InnerRight() - InnerLeft());
+    return max > 0 ? max : 0;
+    }
+
+void CWunderlandItemPage::SetShotScroll(TInt aScroll)
+    {
+    const TInt max = MaxShotScroll();
+    if (aScroll > max)
+        {
+        aScroll = max;
+        }
+    if (aScroll < 0)
+        {
+        aScroll = 0;
+        }
+    if (aScroll != iShotScroll)
+        {
+        iShotScroll = aScroll;
+        iList->DrawDeferred();
+        }
+    }
+
+// As little as needed; half of the neighbour on that side shows too, so the
+// row visibly goes on.
+void CWunderlandItemPage::ShowShotFocus()
+    {
+    if (iScreenshotCount <= 0)
+        {
+        return;
+        }
+    const TInt slotW = ShotSlotWidth();
+    const TInt peek = Px(KShotGap) + slotW / 2;
+    const TInt width = InnerRight() - InnerLeft();
+    const TInt left = ShotLeft(iShotFocus);
+    if (left < iShotScroll)
+        {
+        SetShotScroll(left - (iShotFocus > 0 ? peek : 0));
+        }
+    else if (left + slotW > iShotScroll + width)
+        {
+        SetShotScroll(left + slotW - width + (iShotFocus < iScreenshotCount - 1 ? peek : 0));
+        }
+    }
+
+TInt CWunderlandItemPage::ShotAt(const TPoint& aPos) const
+    {
+    if (iState != ELoaded || iScreenshotCount <= 0)
+        {
+        return -1;
+        }
+    const TInt top = iShotsTop + Px(KPad);
+    if (aPos.iY < top || aPos.iY >= top + Px(KShotHeight)
+        || aPos.iX < BoxLeft() + KBorder || aPos.iX >= BoxRight() - KBorder)
+        {
+        return -1;
+        }
+    const TInt x = aPos.iX - InnerLeft() + iShotScroll;
+    if (x < 0)
+        {
+        return -1;
+        }
+    const TInt index = x / (ShotSlotWidth() + Px(KShotGap));
+    if (index >= iScreenshotCount || x - ShotLeft(index) >= ShotSlotWidth())
+        {
+        return -1;   // past the last one, or in a gap
+        }
+    return index;
+    }
+
+TBool CWunderlandItemPage::HeaderDragStart(const TPoint& aPos)
+    {
+    if (iState != ELoaded || iScreenshotCount <= 0 || MaxShotScroll() <= 0
+        || aPos.iY < iShotsTop || aPos.iY >= iBoxBottom)
+        {
+        return EFalse;
+        }
+    iShotDragStart = iShotScroll;
+    return ETrue;
+    }
+
+void CWunderlandItemPage::HandleHeaderDrag(TInt aDeltaX)
+    {
+    SetShotScroll(iShotDragStart - aDeltaX);   // the row follows the finger
     }
 
 void CWunderlandItemPage::HandleControlEventL(CCoeControl* aControl, TCoeEvent aEventType)
@@ -567,8 +714,8 @@ void CWunderlandItemPage::HandleControlEventL(CCoeControl* aControl, TCoeEvent a
         }
     }
 
-// The button takes the highlight and goes to the item observer; ">>" only
-// takes the highlight for now.
+// The button and a screenshot take the highlight and go to the item
+// observer; ">>" only takes the highlight for now.
 void CWunderlandItemPage::HandleHeaderTapL(const TPoint& aPos)
     {
     if (iState == EFailed)
@@ -595,6 +742,19 @@ void CWunderlandItemPage::HandleHeaderTapL(const TPoint& aPos)
              && aPos.iX >= BoxLeft() && aPos.iX < BoxRight())
         {
         SetHighlighted(SpotIndex(ESpotMore));
+        }
+    else
+        {
+        const TInt shot = ShotAt(aPos);
+        if (shot >= 0)
+            {
+            SetHighlighted(SpotIndex(ESpotShots));
+            SetShotFocus(shot);
+            if (iItemObserver)
+                {
+                iItemObserver->HandleItemScreenshotL(shot);
+                }
+            }
         }
     }
 
@@ -718,7 +878,17 @@ TInt CWunderlandItemPage::ShotSlots() const
 TInt CWunderlandItemPage::ShotSlotWidth() const
     {
     const TInt slots = ShotSlots();
-    const TInt w = (InnerRight() - InnerLeft() - (slots - 1) * Px(KShotGap)) / slots;
+    const TInt inner = InnerRight() - InnerLeft();
+    TInt w;
+    if (iScreenshotCount > slots)
+        {
+        // slots and a half: slots * (w + gap) + w / 2 == inner
+        w = 2 * (inner - slots * Px(KShotGap)) / (2 * slots + 1);
+        }
+    else
+        {
+        w = (inner - (slots - 1) * Px(KShotGap)) / slots;
+        }
     return w > 1 ? w : 1;
     }
 
@@ -871,9 +1041,14 @@ void CWunderlandItemPage::SizeChanged()
     const TRect rect(Rect());
     iList->SetRect(TRect(rect.iTl.iX, HeaderRect().iBr.iY, rect.iBr.iX, rect.iBr.iY));
     iList->HeaderChanged();
+    SetShotScroll(iShotScroll);   // clamped to the new width
     if (iSpot != ESpotNone)
         {
         SetSpot(iSpot);   // keeps it on screen
+        }
+    if (iSpot == ESpotShots)
+        {
+        ShowShotFocus();
         }
     }
 
@@ -905,31 +1080,6 @@ void CWunderlandItemPage::DrawHeader(CWindowGc& aGc, const TRect& aRect) const
         DrawInfo(aGc, origin);
         }
     DrawBox(aGc, origin);
-    }
-
-void CWunderlandItemPage::DrawImage(CWindowGc& aGc, const CFbsBitmap* aBitmap, const CFbsBitmap* aMask,
-                                    const TRect& aRect)
-    {
-    const TRect source(aBitmap->SizeInPixels());
-    if (source.Size() == aRect.Size())
-        {
-        if (aMask)
-            {
-            aGc.BitBltMasked(aRect.iTl, aBitmap, source, aMask, EFalse);
-            }
-        else
-            {
-            aGc.BitBlt(aRect.iTl, aBitmap, source);
-            }
-        }
-    else if (aMask)   // made before a layout switch: stretched
-        {
-        aGc.DrawBitmapMasked(aRect, aBitmap, source, aMask, EFalse);
-        }
-    else
-        {
-        aGc.DrawBitmap(aRect, aBitmap, source);
-        }
     }
 
 // The icon, and its lines beside it, centred on it as a block.
@@ -1116,23 +1266,41 @@ void CWunderlandItemPage::DrawReviews(CWindowGc& aGc, const TRect& aSection) con
         }
     }
 
-// One row of slots; each screenshot fitted into its slot, a grey slot until
-// it's loaded.
+// One row of slots, scrolled sideways by iShotScroll and clipped to the
+// inside of the box; each screenshot fitted into its slot, a grey slot
+// until it's loaded. The framed one (while the row has the highlight) gets
+// a blue frame around the image.
 void CWunderlandItemPage::DrawScreenshots(CWindowGc& aGc, const TRect& aSection) const
     {
-    const TInt slots = ShotSlots();
+    const TRect listRect(iList->Rect());
+    if (!aSection.Intersects(listRect))
+        {
+        return;
+        }
+    TRect clip(aSection);
+    clip.Intersection(listRect);
+    aGc.SetClippingRect(clip);
+
     const TInt slotW = ShotSlotWidth();
     const TInt slotH = Px(KShotHeight);
     const TInt top = aSection.iTl.iY + Px(KPad);
-    TInt x = aSection.iTl.iX + Px(KPad);
-    for (TInt i = 0; i < iScreenshotCount && i < slots; ++i)
+    const TInt rowLeft = aSection.iTl.iX + Px(KPad) - iShotScroll;
+    const TBool framed = (iSpot == ESpotShots);
+    for (TInt i = 0; i < iScreenshotCount; ++i)
         {
+        const TInt x = rowLeft + ShotLeft(i);
+        if (x + slotW <= aSection.iTl.iX || x >= aSection.iBr.iX)
+            {
+            continue;   // scrolled out of the box
+            }
         const TRect slot(TPoint(x, top), TSize(slotW, slotH));
+        TRect image(slot);
         if (iShots[i])
             {
             const TSize size(FitSize(iShots[i]->SizeInPixels(), slot.Size()));
-            const TPoint tl(slot.iTl.iX + (slotW - size.iWidth) / 2, slot.iTl.iY + (slotH - size.iHeight) / 2);
-            DrawImage(aGc, iShots[i], iShotMasks[i], TRect(tl, size));
+            image = TRect(TPoint(slot.iTl.iX + (slotW - size.iWidth) / 2,
+                                 slot.iTl.iY + (slotH - size.iHeight) / 2), size);
+            DrawImage(aGc, iShots[i], iShotMasks[i], image);
             }
         else
             {
@@ -1141,6 +1309,19 @@ void CWunderlandItemPage::DrawScreenshots(CWindowGc& aGc, const TRect& aSection)
             aGc.SetBrushColor(KPlaceholderColor());
             aGc.DrawRect(slot);
             }
-        x += slotW + Px(KShotGap);
+        if (framed && i == iShotFocus)
+            {
+            aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+            aGc.SetPenColor(KShotFrameColor());
+            aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
+            const TInt frame = Px(KShotFrame);
+            for (TInt f = 1; f <= frame; ++f)
+                {
+                TRect ring(image);
+                ring.Grow(f, f);
+                aGc.DrawRect(ring);
+                }
+            }
         }
+    aGc.SetClippingRect(listRect);   // the list's own, as it was
     }

@@ -149,6 +149,8 @@ void CWunderlandAppList::Reset()
     iHighlighted = -1;
     iScrollY = 0;
     iDragged = EFalse;
+    iHeaderDrag = EFalse;
+    iHeaderCanDrag = EFalse;
     iLoadState = ELoadDone;
     iLoadCallBack->Cancel();
     DrawDeferred();
@@ -549,23 +551,47 @@ void CWunderlandAppList::SizeChanged()
 void CWunderlandAppList::HandlePointerEventL(const TPointerEvent& aPointerEvent)
     {
     // Only delivered on touch devices (S60 5th Edition). Dragging scrolls by
-    // pixels; a tap without a drag highlights the row.
+    // pixels; a tap without a drag highlights the row. A sideways drag that
+    // starts where the header scrolls sideways goes to the header.
     const TPoint pos(aPointerEvent.iPosition);
     switch (aPointerEvent.iType)
         {
         case TPointerEvent::EButton1Down:
+            {
+            iDragStartX = pos.iX;
             iDragStartY = pos.iY;
             iDragStartScroll = iScrollY;
             iDragged = EFalse;
+            iHeaderDrag = EFalse;
+            iHeaderCanDrag = EFalse;
+            const TPoint inContent(pos.iX - Rect().iTl.iX, pos.iY - Rect().iTl.iY + iScrollY);
+            if (iHeader && Rect().Contains(pos) && inContent.iY < HeaderHeight())
+                {
+                iHeaderCanDrag = iHeader->HeaderDragStart(inContent);
+                }
             break;
+            }
         case TPointerEvent::EDrag:
             {
+            const TInt dx = pos.iX - iDragStartX;
             const TInt dy = iDragStartY - pos.iY;
-            if (!iDragged && Abs(dy) >= KDragThreshold)
+            if (!iDragged)
                 {
-                iDragged = ETrue;
+                if (iHeaderCanDrag && Abs(dx) >= KDragThreshold && Abs(dx) > Abs(dy))
+                    {
+                    iDragged = ETrue;
+                    iHeaderDrag = ETrue;
+                    }
+                else if (Abs(dy) >= KDragThreshold)
+                    {
+                    iDragged = ETrue;
+                    }
                 }
-            if (iDragged)
+            if (iHeaderDrag)
+                {
+                iHeader->HandleHeaderDrag(dx);
+                }
+            else if (iDragged)
                 {
                 SetScroll(iDragStartScroll + dy);
                 }
@@ -593,6 +619,8 @@ void CWunderlandAppList::HandlePointerEventL(const TPointerEvent& aPointerEvent)
                     }
                 }
             iDragged = EFalse;
+            iHeaderDrag = EFalse;
+            iHeaderCanDrag = EFalse;
             break;
         default:
             break;

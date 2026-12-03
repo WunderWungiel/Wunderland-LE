@@ -36,6 +36,13 @@ public:
     virtual void DrawHeader(CWindowGc& aGc, const TRect& aRect) const = 0;
     // A tap (no drag) at aPos in header coordinates (0, 0 = its top left).
     virtual void HandleHeaderTapL(const TPoint& aPos) = 0;
+    // A touch went down at aPos (header coordinates). ETrue: the header
+    // scrolls sideways there (a row of screenshots), so a drag that is more
+    // sideways than up/down goes to HandleHeaderDrag() instead of
+    // scrolling the list.
+    virtual TBool HeaderDragStart(const TPoint& aPos) = 0;
+    // aDeltaX: pixels the touch has moved right since HeaderDragStart().
+    virtual void HandleHeaderDrag(TInt aDeltaX) = 0;
     };
 
 // Scrollable list of store entries in the Ovi Store style: on a very light
@@ -174,9 +181,12 @@ private:
     TInt iHighlighted;
     TInt iScrollY;          // pixels scrolled from the top of the first row
     // touch tracking
+    TInt iDragStartX;
     TInt iDragStartY;
     TInt iDragStartScroll;
     TBool iDragged;
+    TBool iHeaderCanDrag;   // the touch went down where the header scrolls sideways
+    TBool iHeaderDrag;      // the drag goes to the header (sideways)
     // paged loading
     enum TLoadState
         {

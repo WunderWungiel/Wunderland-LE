@@ -3,6 +3,7 @@
 
 #include <gdi.h>
 
+class CFbsBitmap;
 class CFont;
 class CWindowGc;
 
@@ -65,6 +66,14 @@ namespace WunderlandDraw
     // Grey status text ("Loading...", "Loading failed...") centred in aRect
     // in the secondary font, clipped with "..." when it doesn't fit.
     void DrawStatusText(CWindowGc& aGc, const TRect& aRect, const TDesC& aText);
+
+    // aImage fitted into aBox keeping its aspect ratio; never 0 wide or high.
+    TSize FitSize(const TSize& aImage, const TSize& aBox);
+
+    // aBitmap (with its alpha mask, if any) into aRect: copied when the
+    // sizes match, else stretched (an image made before a layout switch).
+    void DrawImage(CWindowGc& aGc, const CFbsBitmap* aBitmap, const CFbsBitmap* aMask,
+                   const TRect& aRect);
     }
 
 #endif // __WUNDERLANDDRAWUTILS_H__

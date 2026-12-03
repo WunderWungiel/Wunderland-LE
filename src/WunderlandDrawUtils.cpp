@@ -1,6 +1,7 @@
 #include <aknutils.h>
 #include <avkon.hrh>
 #include <coemain.h>
+#include <fbs.h>
 #include <w32std.h>
 #include "WunderlandDrawUtils.h"
 
@@ -255,4 +256,51 @@ void WunderlandDraw::DrawStatusText(CWindowGc& aGc, const TRect& aRect, const TD
     const TInt baseline = (aRect.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
     aGc.DrawText(text, aRect, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
+    }
+
+TSize WunderlandDraw::FitSize(const TSize& aImage, const TSize& aBox)
+    {
+    if (aImage.iWidth <= 0 || aImage.iHeight <= 0)
+        {
+        return aBox;
+        }
+    TSize size(aImage.iWidth * aBox.iHeight / aImage.iHeight, aBox.iHeight);
+    if (size.iWidth > aBox.iWidth)
+        {
+        size.SetSize(aBox.iWidth, aImage.iHeight * aBox.iWidth / aImage.iWidth);
+        }
+    if (size.iWidth < 1)
+        {
+        size.iWidth = 1;
+        }
+    if (size.iHeight < 1)
+        {
+        size.iHeight = 1;
+        }
+    return size;
+    }
+
+void WunderlandDraw::DrawImage(CWindowGc& aGc, const CFbsBitmap* aBitmap, const CFbsBitmap* aMask,
+                               const TRect& aRect)
+    {
+    const TRect source(aBitmap->SizeInPixels());
+    if (source.Size() == aRect.Size())
+        {
+        if (aMask)
+            {
+            aGc.BitBltMasked(aRect.iTl, aBitmap, source, aMask, EFalse);
+            }
+        else
+            {
+            aGc.BitBlt(aRect.iTl, aBitmap, source);
+            }
+        }
+    else if (aMask)
+        {
+        aGc.DrawBitmapMasked(aRect, aBitmap, source, aMask, EFalse);
+        }
+    else
+        {
+        aGc.DrawBitmap(aRect, aBitmap, source);
+        }
     }
