@@ -44,7 +44,7 @@ with typed views in `inc/WunderlandApiTypes.h`.
   (`WunderlandAccountStore`; always C:, never a memory card); the client then sends `Authorization: Bearer` with every API
   request (not files, not the login). Signed in, the panel shows only "Signed in as
   **username**" and the list ends with "Sign out". At start-up a kept token is checked with
-  `GET /me` before any other request; a 401 to any request carrying the token drops it and
+  `GET /me` before any other request; a `401 invalid_token` to any request carrying the token drops it and
   signs out with a note. Sign out forgets the token at once and sends `DELETE /auth/token`
   (as `POST` + `X-HTTP-Method-Override`) in the background. Not wired up yet:
   `POST /auth/register`, Forgot your password, and Settings.

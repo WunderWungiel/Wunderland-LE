@@ -97,8 +97,8 @@ public:
     // made from it then belong to the caller's copy. NULL if there is none.
     CWunderlandJsonValue* TakeRoot();
 
-    // ETrue if the request carried the client's token and got a 401: the
-    // token is unknown, expired or revoked. The client has already dropped
+    // ETrue if the request carried the client's token and got the API's
+    // 401 invalid_token: the token is unknown, expired or revoked. The client has already dropped
     // it (HasToken() is EFalse); the caller forgets the stored one and asks
     // the user to sign in again.
     TBool TokenRejected() const;
@@ -137,8 +137,8 @@ public:
 // for an access point); it's kept and reused until the client is deleted.
 //
 // After SetTokenL() every request to the API (not StartFileL(), not the
-// login) carries "Authorization: Bearer <token>". A 401 to such a request
-// drops the token (see CWunderlandApiResponse::TokenRejected()).
+// login) carries "Authorization: Bearer <token>". A 401 invalid_token to
+// such a request drops the token (see CWunderlandApiResponse::TokenRejected()).
 //
 // Responses aren't gzipped: the Symbian HTTP stack doesn't decompress, so no
 // Accept-Encoding is sent.

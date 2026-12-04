@@ -83,6 +83,7 @@ namespace
     _LIT8(KBearer, "Bearer ");
     _LIT8(KMethodOverride, "X-HTTP-Method-Override");
     _LIT8(KMethodDelete, "DELETE");
+    _LIT(KCodeInvalidToken, "invalid_token");   // error.code of a refused token
     _LIT8(KRawSeparator, "\n");   // only used between several values of one field
     _LIT8(KUidFormat, "%08X");
     _LIT8(KEscapeFormat, "\\u%04x");
@@ -1062,9 +1063,12 @@ void CWunderlandApiClient::NotifyObserver()
     response->iError = error;
 
     // Our token was refused (unknown, expired, revoked): every request with
-    // it would get the same 401, public ones too. Not a token passed in for
-    // a logout that the caller has already forgotten.
-    if (iHttpStatus == 401 && iSentToken.Length() > 0 && iSentToken == iToken)
+    // it would get the same 401, public ones too. Only the API's own
+    // invalid_token: a 401 page from an operator's or a hotel's proxy says
+    // nothing about the token. Not a token passed in for a logout that the
+    // caller has already forgotten.
+    if (iHttpStatus == 401 && iSentToken.Length() > 0 && iSentToken == iToken
+        && response->ErrorCode() == KCodeInvalidToken)
         {
         iToken.Zero();
         response->iTokenRejected = ETrue;

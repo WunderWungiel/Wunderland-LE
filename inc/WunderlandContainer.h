@@ -62,8 +62,8 @@ class MWunderlandPage;
 // it. The token and the username are kept (WunderlandAccountStore) and sent
 // with every API request from then on; the Account tab shows "Signed in as"
 // and a "Sign out" row. At start-up a kept token is checked with GET /me
-// before anything else. A token the server refuses (any 401 to a request
-// carrying it) signs the user out with a note. Sign out forgets the token at
+// before anything else. A token the server refuses (401 invalid_token to a
+// request carrying it) signs the user out with a note. Sign out forgets the token at
 // once and revokes it on the server (DELETE /auth/token) in the background.
 // The Home list, the entry lists and the search results load page by page
 // (KPageSize entries) from the store API as the user scrolls, one page
