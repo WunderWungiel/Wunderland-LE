@@ -138,6 +138,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iSearchPage = CWunderlandSearchPage::NewL(*this, *this);
     iSearchPage->SetObserver(this);
     iAccountPage = CWunderlandAccountPage::NewL(*this);
+    iAccountPage->SetObserver(this);
     iContentTypePage = CWunderlandContentTypePage::NewL(*this);
     iContentTypePage->SetObserver(this);
     iContentTypePage->SetRetryObserver(this);
@@ -1566,6 +1567,10 @@ void CWunderlandContainer::UpdatePage()
         {
         iSearchPage->SetHighlighted(-1);
         }
+    if (active != CWunderlandTabBar::ETabAccount)
+        {
+        iAccountPage->SetHighlighted(-1);
+        }
     if (active == CWunderlandTabBar::ETabCategories && iContentTypesFailed)
         {
         LoadContentTypes();   // coming back to the tab retries
@@ -1751,7 +1756,8 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
             }
         UpdateTooltipL();
         }
-    else if (aControl == iAppList || aControl == iCategoryList || aControl == iSearchPage)
+    else if (aControl == iAppList || aControl == iCategoryList || aControl == iSearchPage
+             || aControl == iAccountPage)
         {
         // A tapped row takes the focus
         iTabBar->SetBarFocused(EFalse);
