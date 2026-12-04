@@ -5,8 +5,8 @@
 
 class CFbsBitmap;
 
-// Ovi Store style top bar: three equal-width icon tabs (Home, Categories,
-// Search) on a white-to-light-grey gradient. The active tab looks pressed in:
+// Ovi Store style top bar: four equal-width icon tabs (Home, Categories,
+// Search, Account) on a white-to-light-grey gradient. The active tab looks pressed in:
 // lighter background, blue engraved icon. Icons are SVGs from
 // WunderlandLE_0xE4F76EAD_tabs.mif, one per tab and state.
 // While the bar has the d-pad focus, the focused tab is drawn dark grey
@@ -22,6 +22,7 @@ public:
         ETabHome,
         ETabCategories,
         ETabSearch,
+        ETabAccount,
         ETabCount
         };
 
@@ -32,7 +33,7 @@ public:
     TInt Focused() const;               // tab under the d-pad focus
     TBool IsBarFocused() const;
     void SetBarFocused(TBool aFocused); // redraws if changed; does not notify the observer
-    TPtrC FocusedLabel() const;         // "Home", "Categories", "Search"
+    TPtrC FocusedLabel() const;         // "Home", "Categories", "Search", "Account"
     TRect TabRect(TInt aIndex) const;   // in parent (window) coordinates
 
     // Activates the previous (-1) or next (+1) tab, for left/right pressed

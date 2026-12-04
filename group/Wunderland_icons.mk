@@ -23,7 +23,9 @@ TABICONS=$(ICONDIR)\tab_home.svg $(ICONDIR)\tab_home_a.svg \
          $(ICONDIR)\tab_categories.svg $(ICONDIR)\tab_categories_a.svg \
          $(ICONDIR)\tab_categories_f.svg $(ICONDIR)\tab_categories_fa.svg \
          $(ICONDIR)\tab_search.svg $(ICONDIR)\tab_search_a.svg \
-         $(ICONDIR)\tab_search_f.svg $(ICONDIR)\tab_search_fa.svg
+         $(ICONDIR)\tab_search_f.svg $(ICONDIR)\tab_search_fa.svg \
+         $(ICONDIR)\tab_account.svg $(ICONDIR)\tab_account_a.svg \
+         $(ICONDIR)\tab_account_f.svg $(ICONDIR)\tab_account_fa.svg
 
 do_nothing :
 	@rem do_nothing

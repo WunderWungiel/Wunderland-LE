@@ -16,15 +16,17 @@ class CWunderlandTabBar;
 class CWunderlandTooltip;
 class CWunderlandCategoryList;
 class CWunderlandSearchPage;
+class CWunderlandAccountPage;
 class CWunderlandContentTypePage;
 class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
 class CWunderlandScreenshotViewer;
 class MWunderlandPage;
 
-// Main view: icon tab bar (Home / Categories / Search) on top, the page of
-// the active tab below it: the store's newest entries on Home, the content
-// types on Categories, the search bar on Search. While the tab bar has the
+// Main view: icon tab bar (Home / Categories / Search / Account) on top, the
+// page of the active tab below it: the store's newest entries on Home, the
+// content types on Categories, the search bar on Search, a blank page on
+// Account (nothing there yet). While the tab bar has the
 // d-pad focus, a tooltip under the focused tab shows its name for a moment.
 // Full-screen pages cover the whole view (no tab bar), with "Store menu" /
 // "Back" softkeys: a content type selected on Categories, the entries of one
@@ -189,6 +191,7 @@ private:
     CWunderlandAppList* iAppList;    // owned
     CWunderlandCategoryList* iCategoryList;   // owned
     CWunderlandSearchPage* iSearchPage;       // owned
+    CWunderlandAccountPage* iAccountPage;     // owned
     CWunderlandContentTypePage* iContentTypePage;   // owned
     CWunderlandSearchResultsPage* iResultsPage;     // owned
     CWunderlandContentListPage* iListPage;          // owned

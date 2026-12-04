@@ -27,6 +27,7 @@ with typed views in `inc/WunderlandApiTypes.h`.
   open the system installer embedded through `CDocumentHandler` (`CWunderlandInstaller`); when it
   closes the file is deleted and the install state is read again. No silent install: that needs
   TrustedUI. The description's ">>" does nothing yet.
+- The fourth tab, Account (`CWunderlandAccountPage`), is a blank page for now.
 
 **Read `.claude/rules/symbian-cpp.md` and `docs/symbian-cpp-docs/AGENTS.md` before touching code.**
 

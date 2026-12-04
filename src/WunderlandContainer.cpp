@@ -6,6 +6,7 @@
 #include <eikon.hrh>
 #include <gdi.h>
 #include <aknnotewrappers.h>
+#include "WunderlandAccountPage.h"
 #include "WunderlandApiTypes.h"
 #include "WunderlandAppList.h"
 #include "WunderlandCategoryList.h"
@@ -136,6 +137,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iCategoryList->SetRetryObserver(this);
     iSearchPage = CWunderlandSearchPage::NewL(*this, *this);
     iSearchPage->SetObserver(this);
+    iAccountPage = CWunderlandAccountPage::NewL(*this);
     iContentTypePage = CWunderlandContentTypePage::NewL(*this);
     iContentTypePage->SetObserver(this);
     iContentTypePage->SetRetryObserver(this);
@@ -193,6 +195,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iAppList->ActivateL();
     iCategoryList->ActivateL();
     iSearchPage->ActivateL();
+    iAccountPage->ActivateL();
     iContentTypePage->ActivateL();
     iResultsPage->ActivateL();
     iListPage->ActivateL();
@@ -228,6 +231,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iResultsPage;
     delete iContentTypePage;
     delete iSearchPage;
+    delete iAccountPage;
     delete iCategoryList;
     delete iAppList;
     delete iTabBar;
@@ -1519,6 +1523,8 @@ MWunderlandPage& CWunderlandContainer::Page() const
             return *iCategoryList;
         case CWunderlandTabBar::ETabSearch:
             return *iSearchPage;
+        case CWunderlandTabBar::ETabAccount:
+            return *iAccountPage;
         default:
             return *iAppList;
         }
@@ -1532,6 +1538,8 @@ CCoeControl* CWunderlandContainer::PageControl() const
             return iCategoryList;
         case CWunderlandTabBar::ETabSearch:
             return iSearchPage;
+        case CWunderlandTabBar::ETabAccount:
+            return iAccountPage;
         default:
             return iAppList;
         }
@@ -1545,6 +1553,7 @@ void CWunderlandContainer::UpdatePage()
     iAppList->MakeVisible(active == CWunderlandTabBar::ETabHome);
     iCategoryList->MakeVisible(active == CWunderlandTabBar::ETabCategories);
     iSearchPage->MakeVisible(active == CWunderlandTabBar::ETabSearch);
+    iAccountPage->MakeVisible(active == CWunderlandTabBar::ETabAccount);
     if (active != CWunderlandTabBar::ETabHome)
         {
         iAppList->SetHighlighted(-1);
@@ -1662,6 +1671,7 @@ void CWunderlandContainer::SizeChanged()
     iAppList->SetRect(ContentRect());
     iCategoryList->SetRect(ContentRect());
     iSearchPage->SetRect(ContentRect());
+    iAccountPage->SetRect(ContentRect());
     iContentTypePage->SetRect(rect);   // no tab bar over them
     iResultsPage->SetRect(rect);
     iListPage->SetRect(rect);

@@ -40,6 +40,7 @@ namespace
     _LIT(KLabelHome, "Home");
     _LIT(KLabelCategories, "Categories");
     _LIT(KLabelSearch, "Search");
+    _LIT(KLabelAccount, "Account");
     }
 
 CWunderlandTabBar* CWunderlandTabBar::NewL(const CCoeControl& aParent)
@@ -120,6 +121,8 @@ TPtrC CWunderlandTabBar::FocusedLabel() const
             return TPtrC(KLabelCategories);
         case ETabSearch:
             return TPtrC(KLabelSearch);
+        case ETabAccount:
+            return TPtrC(KLabelAccount);
         default:
             return TPtrC(KLabelHome);
         }

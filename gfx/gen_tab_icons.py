@@ -52,7 +52,14 @@ def search(dy):
     shapes.append(poly(pts, dy))
     return shapes
 
-SHAPES = {'home': home, 'categories': categories, 'search': search}
+def account(dy):
+    # Head: a circle polygon; shoulders: a half-circle dome on a flat base, below the head
+    head = arc(24, 14.5, 9, 0, 360, 36)[:-1]
+    body = [(24 + 17 * math.cos(math.radians(a)), 44 - 17 * math.sin(math.radians(a)))
+            for a in (i * 180 / 24 for i in range(25))]
+    return [poly(head, dy), poly(body, dy)]
+
+SHAPES = {'home': home, 'categories': categories, 'search': search, 'account': account}
 # state: (top, bottom, inset)
 STATES = {
  '':   ('#737981', '#40454C', False),   # normal
