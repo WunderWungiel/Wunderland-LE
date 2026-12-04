@@ -40,8 +40,8 @@ with typed views in `inc/WunderlandApiTypes.h`.
   e-mail, password and `device_name` ("<manufacturer> <model>" from `CTelephony::GetPhoneId`,
   which needs ReadDeviceData; `Z:\resource\versions\model.txt` as the fallback,
   `CWunderlandDeviceName`) under a "Signing in" wait note (Cancel stops it); errors by
-  `error.code`. The token and username are kept in `\private\E4F76EAD\account.dat`
-  (`WunderlandAccountStore`); the client then sends `Authorization: Bearer` with every API
+  `error.code`. The token and username are kept in `C:\private\E4F76EAD\account.dat`
+  (`WunderlandAccountStore`; always C:, never a memory card); the client then sends `Authorization: Bearer` with every API
   request (not files, not the login). Signed in, the panel shows only "Signed in as
   **username**" and the list ends with "Sign out". At start-up a kept token is checked with
   `GET /me` before any other request; a 401 to any request carrying the token drops it and

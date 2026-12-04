@@ -7,24 +7,38 @@ namespace
     _LIT(KFileName, "account.dat");
     const TInt32 KFileVersion = 1;
 
-    // aPath: the file on the drive the app is installed on (C: when that's
-    // a ROM drive, as on the emulator), as CWunderlandInstaller does.
-    void FilePathL(RFs& aFs, TDes& aPath)
+    // The private folder is only protected while its drive is in the phone:
+    // on a memory card taken to a PC anyone can read it. The token is a
+    // password for 90 days, so it always lives on C:, wherever the app is
+    // installed.
+    void FilePathL(RFs& aFs, TDes& aPath, TChar aDrive = 'C')
+        {
+        TFileName privatePath;
+        User::LeaveIfError(aFs.PrivatePath(privatePath));   // from the root
+        aPath.Zero();
+        aPath.Append(aDrive);
+        aPath.Append(':');
+        aPath.Append(privatePath);
+        aPath.Append(KFileName);
+        }
+
+    // Earlier versions kept the file on the drive the app is installed on.
+    // Deleted unread (the user signs in again), so no copy stays on a card.
+    void ForgetOldFile(RFs& aFs)
         {
         TFileName exe(RProcess().FileName());
         TChar drive = exe.Length() > 0 ? TChar(exe[0]) : TChar('C');
         drive.UpperCase();
-        if (drive == 'Z')
+        if (drive == 'C' || drive == 'Z')
             {
-            drive = 'C';
+            return;
             }
-        TFileName privatePath;
-        User::LeaveIfError(aFs.PrivatePath(privatePath));   // from the root
-        aPath.Zero();
-        aPath.Append(drive);
-        aPath.Append(':');
-        aPath.Append(privatePath);
-        aPath.Append(KFileName);
+        TFileName path;
+        TRAPD(err, FilePathL(aFs, path, drive));
+        if (err == KErrNone)
+            {
+            aFs.Delete(path);   // nothing there is fine
+            }
         }
 
     void LoadL(RFs& aFs, TDes& aToken, TDes& aUsername)
@@ -47,6 +61,7 @@ namespace
 
 TInt WunderlandAccountStore::Load(RFs& aFs, TDes& aToken, TDes& aUsername)
     {
+    ForgetOldFile(aFs);
     TRAPD(err, LoadL(aFs, aToken, aUsername));
     if (err == KErrPathNotFound)
         {

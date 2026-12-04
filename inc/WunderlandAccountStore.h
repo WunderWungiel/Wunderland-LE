@@ -10,8 +10,9 @@ const TInt KWunderlandMaxAccountName = 64;  // the username shown on the Account
 
 // The signed-in account between runs: the token from POST /auth/token and
 // the username to show until GET /me answers. One file in the app's private
-// folder (\private\E4F76EAD\account.dat on the drive the app is installed
-// on), which no other app can read.
+// folder on C: (C:\private\E4F76EAD\account.dat), which no other app can
+// read; never on a memory card, which a PC could read. Load() deletes the
+// copy earlier versions kept on the install drive.
 namespace WunderlandAccountStore
     {
     // KErrNotFound if nobody is signed in; KErrCorrupt for a damaged file
