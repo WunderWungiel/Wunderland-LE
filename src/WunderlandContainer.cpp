@@ -1543,17 +1543,17 @@ void CWunderlandContainer::ShowWaitNoteL(const TDesC& aText)
     iWaitNote->RunLD();   // not a waiting dialog: returns at once
     }
 
-// Closes the note without DialogDismissedL acting on it.
+// Closes the note at once, without DialogDismissedL acting on it. Not
+// ProcessFinishedL(): that keeps the note up a moment longer while
+// iWaitNote still points to it, and a sign-in started in that moment would
+// find a note "already shown" and run with none (and no Cancel). The
+// dialog's self-pointer can't be moved elsewhere, so it's deleted.
 void CWunderlandContainer::CloseWaitNote()
     {
     if (iWaitNote)
         {
         iWaitNote->SetCallback(NULL);
-        TRAPD(err, iWaitNote->ProcessFinishedL());
-        if (err != KErrNone)
-            {
-            delete iWaitNote;   // NULLs iWaitNote
-            }
+        delete iWaitNote;   // NULLs iWaitNote
         }
     }
 
