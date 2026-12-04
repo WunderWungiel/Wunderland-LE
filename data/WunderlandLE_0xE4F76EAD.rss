@@ -51,7 +51,17 @@ RESOURCE CBA r_wunderland_softkeys_signin_cancel
         };
     }
 
-// Sign-in page's password field (CWunderlandSignInPage); 32 is the
+// Sign-up page: Sign up (nothing yet) / Cancel (back to the sign-in page)
+RESOURCE CBA r_wunderland_softkeys_signup_cancel
+    {
+    buttons =
+        {
+        CBA_BUTTON { id = EWunderlandCmdSignUp; txt = "Sign up"; },
+        CBA_BUTTON { id = EAknSoftkeyCancel; txt = "Cancel"; }
+        };
+    }
+
+// The account forms' password field (CWunderlandFormPage); 32 is the
 // secret editor's limit
 RESOURCE SECRETED r_wunderland_password_editor
     {

@@ -19,7 +19,7 @@
 #include "WunderlandScreenshotViewer.h"
 #include "WunderlandSearchPage.h"
 #include "WunderlandSearchResultsPage.h"
-#include "WunderlandSignInPage.h"
+#include "WunderlandFormPage.h"
 #include "WunderlandTabBar.h"
 #include "WunderlandTooltip.h"
 
@@ -140,8 +140,11 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iSearchPage->SetObserver(this);
     iAccountPage = CWunderlandAccountPage::NewL(*this);
     iAccountPage->SetObserver(this);
-    iSignInPage = CWunderlandSignInPage::NewL(*this);
+    iSignInPage = CWunderlandFormPage::NewL(*this, CWunderlandFormPage::EFormSignIn);
     iSignInPage->MakeVisible(EFalse);
+    iSignInPage->SetObserver(this);
+    iSignUpPage = CWunderlandFormPage::NewL(*this, CWunderlandFormPage::EFormSignUp);
+    iSignUpPage->MakeVisible(EFalse);
     iContentTypePage = CWunderlandContentTypePage::NewL(*this);
     iContentTypePage->SetObserver(this);
     iContentTypePage->SetRetryObserver(this);
@@ -201,6 +204,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iSearchPage->ActivateL();
     iAccountPage->ActivateL();
     iSignInPage->ActivateL();
+    iSignUpPage->ActivateL();
     iContentTypePage->ActivateL();
     iResultsPage->ActivateL();
     iListPage->ActivateL();
@@ -236,6 +240,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iResultsPage;
     delete iContentTypePage;
     delete iSearchPage;
+    delete iSignUpPage;
     delete iSignInPage;
     delete iAccountPage;
     delete iCategoryList;
@@ -853,6 +858,9 @@ void CWunderlandContainer::HandleBackL()
         case EOverlaySignIn:
             CloseSignInL();
             break;
+        case EOverlaySignUp:
+            CloseSignUpL();
+            break;
         default:
             break;
         }
@@ -893,6 +901,10 @@ void CWunderlandContainer::GoHomeL()
     if (iOverlay == EOverlaySearchResults)
         {
         CloseSearchResultsL();
+        }
+    if (iOverlay == EOverlaySignUp)
+        {
+        CloseSignUpL();
         }
     if (iOverlay == EOverlaySignIn)
         {
@@ -1103,7 +1115,7 @@ void CWunderlandContainer::OpenSignInL()
     HideTooltip();
     iSignInPage->Reset();
     iSignInPage->MakeVisible(ETrue);
-    iSignInPage->SetHighlighted(CWunderlandSignInPage::ERowEmail);
+    iSignInPage->SetHighlighted(CWunderlandFormPage::ESignInEmail);
     DrawDeferred();
     }
 
@@ -1120,6 +1132,41 @@ void CWunderlandContainer::CloseSignInL()
     iOverlay = EOverlayNone;
     iTabBar->SetBarFocused(EFalse);
     iAccountPage->SetHighlighted(CWunderlandAccountPage::ERowSignIn);
+    DrawDeferred();
+    }
+
+// Covers the sign-in page, which keeps what was typed into it. The username
+// field is edited straight away.
+void CWunderlandContainer::OpenSignUpL()
+    {
+    if (iOverlay != EOverlaySignIn)
+        {
+        return;
+        }
+    SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_SIGNUP_CANCEL);
+    iOverlay = EOverlaySignUp;
+    iSignInPage->SetHighlighted(-1);   // takes the focus off its editors
+    iSignInPage->MakeVisible(EFalse);
+    iSignUpPage->Reset();
+    iSignUpPage->MakeVisible(ETrue);
+    iSignUpPage->SetHighlighted(CWunderlandFormPage::ESignUpUsername);
+    DrawDeferred();
+    }
+
+// Back to the sign-in page's "Create" button. The password is dropped; the
+// username and the e-mail address stay for next time.
+void CWunderlandContainer::CloseSignUpL()
+    {
+    if (iOverlay != EOverlaySignUp)
+        {
+        return;
+        }
+    SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_SIGNIN_CANCEL);
+    iSignUpPage->Reset();   // also takes the focus off its editors
+    iSignUpPage->MakeVisible(EFalse);
+    iOverlay = EOverlaySignIn;
+    iSignInPage->MakeVisible(ETrue);
+    iSignInPage->SetHighlighted(CWunderlandFormPage::ESignInCreate);
     DrawDeferred();
     }
 
@@ -1723,6 +1770,7 @@ void CWunderlandContainer::SizeChanged()
     iSearchPage->SetRect(ContentRect());
     iAccountPage->SetRect(ContentRect());
     iSignInPage->SetRect(rect);
+    iSignUpPage->SetRect(rect);
     iContentTypePage->SetRect(rect);   // no tab bar over them
     iResultsPage->SetRect(rect);
     iListPage->SetRect(rect);
@@ -1768,6 +1816,8 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
                 return iViewerOpen ? static_cast<CCoeControl*>(iViewer) : iItemPage;
             case EOverlaySignIn:
                 return iSignInPage;
+            case EOverlaySignUp:
+                return iSignUpPage;
             default:
                 return iResultsPage;
             }
@@ -1840,6 +1890,14 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
         {
         OpenContentTypeRowL(iContentTypePage->Highlighted());   // one tap opens, like Categories
         }
+    else if (aControl == iSignInPage)
+        {
+        // OK on or a tap at its button or link; the link does nothing yet
+        if (iSignInPage->Highlighted() == CWunderlandFormPage::ESignInCreate)
+            {
+            OpenSignUpL();
+            }
+        }
     }
 
 void CWunderlandContainer::Draw(const TRect& /*aRect*/) const
@@ -1855,10 +1913,11 @@ void CWunderlandContainer::Draw(const TRect& /*aRect*/) const
 
 TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType)
     {
-    if (iOverlay == EOverlaySignIn)
+    if (iOverlay == EOverlaySignIn || iOverlay == EOverlaySignUp)
         {
-        // Its fields take every kind of key event; Sign in / Cancel are softkeys
-        return iSignInPage->OfferKeyEventL(aKeyEvent, aType);
+        // Their fields take every kind of key event; the rest are softkeys
+        CWunderlandFormPage* page = (iOverlay == EOverlaySignIn) ? iSignInPage : iSignUpPage;
+        return page->OfferKeyEventL(aKeyEvent, aType);
         }
     // A focused search bar gets the keys first (text, cursor, Go); it leaves
     // Up/Down and the keys at its edges to the navigation below.

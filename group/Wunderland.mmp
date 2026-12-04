@@ -24,7 +24,7 @@ SOURCE            WunderlandCategoryList.cpp
 SOURCE            WunderlandSearchBar.cpp
 SOURCE            WunderlandSearchPage.cpp
 SOURCE            WunderlandAccountPage.cpp
-SOURCE            WunderlandSignInPage.cpp
+SOURCE            WunderlandFormPage.cpp
 SOURCE            WunderlandSearchResultsPage.cpp
 SOURCE            WunderlandContentTypePage.cpp
 SOURCE            WunderlandContentListPage.cpp

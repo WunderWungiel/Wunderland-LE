@@ -17,7 +17,7 @@ class CWunderlandTooltip;
 class CWunderlandCategoryList;
 class CWunderlandSearchPage;
 class CWunderlandAccountPage;
-class CWunderlandSignInPage;
+class CWunderlandFormPage;
 class CWunderlandContentTypePage;
 class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
@@ -49,8 +49,10 @@ class MWunderlandPage;
 // full-screen over it (CWunderlandScreenshotViewer), loaded at screen size;
 // Back returns to the item page with that screenshot framed.
 // The Account tab's "Sign in or register" button (OK or a tap) opens the
-// sign-in page full-screen (CWunderlandSignInPage) with "Sign in" / "Cancel"
-// softkeys; Cancel returns to the button. Nothing signs in yet.
+// sign-in page full-screen (a CWunderlandFormPage) with "Sign in" / "Cancel"
+// softkeys; Cancel returns to the button. Its "Create a Wunderland account"
+// button (OK or a tap) opens the sign-up page over it, with "Sign up" /
+// "Cancel"; Cancel returns to the sign-in page. Nothing signs in or up yet.
 // The Home list, the entry lists and the search results load page by page
 // (KPageSize entries) from the store API as the user scrolls, one page
 // request at a time: Home from links.latest of GET / (the store's home list,
@@ -139,6 +141,8 @@ private:
     void CloseSearchResultsL();         // back to the Search tab
     void OpenSignInL();                 // from the Account tab's sign-in button
     void CloseSignInL();                // back to the Account tab
+    void OpenSignUpL();                 // from the sign-in page's "Create" button
+    void CloseSignUpL();                // back to the sign-in page
     // Item pages. aRow of aList: does nothing for a row without an id.
     void OpenItemL(const CWunderlandAppList& aList, TInt aRow);
     void OpenItemL(TInt aId, const TDesC& aTitle);   // on top of the history
@@ -198,7 +202,8 @@ private:
     CWunderlandCategoryList* iCategoryList;   // owned
     CWunderlandSearchPage* iSearchPage;       // owned
     CWunderlandAccountPage* iAccountPage;     // owned
-    CWunderlandSignInPage* iSignInPage;       // owned
+    CWunderlandFormPage* iSignInPage;         // owned
+    CWunderlandFormPage* iSignUpPage;         // owned
     CWunderlandContentTypePage* iContentTypePage;   // owned
     CWunderlandSearchResultsPage* iResultsPage;     // owned
     CWunderlandContentListPage* iListPage;          // owned
@@ -212,7 +217,8 @@ private:
         EOverlayContentList,
         EOverlaySearchResults,
         EOverlayItem,
-        EOverlaySignIn
+        EOverlaySignIn,
+        EOverlaySignUp                   // over the sign-in page
         };
     TOverlay iOverlay;               // full-screen page over the tabs, if any
     // Item pages opened, oldest first; the last one is shown. Back drops it.
