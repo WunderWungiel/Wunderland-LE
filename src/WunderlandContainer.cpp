@@ -9,6 +9,7 @@
 #include "WunderlandAccountPage.h"
 #include "WunderlandApiTypes.h"
 #include "WunderlandAppList.h"
+#include "WunderlandBrowser.h"
 #include "WunderlandCategoryList.h"
 #include "WunderlandContainer.h"
 #include "WunderlandContentListPage.h"
@@ -39,6 +40,10 @@ namespace
     _LIT(KNoCategories, "No categories");
 
     _LIT8(KLinkLatest, "latest");           // GET /: links.latest, the home list
+    _LIT8(KLinkTerms, "terms");             // GET /: the legal pages (web pages)
+    _LIT8(KLinkPrivacy, "privacy");
+    _LIT8(KLinkCopyright, "copyright");
+    _LIT(KNoLegalPage, "Can't open this page now. Check the connection and try again from Home.");
     _LIT(KPageParams, "page=%d&per_page=%d");
     const TInt KMaxPageParams = 40;         // KPageParams with two 32-bit numbers
     const TInt KMaxDownloadName = 64;       // characters of a downloaded file's name
@@ -145,6 +150,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iSignInPage->SetObserver(this);
     iSignUpPage = CWunderlandFormPage::NewL(*this, CWunderlandFormPage::EFormSignUp);
     iSignUpPage->MakeVisible(EFalse);
+    iSignUpPage->SetObserver(this);
     iContentTypePage = CWunderlandContentTypePage::NewL(*this);
     iContentTypePage->SetObserver(this);
     iContentTypePage->SetRetryObserver(this);
@@ -168,6 +174,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iTooltipTimer = CPeriodic::NewL(CActive::EPriorityStandard);
     iApi = CWunderlandApiClient::NewL(*this);
     iInstaller = CWunderlandInstaller::NewL(*this);
+    iBrowser = CWunderlandBrowser::NewL();
     iHomeIcons = CWunderlandIconLoader::NewL(*iAppList, *iApi, *this);
     iResultsIcons = CWunderlandIconLoader::NewL(iResultsPage->List(), *iApi, *this);
     iListIcons = CWunderlandIconLoader::NewL(iListPage->List(), *iApi, *this);
@@ -215,6 +222,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
 CWunderlandContainer::~CWunderlandContainer()
     {
     delete iInstaller;   // closes its note and installer; no callback after this
+    delete iBrowser;     // closes an embedded browser
     delete iDownloadUrl;
     delete iDownloadName;
     delete iResultsIcons;   // uses iApi and the results list
@@ -226,6 +234,9 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iApi;   // cancels a request, so no callback reaches a half-deleted container
     iContentTypes.ResetAndDestroy();
     delete iLatestUrl;
+    delete iTermsUrl;
+    delete iPrivacyUrl;
+    delete iCopyrightUrl;
     if (iTooltipTimer)
         {
         iTooltipTimer->Cancel();
@@ -403,14 +414,27 @@ void CWunderlandContainer::StartLoadL(TFeed& aFeed)
     iApi->StartContentListL(query);
     }
 
-// GET / for Home: keeps links.latest (empty if the server has none).
+// GET / for Home: keeps links.latest and the legal pages' links (each empty
+// if the server has none). All are copied before any is replaced.
 void CWunderlandContainer::ServerInfoLoadedL(const CWunderlandApiResponse& aResponse)
     {
     User::LeaveIfError(aResponse.Error());
     const TWunderlandServerInfo info(aResponse.Data());
-    HBufC* url = info.Link(KLinkLatest).AllocL();
+    HBufC* url = info.Link(KLinkLatest).AllocLC();
+    HBufC* terms = info.Link(KLinkTerms).AllocLC();
+    HBufC* privacy = info.Link(KLinkPrivacy).AllocLC();
+    HBufC* copyright = info.Link(KLinkCopyright).AllocL();
+    CleanupStack::Pop(privacy);
+    CleanupStack::Pop(terms);
+    CleanupStack::Pop(url);
     delete iLatestUrl;
     iLatestUrl = url;
+    delete iTermsUrl;
+    iTermsUrl = terms;
+    delete iPrivacyUrl;
+    iPrivacyUrl = privacy;
+    delete iCopyrightUrl;
+    iCopyrightUrl = copyright;
     }
 
 // One page of GET /content (or the related items): a row per item (title, category, whole stars),
@@ -1170,6 +1194,55 @@ void CWunderlandContainer::CloseSignUpL()
     DrawDeferred();
     }
 
+// The link comes from GET /, which Home asks for at start-up. Without it
+// (that request failed, or the server has no such link) a note says so;
+// Home's retry asks GET / again. No browser: the error's own note.
+void CWunderlandContainer::OpenLegalPageL(TLegalPage aPage)
+    {
+    const HBufC* url = iCopyrightUrl;
+    if (aPage == ELegalTerms)
+        {
+        url = iTermsUrl;
+        }
+    else if (aPage == ELegalPrivacy)
+        {
+        url = iPrivacyUrl;
+        }
+    if (!url || url->Length() == 0)
+        {
+        CAknInformationNote* note = new (ELeave) CAknInformationNote(ETrue);
+        note->ExecuteLD(KNoLegalPage);
+        return;
+        }
+    TRAPD(err, iBrowser->OpenUrlL(*url));
+    if (err != KErrNone)
+        {
+        iEikonEnv->HandleError(err);
+        }
+    }
+
+// Settings opens nothing yet.
+void CWunderlandContainer::OpenAccountRowL(TInt aRow)
+    {
+    switch (aRow)
+        {
+        case CWunderlandAccountPage::ERowSignIn:
+            OpenSignInL();
+            break;
+        case CWunderlandAccountPage::ERowTerms:
+            OpenLegalPageL(ELegalTerms);
+            break;
+        case CWunderlandAccountPage::ERowPrivacyPolicy:
+            OpenLegalPageL(ELegalPrivacy);
+            break;
+        case CWunderlandAccountPage::ERowCopyright:
+            OpenLegalPageL(ELegalCopyright);
+            break;
+        default:
+            break;
+        }
+    }
+
 // ---------------------------------------------------------------------------
 // Item pages
 
@@ -1868,10 +1941,9 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
             {
             OpenItemL(*iAppList, iAppList->Highlighted());   // one tap opens
             }
-        else if (aControl == iAccountPage
-                 && iAccountPage->Highlighted() == CWunderlandAccountPage::ERowSignIn)
+        else if (aControl == iAccountPage)
             {
-            OpenSignInL();   // one tap opens
+            OpenAccountRowL(iAccountPage->Highlighted());   // one tap opens
             }
         }
     else if (aControl == &iListPage->List())
@@ -1896,6 +1968,18 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
         if (iSignInPage->Highlighted() == CWunderlandFormPage::ESignInCreate)
             {
             OpenSignUpL();
+            }
+        }
+    else if (aControl == iSignUpPage)
+        {
+        // OK on or a tap at one of its links
+        if (iSignUpPage->Highlighted() == CWunderlandFormPage::ESignUpTerms)
+            {
+            OpenLegalPageL(ELegalTerms);
+            }
+        else if (iSignUpPage->Highlighted() == CWunderlandFormPage::ESignUpPrivacy)
+            {
+            OpenLegalPageL(ELegalPrivacy);
             }
         }
     }
@@ -2131,10 +2215,9 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                 OpenItemL(*iAppList, iAppList->Highlighted());
                 return EKeyWasConsumed;
                 }
-            if (iTabBar->Active() == CWunderlandTabBar::ETabAccount
-                && iAccountPage->Highlighted() == CWunderlandAccountPage::ERowSignIn)
+            if (iTabBar->Active() == CWunderlandTabBar::ETabAccount && iAccountPage->Highlighted() >= 0)
                 {
-                OpenSignInL();
+                OpenAccountRowL(iAccountPage->Highlighted());
                 return EKeyWasConsumed;
                 }
             return EKeyWasNotConsumed;

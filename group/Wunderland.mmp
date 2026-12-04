@@ -36,6 +36,7 @@ SOURCE            WunderlandApiTypes.cpp
 SOURCE            WunderlandApiClient.cpp
 SOURCE            WunderlandIconLoader.cpp
 SOURCE            WunderlandInstalled.cpp
+SOURCE            WunderlandBrowser.cpp
 SOURCE            WunderlandDownloader.cpp
 SOURCE            WunderlandInstaller.cpp
 

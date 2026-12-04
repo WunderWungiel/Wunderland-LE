@@ -22,6 +22,7 @@ class CWunderlandContentTypePage;
 class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
 class CWunderlandScreenshotViewer;
+class CWunderlandBrowser;
 class MWunderlandPage;
 
 // Main view: icon tab bar (Home / Categories / Search / Account) on top, the
@@ -143,6 +144,15 @@ private:
     void CloseSignInL();                // back to the Account tab
     void OpenSignUpL();                 // from the sign-in page's "Create" button
     void CloseSignUpL();                // back to the sign-in page
+    // The web store's legal pages (links of GET /), in the browser
+    enum TLegalPage
+        {
+        ELegalTerms,
+        ELegalPrivacy,
+        ELegalCopyright
+        };
+    void OpenLegalPageL(TLegalPage aPage);
+    void OpenAccountRowL(TInt aRow);    // a CWunderlandAccountPage::TRow below the button
     // Item pages. aRow of aList: does nothing for a row without an id.
     void OpenItemL(const CWunderlandAppList& aList, TInt aRow);
     void OpenItemL(TInt aId, const TDesC& aTitle);   // on top of the history
@@ -191,7 +201,8 @@ private:
     void ResetFeed(TFeed& aFeed);     // empties the list; reloads from the first page
     void StartNextLoad();             // if the client is idle and a list wants a page
     void StartLoadL(TFeed& aFeed);    // requests aFeed's iNextPage (Home: GET / first)
-    void ServerInfoLoadedL(const CWunderlandApiResponse& aResponse);   // keeps links.latest
+    // Keeps links.latest and the legal pages' links
+    void ServerInfoLoadedL(const CWunderlandApiResponse& aResponse);
     void ContentPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse);
     void FocusFirstRow(TFeed& aFeed); // after a list's first page
     TFeed* OpenFeed();                // of the open full-screen list; NULL: none
@@ -260,6 +271,11 @@ private:
     // links.latest of GET /: Home's list. NULL until read; empty if the
     // server has no such link (Home then asks GET /content?sort=created_at).
     HBufC* iLatestUrl;               // owned
+    // links.terms, links.privacy and links.copyright of GET /: web pages for
+    // the browser. NULL until read; empty if the server has no such link.
+    HBufC* iTermsUrl;                // owned
+    HBufC* iPrivacyUrl;              // owned
+    HBufC* iCopyrightUrl;            // owned
 
     // One content type from the API and its categories once loaded
     class CContentType : public CBase
@@ -280,6 +296,7 @@ private:
 
     CWunderlandApiClient* iApi;      // owned
     CWunderlandInstaller* iInstaller;   // owned
+    CWunderlandBrowser* iBrowser;       // owned; the legal pages
     CWunderlandIconLoader* iHomeIcons;      // owned; icons of the Home list
     CWunderlandIconLoader* iResultsIcons;   // owned; icons of the search results
     CWunderlandIconLoader* iListIcons;      // owned; icons of iListPage

@@ -28,7 +28,9 @@ namespace
     _LIT(KButtonText, "Sign in or register");
     _LIT(KListTitle, "My account");
     _LIT(KSettings, "Settings");
+    _LIT(KTerms, "Terms of use");
     _LIT(KPrivacyPolicy, "Privacy policy");
+    _LIT(KCopyrightRow, "Copyright");   // KCopyright is a uikon.hrh macro
 
     const TRgb KPanelTopColor()       { return TRgb(0x5C, 0x5C, 0x5C); }
     const TRgb KPanelBottomColor()    { return TRgb(0x44, 0x44, 0x44); }
@@ -69,8 +71,11 @@ void CWunderlandAccountPage::ConstructL(const CCoeControl& aParent)
     iList->SetObserver(this);
     iList->SetHeader(this);
     iList->SetTitleL(KListTitle);
+    // In TRow order
     iList->AppendL(KSettings);
+    iList->AppendL(KTerms);
     iList->AppendL(KPrivacyPolicy);
+    iList->AppendL(KCopyrightRow);
     }
 
 CWunderlandAccountPage::~CWunderlandAccountPage()

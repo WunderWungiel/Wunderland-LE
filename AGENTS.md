@@ -29,13 +29,23 @@ with typed views in `inc/WunderlandApiTypes.h`.
   TrustedUI. The description's ">>" does nothing yet.
 - The fourth tab, Account (`CWunderlandAccountPage`): a dark grey sign-in panel ("Sign in or
   register" button) above a "My account" list (Settings, Privacy policy) in the Categories style; the
-  page is a `CWunderlandCategoryList` with the panel as its scrolling header. The button opens the
+  page is a `CWunderlandCategoryList` with the panel as its scrolling header. The list is Settings,
+  Terms of use, Privacy policy, Copyright. The button opens the
   sign-in page (a `CWunderlandFormPage`, full-screen, "Account" header): a grey "Create a Wunderland
   account" button, E-mail (`CEikEdwin`) and Password (`CEikSecretEditor`) fields, an underlined
   "Forgot your password?" link; softkeys Sign in / Cancel. The button opens the sign-up page (the
-  same class, "Sign up" header): Username, E-mail and Password fields and the web store's terms
-  line; softkeys Sign up / Cancel (back to the sign-in page). Only Cancel and the button do
-  something yet (no `POST /auth/register` / `/auth/token`); the list rows open nothing yet.
+  same class, "Sign up" header): Username, E-mail and Password fields, the web store's terms
+  line and "Terms of use" / "Privacy policy" links under it; softkeys Sign up / Cancel (back to
+  the sign-in page). Not wired up yet: `POST /auth/register` / `/auth/token`, Forgot your
+  password, and Settings.
+- Legal pages: `links.terms`, `links.privacy` and `links.copyright` of `GET /` (kept when Home
+  reads it at start-up) open in the phone's browser, always embedded (`CWunderlandBrowser`, no
+  capabilities): a redirect page (`\private\E4F76EAD\link.html`) opened through
+  `CDocumentHandler` as `text/html`, deleted when that browser closes; Back returns to the app.
+  Not the standalone browser: a running one can't be pointed at a URL without `SwEvent` (a
+  `TApaTask` message is refused with `KErrPermissionDenied`; starting it again with "4 <url>"
+  only brings it forward on its own page, and `CSchemeHandler` does the same inside). They come from the Account list and the sign-up
+  page's links. They're never shown inside the app: the web copy is the current one.
 
 **Read `.claude/rules/symbian-cpp.md` and `docs/symbian-cpp-docs/AGENTS.md` before touching code.**
 

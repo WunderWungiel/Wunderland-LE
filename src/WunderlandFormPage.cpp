@@ -57,6 +57,8 @@ namespace
     _LIT(KSignUpTitle, "Sign up");
     _LIT(KUsernameLabel, "Username");
     _LIT(KTermsText, "By registering you accept the terms of use. The privacy policy says what we keep about you.");
+    _LIT(KTermsLink, "Terms of use");
+    _LIT(KPrivacyLink, "Privacy policy");
     // Both
     _LIT(KEmailLabel, "E-mail");
     _LIT(KPasswordLabel, "Password");
@@ -117,6 +119,9 @@ void CWunderlandFormPage::ConstructL(const CCoeControl& aParent)
         AddFieldL(EFieldEmail, KEmailLabel, KLabelGap);
         AddFieldL(EFieldPassword, KPasswordLabel, KLabelGap);
         AddTextL(KTermsText, EFalse, KLinkGap);
+        // Gaps of 2 * KLinkTapPad: the links' touch areas meet, never overlap
+        AddRowL(EItemLink, KTermsLink, 2 * KLinkTapPad);
+        AddRowL(EItemLink, KPrivacyLink, 2 * KLinkTapPad);
         }
     else
         {

@@ -27,7 +27,8 @@ const TInt KWunderlandMaxPassword = 32;   // the secret editor's own limit (EMax
 // - Sign up ("Sign up", opened from that button): the Username, E-mail and
 //   Password fields, then "By registering you accept the terms of use. The
 //   privacy policy says what we keep about you." (the web store's register
-//   page). Rows: TSignUpRow.
+//   page) and under it "Terms of use" and "Privacy policy" links (the API
+//   asks for both there). Rows: TSignUpRow.
 // The header stays put; the rest scrolls. The softkeys are the container's.
 // Fields are CEikEdwins (username, e-mail) and a CEikSecretEditor (password).
 // The rows (button, fields, link) take the highlight, d-pad Up/Down without
@@ -60,7 +61,9 @@ public:
         {
         ESignUpUsername,
         ESignUpEmail,
-        ESignUpPassword
+        ESignUpPassword,
+        ESignUpTerms,
+        ESignUpPrivacy
         };
 
     static CWunderlandFormPage* NewL(const CCoeControl& aParent, TForm aForm);
