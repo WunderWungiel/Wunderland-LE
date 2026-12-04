@@ -1,4 +1,5 @@
 #include <akndef.h>
+#include <aknappui.h>
 #include <avkon.hrh>
 #include <avkon.rsg>
 #include <eikbtgpc.h>
@@ -2019,9 +2020,16 @@ void CWunderlandContainer::CloseScreenshot()
     DrawDeferred();
     }
 
+// The app's own softkeys: Current() would be a note's while one is shown
+// (the sign-in wait note stays up a moment after the login has answered).
 void CWunderlandContainer::SetSoftkeysL(TInt aResourceId)
     {
-    CEikButtonGroupContainer* cba = CEikButtonGroupContainer::Current();
+    CAknAppUi* appUi = static_cast<CAknAppUi*>(CEikonEnv::Static()->AppUi());
+    CEikButtonGroupContainer* cba = appUi ? appUi->Cba() : NULL;
+    if (!cba)
+        {
+        cba = CEikButtonGroupContainer::Current();
+        }
     if (cba)
         {
         cba->SetCommandSetL(aResourceId);
