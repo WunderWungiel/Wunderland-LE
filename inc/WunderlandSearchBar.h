@@ -28,11 +28,14 @@ public:
 // Dark grey bar with a white text field (a single-line CEikEdwin) and a blue
 // "Go" button of the same height to its right. Shared by the Search tab and
 // the search results page.
-// D-pad: the bar has one focus spot at a time, the field or Go. In the field
-// Left/Right move the cursor; Right at the end of the text goes to Go, Left
-// on Go comes back. OK in either starts a search. Keys the bar doesn't use
+// D-pad: the bar has one focus spot at a time: the field selected (framed,
+// not editing), the field being edited, or Go. Selected, the bar only takes
+// OK, which starts editing; every other key (Left/Right too) is left to the
+// owner, so a tab page can be passed through. Editing, Left/Right move the
+// cursor; Right at the end of the text goes to Go, Left on Go comes back to
+// editing. OK while editing or on Go starts a search. Keys the bar doesn't use
 // (Up/Down, Left at the start of the field, Right on Go) are not consumed,
-// so the owner can move the focus elsewhere.
+// so the owner can move the focus elsewhere. A tap on the field edits it.
 // While the field is empty and not focused, the editor is hidden and a grey
 // placeholder is drawn instead.
 // Non-window-owning: lives inside the parent control's window.
@@ -42,7 +45,8 @@ public:
     enum TFocus
         {
         EFocusNone,
-        EFocusField,
+        EFocusSelected,   // field framed, editor not focused (no cursor, no input)
+        EFocusField,      // editing
         EFocusGo
         };
 

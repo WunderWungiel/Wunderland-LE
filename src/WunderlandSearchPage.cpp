@@ -64,7 +64,8 @@ void CWunderlandSearchPage::SetHighlighted(TInt aIndex)
         {
         if (iBar->FocusSpot() == CWunderlandSearchBar::EFocusNone)
             {
-            iBar->SetFocusSpot(CWunderlandSearchBar::EFocusField);
+            // Selected, not editing: Left/Right still switch tabs; OK edits
+            iBar->SetFocusSpot(CWunderlandSearchBar::EFocusSelected);
             }
         }
     else

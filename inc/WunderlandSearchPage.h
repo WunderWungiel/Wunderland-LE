@@ -11,8 +11,10 @@ class CWindowGc;
 
 // Search tab: the search bar (field + Go) on top; white below, with a hint
 // text centred in that space. The bar is the page's only row: highlighting
-// it focuses the field. Up from it goes to the tab bar; Left at the start of
-// the field and Right on Go aren't used by the page, so they switch tabs.
+// it selects the field without editing it, so Left/Right still switch tabs;
+// OK (or a tap) starts editing. Up from it goes to the tab bar. While
+// editing, Left at the start of the field and Right on Go aren't used by the
+// page, so they switch tabs too.
 // Reports EEventStateChanged to its observer when a tap focuses the bar, and
 // searches to its MWunderlandSearchObserver.
 // Non-window-owning: lives inside the parent control's window.

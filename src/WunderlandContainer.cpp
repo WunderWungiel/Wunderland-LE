@@ -1073,7 +1073,7 @@ void CWunderlandContainer::CloseSearchResultsL()
     iResultsPage->MakeVisible(EFalse);
     iOverlay = EOverlayNone;
     iTabBar->SetBarFocused(EFalse);
-    iSearchPage->SetHighlighted(0);   // back in the field
+    iSearchPage->SetHighlighted(0);   // back on the field, selected (OK edits)
     DrawDeferred();
     }
 

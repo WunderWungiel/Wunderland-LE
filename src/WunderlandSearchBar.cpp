@@ -280,6 +280,19 @@ TKeyResponse CWunderlandSearchBar::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
         {
         return EKeyWasNotConsumed;
         }
+    if (iFocus == EFocusSelected)
+        {
+        // Only OK is ours: it starts editing. The rest, Left/Right included,
+        // goes to the owner (tab switching). The editor isn't focused here,
+        // so the FEP doesn't take the keys either.
+        if (aType == EEventKey && (aKeyEvent.iCode == EKeyOK || aKeyEvent.iCode == EKeyEnter))
+            {
+            SetFocusSpot(EFocusField);
+            CursorToEndL();
+            return EKeyWasConsumed;
+            }
+        return EKeyWasNotConsumed;
+        }
     if (aType != EEventKey)
         {
         return iFocus == EFocusField ? iEditor->OfferKeyEventL(aKeyEvent, aType) : EKeyWasNotConsumed;
@@ -400,9 +413,9 @@ void CWunderlandSearchBar::DrawField(CWindowGc& aGc) const
         }
     aGc.SetPenStyle(CGraphicsContext::ENullPen);
     aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-    if (iFocus == EFocusField)
+    if (iFocus == EFocusField || iFocus == EFocusSelected)
         {
-        // Accent frame; the white field inside it
+        // Accent frame; the white field inside it. Editing adds the cursor.
         aGc.SetBrushColor(KAccentColor());
         aGc.DrawRect(field);
         TRect inner(field);
