@@ -48,6 +48,7 @@ public:
     void SetSignedInL(const TDesC& aUsername);
     void SetSignedOutL();
     TBool IsSignedIn() const;
+    const TDesC& Username() const;   // KNullDesC when signed out
 
 public: // from MWunderlandPage
     TInt Count() const;

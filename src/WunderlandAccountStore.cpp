@@ -41,6 +41,18 @@ namespace
             }
         }
 
+    void WriteL(RFs& aFs, const TDesC& aPath, const TDesC& aToken, const TDesC& aUsername)
+        {
+        RFileWriteStream stream;
+        User::LeaveIfError(stream.Replace(aFs, aPath, EFileWrite));
+        CleanupClosePushL(stream);
+        stream.WriteInt32L(KFileVersion);
+        stream << aToken;
+        stream << aUsername;
+        stream.CommitL();
+        CleanupStack::PopAndDestroy(&stream);
+        }
+
     void LoadL(RFs& aFs, TDes& aToken, TDes& aUsername)
         {
         TFileName path;
@@ -96,15 +108,11 @@ void WunderlandAccountStore::SaveL(RFs& aFs, const TDesC& aToken, const TDesC& a
         {
         User::Leave(err);
         }
-    RFileWriteStream stream;
-    User::LeaveIfError(stream.Replace(aFs, temp, EFileWrite));
-    CleanupClosePushL(stream);
-    stream.WriteInt32L(KFileVersion);
-    stream << aToken;
-    stream << aUsername;
-    stream.CommitL();
-    CleanupStack::PopAndDestroy(&stream);
-    err = aFs.Replace(temp, path);
+    TRAP(err, WriteL(aFs, temp, aToken, aUsername));
+    if (err == KErrNone)
+        {
+        err = aFs.Replace(temp, path);
+        }
     if (err != KErrNone)
         {
         aFs.Delete(temp);

@@ -314,7 +314,9 @@ CWunderlandApiClient::~CWunderlandApiClient()
     iUrl.Close();
     iRequestBody.Close();
     iResponseBody.Close();
+    iToken.FillZ();
     iToken.Close();
+    iSentToken.FillZ();
     iSentToken.Close();
     delete iResponse;
     }
@@ -327,11 +329,17 @@ void CWunderlandApiClient::SetBaseUrlL(const TDesC8& aBaseUrl)
     }
 
 // Tokens are ASCII; Copy() keeps the low byte of each character.
+// The old token is overwritten first. A longer one gets a new buffer
+// (not ReAllocL, which would free a copy without wiping it).
 void CWunderlandApiClient::SetTokenL(const TDesC& aToken)
     {
+    iToken.FillZ();
     if (aToken.Length() > iToken.MaxLength())
         {
-        iToken.ReAllocL(aToken.Length());
+        RBuf8 buf;
+        buf.CreateL(aToken.Length());
+        iToken.Close();
+        iToken.Assign(buf);
         }
     iToken.Copy(aToken);
     }
@@ -1070,10 +1078,15 @@ void CWunderlandApiClient::NotifyObserver()
     if (iHttpStatus == 401 && iSentToken.Length() > 0 && iSentToken == iToken
         && response->ErrorCode() == KCodeInvalidToken)
         {
+        iToken.FillZ();
         iToken.Zero();
         response->iTokenRejected = ETrue;
         }
     WipeRequest();
+    if (response->iRequest == EWunderlandApiLogin)
+        {
+        iResponseBody.FillZ();   // it holds the new token (the parsed copy goes with the response)
+        }
 
     iResponseBody.Zero();
     if (iResponseBody.MaxLength() > KShrinkBodyAbove)

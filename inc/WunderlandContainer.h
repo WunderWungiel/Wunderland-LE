@@ -336,7 +336,6 @@ private:
     HBufC* iLoginEmail;                 // owned; while iLoginWanted
     HBufC* iLoginPassword;              // owned; while iLoginWanted, wiped after
     TBool iMeWanted;                    // GET /me waits for the client
-    TBool iMeLoading;                   // the running request is GET /me
     HBufC8* iLogoutToken;               // owned; a token to revoke once the client is idle
     CWunderlandIconLoader* iHomeIcons;      // owned; icons of the Home list
     CWunderlandIconLoader* iResultsIcons;   // owned; icons of the search results

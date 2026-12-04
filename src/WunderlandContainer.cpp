@@ -243,8 +243,16 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iWaitNote;    // NULLs iWaitNote; no callback after this
     WipeLogin();
     delete iDeviceName;
-    delete iToken;
-    delete iLogoutToken;
+    if (iToken)
+        {
+        iToken->Des().FillZ();
+        delete iToken;
+        }
+    if (iLogoutToken)
+        {
+        iLogoutToken->Des().FillZ();   // not sent: it expires on the server
+        delete iLogoutToken;
+        }
     delete iInstaller;   // closes its note and installer; no callback after this
     delete iBrowser;     // closes an embedded browser
     delete iDownloadUrl;
@@ -746,7 +754,6 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             break;
             }
         case EWunderlandApiMe:
-            iMeLoading = EFalse;
             MeLoadedL(aResponse);
             break;
         case EWunderlandApiLogout:
@@ -1374,8 +1381,7 @@ void CWunderlandContainer::StartAccountRequest()
         iMeWanted = EFalse;
         if (iToken)
             {
-            TRAPD(err, iApi->StartMeL());
-            iMeLoading = (err == KErrNone);
+            TRAP_IGNORE(iApi->StartMeL());   // only a check: the next start tries again
             }
         }
     }
@@ -1479,9 +1485,9 @@ void CWunderlandContainer::MeLoadedL(const CWunderlandApiResponse& aResponse)
         }
     const TWunderlandUser user(aResponse.Data());
     TPtrC username(user.Username().Left(KWunderlandMaxAccountName));
-    if (username.Length() == 0)
+    if (username.Length() == 0 || username == iAccountPage->Username())
         {
-        return;
+        return;   // the usual case: no need to write the file again
         }
     TRAP_IGNORE(WunderlandAccountStore::SaveL(iEikonEnv->FsSession(), *iToken, username));
     iAccountPage->SetSignedInL(username);

@@ -101,6 +101,9 @@ void CWunderlandDeviceName::ReadModelFileL()
 // KErrPermissionDenied and the model file's name stays.
 void CWunderlandDeviceName::RunL()
     {
+    // GetPhoneId() also gives the IMEI, which isn't ours to keep
+    iPhoneId.iSerialNumber.FillZ();
+    iPhoneId.iSerialNumber.Zero();
     if (iStatus.Int() == KErrNone)
         {
         TBuf<CTelephony::KPhoneManufacturerIdSize> manufacturer(iPhoneId.iManufacturer);

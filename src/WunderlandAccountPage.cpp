@@ -22,6 +22,7 @@ namespace
     const TInt KSubtitlePercent = 85;   // of the secondary font
     const TInt KButtonPercent = 90;     // of the primary font, bold (as the item page's button)
     const TInt KMaxDrawnText = 40;      // of the button text
+    const TInt KMaxDrawnName = 64;      // of the username (the container keeps it this short)
 
     _LIT(KTitle, "You are not signed into Wunderland");
     _LIT(KSubtitle, "Sign in or create an account to unlock more features!");
@@ -118,6 +119,11 @@ void CWunderlandAccountPage::SetSignedOutL()
 TBool CWunderlandAccountPage::IsSignedIn() const
     {
     return iUsername != NULL;
+    }
+
+const TDesC& CWunderlandAccountPage::Username() const
+    {
+    return iUsername ? static_cast<const TDesC&>(*iUsername) : KNullDesC();
     }
 
 TInt CWunderlandAccountPage::FirstRow() const
@@ -362,8 +368,12 @@ void CWunderlandAccountPage::DrawSignedIn(CWindowGc& aGc, const TRect& aRect) co
     aGc.DiscardFont();
     x += plain->TextWidthInPixels(KSignedInAs);
 
-    TBuf<KMaxDrawnText> name(iUsername->Left(KMaxDrawnText));
-    AknTextUtils::ClipToFit(name, *bold, right - x);
+    if (x >= right)
+        {
+        return;   // no room left for the name
+        }
+    TBuf<KMaxDrawnName> name(iUsername->Left(KMaxDrawnName));
+    AknTextUtils::ClipToFit(name, *bold, right - x);   // ends in "..." if cut
     aGc.UseFont(bold);
     aGc.DrawText(name, TPoint(x, baseline));
     aGc.DiscardFont();
