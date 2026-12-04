@@ -118,6 +118,14 @@ namespace
         aBuf.Append(aText);
         }
 
+    // TCleanupItem: overwrites and deletes an HBufC8 (a password copy).
+    void WipeAndDelete(TAny* aBuf)
+        {
+        HBufC8* buf = static_cast<HBufC8*>(aBuf);
+        buf->Des().FillZ();
+        delete buf;
+        }
+
     // Copies aText into aBuf, growing it if needed.
     void CopyToL(RBuf8& aBuf, const TDesC8& aText)
         {
@@ -352,6 +360,7 @@ void CWunderlandApiClient::CancelRequest()
             break;
         }
     iState = EIdle;
+    WipeRequest();   // a cancelled login's password
     if (iResetPending)
         {
         ResetConnection();
@@ -565,6 +574,8 @@ void CWunderlandApiClient::StartLoginL(const TDesC& aEmail, const TDesC& aPasswo
                                        const TDesC& aDeviceName)
     {
     BeginRequestL(EWunderlandApiLogin, KPathAuthToken);
+    // If anything below leaves, no part of the body (the password) stays
+    CleanupStack::PushL(TCleanupItem(WipeRequestCleanup, this));
     SetRequestTokenL(KNullDesC8);   // an old token would only get the same 401
     iPost = ETrue;
 
@@ -588,12 +599,15 @@ void CWunderlandApiClient::StartLoginL(const TDesC& aEmail, const TDesC& aPasswo
     CleanupStack::PopAndDestroy(email);
     AppendToL(iRequestBody, KLoginPassword);
     HBufC8* password = CnvUtfConverter::ConvertFromUnicodeToUtf8L(aPassword);
-    CleanupStack::PushL(password);
+    CleanupStack::PushL(TCleanupItem(WipeAndDelete, password));
+    // Room for the rest first (each byte escapes to at most 6), so growing
+    // the body never frees a buffer that holds the password.
+    GrowL(iRequestBody, password->Length() * 6 + KLoginEnd().Length());
     AppendJsonStringL(iRequestBody, *password);
-    password->Des().FillZ();   // no copy of the password left in freed memory
-    CleanupStack::PopAndDestroy(password);
+    CleanupStack::PopAndDestroy();   // wipes and deletes the password copy
     AppendToL(iRequestBody, KLoginEnd);
     SendL();
+    CleanupStack::Pop();   // the body's wipe: the request runs
     }
 
 void CWunderlandApiClient::StartLogoutL(const TDesC8& aToken)
@@ -680,6 +694,19 @@ void CWunderlandApiClient::BeginRequestL(TWunderlandApiRequest aRequest, const T
 void CWunderlandApiClient::SetRequestTokenL(const TDesC8& aToken)
     {
     CopyToL(iSentToken, aToken);
+    }
+
+void CWunderlandApiClient::WipeRequest()
+    {
+    iRequestBody.FillZ();
+    iRequestBody.Zero();
+    iSentToken.FillZ();
+    iSentToken.Zero();
+    }
+
+void CWunderlandApiClient::WipeRequestCleanup(TAny* aSelf)
+    {
+    static_cast<CWunderlandApiClient*>(aSelf)->WipeRequest();
     }
 
 void CWunderlandApiClient::PrepareResponseL(TWunderlandApiRequest aRequest)
@@ -1042,13 +1069,7 @@ void CWunderlandApiClient::NotifyObserver()
         iToken.Zero();
         response->iTokenRejected = ETrue;
         }
-    iSentToken.FillZ();
-    iSentToken.Zero();
-    if (iPost)
-        {
-        iRequestBody.FillZ();   // the login's password
-        iRequestBody.Zero();
-        }
+    WipeRequest();
 
     iResponseBody.Zero();
     if (iResponseBody.MaxLength() > KShrinkBodyAbove)

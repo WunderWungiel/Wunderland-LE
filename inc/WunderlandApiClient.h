@@ -243,6 +243,10 @@ private:
     // Sent as given: no HTTP codec, no case folding (the token is case-sensitive)
     void SetRawHeaderL(RHTTPHeaders aHeaders, RStringF aField, const TDesC8& aValue);
     void SetRequestTokenL(const TDesC8& aToken);   // iSentToken
+    // Overwrites and empties the request body (a login's password) and the
+    // token sent: once the request is answered, cancelled or failed to start.
+    void WipeRequest();
+    static void WipeRequestCleanup(TAny* aSelf);   // TCleanupItem for WipeRequest()
     void AppendBodyL(const TDesC8& aData);
     void Finish(TInt aError);       // ends the transaction, reports from RunL
     void CloseTransaction();
