@@ -45,8 +45,13 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         case EAknSoftkeyBack:   // content type page, entry list, search results, item page
             iContainer->HandleBackL();
             break;
+        case EAknSoftkeyCancel:   // sign-in page
+            iContainer->HandleBackL();
+            break;
         case EWunderlandCmdHome:
             iContainer->GoHomeL();
+            break;
+        case EWunderlandCmdSignIn:   // nothing yet
             break;
         default:
             break;

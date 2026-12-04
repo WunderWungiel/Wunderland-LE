@@ -29,7 +29,11 @@ with typed views in `inc/WunderlandApiTypes.h`.
   TrustedUI. The description's ">>" does nothing yet.
 - The fourth tab, Account (`CWunderlandAccountPage`): a dark grey sign-in panel ("Sign in or
   register" button) above a "My account" list (Settings, Privacy policy) in the Categories style; the
-  page is a `CWunderlandCategoryList` with the panel as its scrolling header. Nothing opens yet.
+  page is a `CWunderlandCategoryList` with the panel as its scrolling header. The button opens the
+  sign-in page (`CWunderlandSignInPage`, full-screen, "Account" header): a grey "Create a Wunderland
+  account" button, E-mail (`CEikEdwin`) and Password (`CEikSecretEditor`) fields, an underlined
+  "Forgot your password?" link; softkeys Sign in / Cancel. Only Cancel does something yet; the list
+  rows open nothing yet.
 
 **Read `.claude/rules/symbian-cpp.md` and `docs/symbian-cpp-docs/AGENTS.md` before touching code.**
 

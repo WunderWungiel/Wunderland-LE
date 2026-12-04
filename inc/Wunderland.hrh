@@ -4,7 +4,8 @@
 // Command IDs shared by C++ and resources
 enum TWunderlandCommands
     {
-    EWunderlandCmdHome = 0x6001    // Store menu: back to the Home tab
+    EWunderlandCmdHome = 0x6001,   // Store menu: back to the Home tab
+    EWunderlandCmdSignIn           // sign-in page's left softkey (does nothing yet)
     };
 
 // Dialog control IDs

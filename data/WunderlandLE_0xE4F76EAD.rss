@@ -41,6 +41,23 @@ RESOURCE CBA r_wunderland_softkeys_storemenu_back
         };
     }
 
+// Sign-in page: Sign in (nothing yet) / Cancel (closes it)
+RESOURCE CBA r_wunderland_softkeys_signin_cancel
+    {
+    buttons =
+        {
+        CBA_BUTTON { id = EWunderlandCmdSignIn; txt = "Sign in"; },
+        CBA_BUTTON { id = EAknSoftkeyCancel; txt = "Cancel"; }
+        };
+    }
+
+// Sign-in page's password field (CWunderlandSignInPage); 32 is the
+// secret editor's limit
+RESOURCE SECRETED r_wunderland_password_editor
+    {
+    num_letters = 32;
+    }
+
 // Download progress (CWunderlandInstaller); the text is set from code
 RESOURCE DIALOG r_wunderland_download_note
     {

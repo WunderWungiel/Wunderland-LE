@@ -19,6 +19,7 @@
 #include "WunderlandScreenshotViewer.h"
 #include "WunderlandSearchPage.h"
 #include "WunderlandSearchResultsPage.h"
+#include "WunderlandSignInPage.h"
 #include "WunderlandTabBar.h"
 #include "WunderlandTooltip.h"
 
@@ -139,6 +140,8 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iSearchPage->SetObserver(this);
     iAccountPage = CWunderlandAccountPage::NewL(*this);
     iAccountPage->SetObserver(this);
+    iSignInPage = CWunderlandSignInPage::NewL(*this);
+    iSignInPage->MakeVisible(EFalse);
     iContentTypePage = CWunderlandContentTypePage::NewL(*this);
     iContentTypePage->SetObserver(this);
     iContentTypePage->SetRetryObserver(this);
@@ -197,6 +200,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iCategoryList->ActivateL();
     iSearchPage->ActivateL();
     iAccountPage->ActivateL();
+    iSignInPage->ActivateL();
     iContentTypePage->ActivateL();
     iResultsPage->ActivateL();
     iListPage->ActivateL();
@@ -232,6 +236,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iResultsPage;
     delete iContentTypePage;
     delete iSearchPage;
+    delete iSignInPage;
     delete iAccountPage;
     delete iCategoryList;
     delete iAppList;
@@ -845,6 +850,9 @@ void CWunderlandContainer::HandleBackL()
         case EOverlayItem:
             CloseItemL();
             break;
+        case EOverlaySignIn:
+            CloseSignInL();
+            break;
         default:
             break;
         }
@@ -885,6 +893,10 @@ void CWunderlandContainer::GoHomeL()
     if (iOverlay == EOverlaySearchResults)
         {
         CloseSearchResultsL();
+        }
+    if (iOverlay == EOverlaySignIn)
+        {
+        CloseSignInL();
         }
     iTabBar->SwitchTabL(CWunderlandTabBar::ETabHome - iTabBar->Active());
     iTabBar->SetBarFocused(EFalse);
@@ -1075,6 +1087,39 @@ void CWunderlandContainer::CloseSearchResultsL()
     iOverlay = EOverlayNone;
     iTabBar->SetBarFocused(EFalse);
     iSearchPage->SetHighlighted(0);   // back on the field, selected (OK edits)
+    DrawDeferred();
+    }
+
+// Covers the tab bar and the tab pages; the Account tab stays active
+// underneath, ready for Cancel. The e-mail field is edited straight away.
+void CWunderlandContainer::OpenSignInL()
+    {
+    if (iOverlay != EOverlayNone)
+        {
+        return;
+        }
+    SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_SIGNIN_CANCEL);
+    iOverlay = EOverlaySignIn;
+    HideTooltip();
+    iSignInPage->Reset();
+    iSignInPage->MakeVisible(ETrue);
+    iSignInPage->SetHighlighted(CWunderlandSignInPage::ERowEmail);
+    DrawDeferred();
+    }
+
+// The password is dropped; the e-mail address stays for next time.
+void CWunderlandContainer::CloseSignInL()
+    {
+    if (iOverlay != EOverlaySignIn)
+        {
+        return;
+        }
+    SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_EXIT);
+    iSignInPage->Reset();   // also takes the focus off its editors
+    iSignInPage->MakeVisible(EFalse);
+    iOverlay = EOverlayNone;
+    iTabBar->SetBarFocused(EFalse);
+    iAccountPage->SetHighlighted(CWunderlandAccountPage::ERowSignIn);
     DrawDeferred();
     }
 
@@ -1677,6 +1722,7 @@ void CWunderlandContainer::SizeChanged()
     iCategoryList->SetRect(ContentRect());
     iSearchPage->SetRect(ContentRect());
     iAccountPage->SetRect(ContentRect());
+    iSignInPage->SetRect(rect);
     iContentTypePage->SetRect(rect);   // no tab bar over them
     iResultsPage->SetRect(rect);
     iListPage->SetRect(rect);
@@ -1720,6 +1766,8 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
                 return iListPage;
             case EOverlayItem:
                 return iViewerOpen ? static_cast<CCoeControl*>(iViewer) : iItemPage;
+            case EOverlaySignIn:
+                return iSignInPage;
             default:
                 return iResultsPage;
             }
@@ -1770,6 +1818,11 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
             {
             OpenItemL(*iAppList, iAppList->Highlighted());   // one tap opens
             }
+        else if (aControl == iAccountPage
+                 && iAccountPage->Highlighted() == CWunderlandAccountPage::ERowSignIn)
+            {
+            OpenSignInL();   // one tap opens
+            }
         }
     else if (aControl == &iListPage->List())
         {
@@ -1802,6 +1855,11 @@ void CWunderlandContainer::Draw(const TRect& /*aRect*/) const
 
 TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType)
     {
+    if (iOverlay == EOverlaySignIn)
+        {
+        // Its fields take every kind of key event; Sign in / Cancel are softkeys
+        return iSignInPage->OfferKeyEventL(aKeyEvent, aType);
+        }
     // A focused search bar gets the keys first (text, cursor, Go); it leaves
     // Up/Down and the keys at its edges to the navigation below.
     CCoeControl* searchPage = NULL;
@@ -2012,6 +2070,12 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
             if (iTabBar->Active() == CWunderlandTabBar::ETabHome && iAppList->Highlighted() >= 0)
                 {
                 OpenItemL(*iAppList, iAppList->Highlighted());
+                return EKeyWasConsumed;
+                }
+            if (iTabBar->Active() == CWunderlandTabBar::ETabAccount
+                && iAccountPage->Highlighted() == CWunderlandAccountPage::ERowSignIn)
+                {
+                OpenSignInL();
                 return EKeyWasConsumed;
                 }
             return EKeyWasNotConsumed;
