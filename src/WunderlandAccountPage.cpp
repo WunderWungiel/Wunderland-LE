@@ -9,11 +9,11 @@ using WunderlandDraw::Px;
 namespace
     {
     // Pixel sizes for a 360 px short screen side; used through Px().
-    const TInt KPanelHPad = 10;     // text and button to the panel's left/right edge
-    const TInt KPanelVPad = 10;     // above the title, below the button
+    const TInt KPanelHPad = 16;     // text and button to the panel's left/right edge
+    const TInt KPanelVPad = 16;     // above the title, below the button
     const TInt KTitleGap = 4;       // between the title and the subtitle
-    const TInt KButtonGap = 10;     // between the subtitle and the button
-    const TInt KButtonVPad = 8;     // the button's text to its top/bottom edge
+    const TInt KButtonGap = 14;     // between the subtitle and the button
+    const TInt KButtonVPad = 13;    // the button's text to its top/bottom edge
     const TInt KLineGap = 1;        // between wrapped lines (real pixels)
     const TInt KFocusFrame = 2;     // around the focused button (real pixels)
     const TInt KMaxTitleLines = 2;
@@ -296,7 +296,8 @@ void CWunderlandAccountPage::DrawButton(CWindowGc& aGc, const TRect& aButton) co
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KButtonTextColor());
-    const TInt baseline = (aButton.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+    // Centre the capitals; descenders hang below, as on any button label
+    const TInt baseline = (aButton.Height() + font->FontCapitalAscent()) / 2;
     aGc.DrawText(text, aButton, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
     }
