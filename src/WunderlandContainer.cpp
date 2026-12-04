@@ -1849,7 +1849,7 @@ void CWunderlandContainer::Draw(const TRect& /*aRect*/) const
     CWindowGc& gc = SystemGc();
     gc.SetPenStyle(CGraphicsContext::ENullPen);
     gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-    gc.SetBrushColor(KRgbWhite);
+    gc.SetBrushColor(WunderlandDraw::PageColor());
     gc.DrawRect(ContentRect());
     }
 

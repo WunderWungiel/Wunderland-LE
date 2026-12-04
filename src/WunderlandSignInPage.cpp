@@ -55,13 +55,13 @@ namespace
     _LIT(KForgotText, "Forgot your password?");
     _LIT(KSecretChar, "*");
 
-    const TRgb KBackgroundColor()    { return KRgbWhite; }
+    const TRgb KBackgroundColor()    { return WunderlandDraw::PageColor(); }
     const TRgb KHeadingColor()       { return TRgb(0x20, 0x20, 0x20); }
     const TRgb KInfoColor()          { return TRgb(0x50, 0x50, 0x50); }
     const TRgb KLabelColor()         { return TRgb(0x50, 0x50, 0x50); }
     // The button: the Categories rows' grey, dark grey when highlighted
     const TRgb KButtonTopColor()     { return KRgbWhite; }
-    const TRgb KButtonBottomColor()  { return TRgb(0xEA, 0xEC, 0xEF); }
+    const TRgb KButtonBottomColor()  { return TRgb(0xF7, 0xF8, 0xF9); }   // still lighter than the page
     const TRgb KButtonBorderColor()  { return TRgb(0xC4, 0xC9, 0xCE); }
     const TRgb KButtonTextColor()    { return TRgb(0x3A, 0x3D, 0x40); }
     const TRgb KHiTopColor()         { return TRgb(0x6C, 0x71, 0x78); }

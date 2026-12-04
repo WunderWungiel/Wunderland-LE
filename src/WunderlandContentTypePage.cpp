@@ -26,10 +26,10 @@ namespace
     _LIT(KSeeAll, "See all ");
     _LIT(KChevron, "\x00BB");          // »
 
-    const TRgb KBackgroundColor()    { return KRgbWhite; }
+    const TRgb KBackgroundColor()    { return WunderlandDraw::PageColor(); }
     // Rows: the same look as on the Categories page
     const TRgb KRowTopColor()        { return KRgbWhite; }
-    const TRgb KRowBottomColor()     { return TRgb(0xEA, 0xEC, 0xEF); }
+    const TRgb KRowBottomColor()     { return TRgb(0xF7, 0xF8, 0xF9); }   // still lighter than the page
     const TRgb KRowBorderColor()     { return TRgb(0xC4, 0xC9, 0xCE); }
     const TRgb KRowTextColor()       { return TRgb(0x3A, 0x3D, 0x40); }
     const TRgb KHiTopColor()         { return TRgb(0x6C, 0x71, 0x78); }

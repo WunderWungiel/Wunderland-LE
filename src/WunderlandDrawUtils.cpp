@@ -109,6 +109,11 @@ const CFont* WunderlandDraw::HeadingFont()
                                       : EAknLogicalFontPrimarySmallFont); // small bold
     }
 
+TRgb WunderlandDraw::PageColor()
+    {
+    return TRgb(0xEF, 0xEF, 0xEF);
+    }
+
 TRgb WunderlandDraw::Blend(const TRgb& aFrom, const TRgb& aTo, TInt aNum, TInt aDen)
     {
     if (aDen <= 0)

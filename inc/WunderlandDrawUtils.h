@@ -35,6 +35,10 @@ private:
 // TRgb(TUint32) is 0x00BBGGRR, so always build colours with the (r, g, b) form.
 namespace WunderlandDraw
     {
+    // Background of every page (Home, Categories, item, search, sign-in):
+    // light grey, so white boxes and rows stand out on it.
+    TRgb PageColor();
+
     // Linear blend: aNum/aDen of the way from aFrom to aTo.
     TRgb Blend(const TRgb& aFrom, const TRgb& aTo, TInt aNum, TInt aDen);
 

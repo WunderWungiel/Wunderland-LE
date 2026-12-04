@@ -1,6 +1,7 @@
 #include <aknutils.h>
 #include <gdi.h>
 #include <w32std.h>
+#include "WunderlandDrawUtils.h"
 #include "WunderlandSearchPage.h"
 
 namespace
@@ -9,7 +10,7 @@ namespace
 
     _LIT(KHint, "Search for apps, games, themes and more in Wunderland Store!");
 
-    const TRgb KPageColor()         { return KRgbWhite; }
+    const TRgb KPageColor()         { return WunderlandDraw::PageColor(); }
     const TRgb KHintColor()         { return TRgb(0x5A, 0x5A, 0x5A); }
     }
 

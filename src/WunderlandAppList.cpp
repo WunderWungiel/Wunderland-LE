@@ -40,7 +40,7 @@ namespace
     _LIT(KLoadFailedText, "Loading failed. Press down or tap to retry");
     _LIT(KEmptyText, "No items");
 
-    const TRgb KBackgroundColor()   { return TRgb(0xEF, 0xEF, 0xEF); }   // around the box
+    const TRgb KBackgroundColor()   { return WunderlandDraw::PageColor(); }   // around the box
     const TRgb KBoxColor()          { return KRgbWhite; }
     const TRgb KBorderColor()       { return TRgb(0xD4, 0xD4, 0xD4); }
     const TRgb KSeparatorColor()    { return TRgb(0xE6, 0xE6, 0xE6); }   // between rows
