@@ -60,11 +60,13 @@ void CWunderlandCategoryList::ConstructL(const CCoeControl& aParent)
     {
     SetContainerWindowL(aParent);
     iItems = new (ELeave) CDesC16ArrayFlat(KItemGranularity);
+    iTitle = KHeading().AllocL();
     }
 
 CWunderlandCategoryList::~CWunderlandCategoryList()
     {
     delete iStatus;
+    delete iTitle;
     delete iItems;
     }
 
@@ -81,6 +83,26 @@ void CWunderlandCategoryList::AppendL(const TDesC& aName)
     {
     iItems->AppendL(aName);
     DrawDeferred();
+    }
+
+void CWunderlandCategoryList::SetTitleL(const TDesC& aTitle)
+    {
+    HBufC* title = aTitle.AllocL();
+    delete iTitle;
+    iTitle = title;
+    DrawDeferred();
+    }
+
+void CWunderlandCategoryList::SetHeader(MWunderlandListHeader* aHeader)
+    {
+    iHeader = aHeader;
+    SetScroll(iScrollY);
+    DrawDeferred();
+    }
+
+void CWunderlandCategoryList::ScrollToTop()
+    {
+    SetScroll(0);
     }
 
 void CWunderlandCategoryList::SetStatusL(const TDesC& aText, TBool aRetry)
@@ -154,6 +176,11 @@ const CFont* CWunderlandCategoryList::RowFont() const
     return AknLayoutUtils::FontFromId(EAknLogicalFontPrimarySmallFont);
     }
 
+TInt CWunderlandCategoryList::HeaderHeight() const
+    {
+    return iHeader ? iHeader->ListHeaderHeight() : 0;
+    }
+
 TInt CWunderlandCategoryList::HeadingHeight() const
     {
     return Px(KHeadingVPad) + HeadingFont()->HeightInPixels() + Px(KHeadingVPad);
@@ -167,7 +194,7 @@ TInt CWunderlandCategoryList::RowHeight() const
 
 TInt CWunderlandCategoryList::RowTop(TInt aIndex) const
     {
-    return HeadingHeight() + aIndex * (RowHeight() + Px(KRowGap));
+    return HeaderHeight() + HeadingHeight() + aIndex * (RowHeight() + Px(KRowGap));
     }
 
 // The status line, if any, takes the place of one more row.
@@ -189,7 +216,7 @@ TInt CWunderlandCategoryList::ItemAt(const TPoint& aPos) const
         {
         return -1;
         }
-    const TInt y = aPos.iY - rect.iTl.iY + iScrollY - HeadingHeight();
+    const TInt y = aPos.iY - rect.iTl.iY + iScrollY - HeaderHeight() - HeadingHeight();
     if (y < 0)
         {
         return -1;
@@ -237,8 +264,9 @@ void CWunderlandCategoryList::SetScroll(TInt aScrollY)
 
 void CWunderlandCategoryList::EnsureVisible(TInt aIndex)
     {
-    // The first row brings the heading along, the last row its bottom margin
-    const TInt top = aIndex == 0 ? 0 : RowTop(aIndex) - Px(KRowGap);
+    // The first row brings the heading along (not the header: it can be
+    // taller than the view), the last row its bottom margin
+    const TInt top = aIndex == 0 ? HeaderHeight() : RowTop(aIndex) - Px(KRowGap);
     const TInt bottom = aIndex == Count() - 1 ? ContentHeight() : RowTop(aIndex) + RowHeight() + Px(KRowGap);
     if (top < iScrollY)
         {
@@ -300,6 +328,16 @@ void CWunderlandCategoryList::HandlePointerEventL(const TPointerEvent& aPointerE
                     {
                     iRetryObserver->HandleRetryL(*this);
                     }
+                else if (iHeader)
+                    {
+                    const TRect rect(Rect());
+                    const TInt top = rect.iTl.iY - iScrollY;
+                    const TRect header(rect.iTl.iX, top, rect.iBr.iX, top + HeaderHeight());
+                    if (header.Contains(pos))
+                        {
+                        iHeader->HandleListHeaderTapL(pos, header);
+                        }
+                    }
                 }
             iDragged = EFalse;
             break;
@@ -326,13 +364,24 @@ void CWunderlandCategoryList::Draw(const TRect& /*aRect*/) const
     const TInt right = rect.iBr.iX - Px(KMargin);
     const TInt pageTop = rect.iTl.iY - iScrollY;
 
+    if (iHeader)
+        {
+        const TInt headerH = HeaderHeight();
+        if (pageTop + headerH > rect.iTl.iY)
+            {
+            iHeader->DrawListHeader(gc, TRect(rect.iTl.iX, pageTop, rect.iBr.iX, pageTop + headerH));
+            gc.SetClippingRect(rect);   // in case the header changed it
+            }
+        }
+
     // Heading, left-aligned with the rows
     const CFont* headingFont = HeadingFont();
     gc.UseFont(headingFont);
     gc.SetBrushStyle(CGraphicsContext::ENullBrush);
     gc.SetPenStyle(CGraphicsContext::ESolidPen);
     gc.SetPenColor(KHeadingColor());
-    gc.DrawText(KHeading, TPoint(left, pageTop + Px(KHeadingVPad) + headingFont->AscentInPixels()));
+    gc.DrawText(*iTitle,
+                TPoint(left, pageTop + HeaderHeight() + Px(KHeadingVPad) + headingFont->AscentInPixels()));
     gc.DiscardFont();
 
     const TInt rowH = RowHeight();

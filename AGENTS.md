@@ -27,7 +27,9 @@ with typed views in `inc/WunderlandApiTypes.h`.
   open the system installer embedded through `CDocumentHandler` (`CWunderlandInstaller`); when it
   closes the file is deleted and the install state is read again. No silent install: that needs
   TrustedUI. The description's ">>" does nothing yet.
-- The fourth tab, Account (`CWunderlandAccountPage`), is a blank page for now.
+- The fourth tab, Account (`CWunderlandAccountPage`): a dark grey sign-in panel ("Sign in or
+  register" button) above a "My account" list (Settings, Privacy policy) in the Categories style; the
+  page is a `CWunderlandCategoryList` with the panel as its scrolling header. Nothing opens yet.
 
 **Read `.claude/rules/symbian-cpp.md` and `docs/symbian-cpp-docs/AGENTS.md` before touching code.**
 

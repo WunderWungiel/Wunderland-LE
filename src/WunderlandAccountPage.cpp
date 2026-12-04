@@ -26,8 +26,10 @@ namespace
     _LIT(KTitle, "You are not signed into Wunderland");
     _LIT(KSubtitle, "Sign in or create an account to unlock more features!");
     _LIT(KButtonText, "Sign in or register");
+    _LIT(KListTitle, "My account");
+    _LIT(KSettings, "Settings");
+    _LIT(KPrivacyPolicy, "Privacy policy");
 
-    const TRgb KPageColor()           { return KRgbWhite; }
     const TRgb KPanelTopColor()       { return TRgb(0x5C, 0x5C, 0x5C); }
     const TRgb KPanelBottomColor()    { return TRgb(0x44, 0x44, 0x44); }
     const TRgb KTitleColor()          { return KRgbWhite; }
@@ -51,7 +53,7 @@ CWunderlandAccountPage* CWunderlandAccountPage::NewL(const CCoeControl& aParent)
     }
 
 CWunderlandAccountPage::CWunderlandAccountPage()
-    : iHighlighted(EFalse)
+    : iButtonHighlighted(EFalse)
     {
     }
 
@@ -63,10 +65,17 @@ void CWunderlandAccountPage::ConstructL(const CCoeControl& aParent)
     iSubtitle = KSubtitle().AllocL();
     iSubtitleLines = new (ELeave) CArrayFixFlat<TPtrC>(KMaxSubtitleLines);
     UpdateFonts();
+    iList = CWunderlandCategoryList::NewL(*this);
+    iList->SetObserver(this);
+    iList->SetHeader(this);
+    iList->SetTitleL(KListTitle);
+    iList->AppendL(KSettings);
+    iList->AppendL(KPrivacyPolicy);
     }
 
 CWunderlandAccountPage::~CWunderlandAccountPage()
     {
+    delete iList;
     delete iSubtitleLines;
     delete iSubtitle;
     delete iTitleLines;
@@ -78,40 +87,48 @@ CWunderlandAccountPage::~CWunderlandAccountPage()
 
 TInt CWunderlandAccountPage::Count() const
     {
-    return 1;   // the button
+    return 1 + iList->Count();   // the button, then the list
     }
 
 TInt CWunderlandAccountPage::Highlighted() const
     {
-    return iHighlighted ? 0 : -1;
+    if (iButtonHighlighted)
+        {
+        return ERowSignIn;
+        }
+    const TInt row = iList->Highlighted();
+    return row >= 0 ? row + 1 : -1;
     }
 
 void CWunderlandAccountPage::SetHighlighted(TInt aIndex)
     {
-    const TBool highlighted = (aIndex == 0);
-    if (highlighted != iHighlighted)
+    const TBool button = (aIndex == ERowSignIn);
+    iList->SetHighlighted(aIndex >= 1 ? aIndex - 1 : -1);
+    if (button)
         {
-        iHighlighted = highlighted;
-        DrawDeferred();
+        iList->ScrollToTop();   // the button is at the top of the panel
+        }
+    if (button != iButtonHighlighted)
+        {
+        iButtonHighlighted = button;
+        iList->DrawDeferred();   // the panel is drawn by the list
         }
     }
 
-TBool CWunderlandAccountPage::MoveHighlight(TInt /*aDelta*/)
+TBool CWunderlandAccountPage::MoveHighlight(TInt aDelta)
     {
-    return EFalse;   // one row: Up goes to the tab bar, Down stays
-    }
-
-void CWunderlandAccountPage::HandlePointerEventL(const TPointerEvent& aPointerEvent)
-    {
-    // Only delivered on touch devices (S60 5th Edition).
-    if (aPointerEvent.iType == TPointerEvent::EButton1Up && ButtonRect().Contains(aPointerEvent.iPosition))
+    const TInt current = Highlighted();
+    const TInt target = current + aDelta;
+    if (current < 0 || target < 0 || target >= Count())
         {
-        SetHighlighted(0);
-        ReportEventL(MCoeControlObserver::EEventStateChanged);   // takes the focus from the tab bar
+        return EFalse;
         }
+    SetHighlighted(target);
+    return ETrue;
     }
 
-// The fonts follow the layout, which always comes with a SetRect().
+// The fonts follow the layout, which always comes with a SetRect(). The
+// panel is measured first: the list's scroll limits depend on its height.
 // If wrapping fails, the texts are simply not shown.
 void CWunderlandAccountPage::SizeChanged()
     {
@@ -121,6 +138,43 @@ void CWunderlandAccountPage::SizeChanged()
         {
         iTitleLines->Reset();
         iSubtitleLines->Reset();
+        }
+    if (iList)
+        {
+        iList->SetRect(Rect());
+        }
+    }
+
+TInt CWunderlandAccountPage::CountComponentControls() const
+    {
+    return iList ? 1 : 0;
+    }
+
+CCoeControl* CWunderlandAccountPage::ComponentControl(TInt aIndex) const
+    {
+    return aIndex == 0 ? iList : NULL;
+    }
+
+// A tapped list row: it has the highlight now, so the button loses it.
+void CWunderlandAccountPage::HandleControlEventL(CCoeControl* aControl, TCoeEvent aEventType)
+    {
+    if (aControl == iList && aEventType == EEventStateChanged)
+        {
+        if (iButtonHighlighted)
+            {
+            iButtonHighlighted = EFalse;
+            iList->DrawDeferred();
+            }
+        ReportEventL(EEventStateChanged);   // takes the focus from the tab bar
+        }
+    }
+
+void CWunderlandAccountPage::HandleListHeaderTapL(const TPoint& aPos, const TRect& aRect)
+    {
+    if (ButtonRect(aRect.iTl).Contains(aPos))
+        {
+        SetHighlighted(ERowSignIn);
+        ReportEventL(EEventStateChanged);   // takes the focus from the tab bar
         }
     }
 
@@ -177,49 +231,35 @@ TInt CWunderlandAccountPage::SubtitleLineHeight() const
     return iSubtitleFont.Font()->HeightInPixels() + KLineGap;
     }
 
-TRect CWunderlandAccountPage::ButtonRect() const
+TRect CWunderlandAccountPage::ButtonRect(const TPoint& aOrigin) const
     {
-    const TRect rect(Rect());
-    TInt top = rect.iTl.iY + Px(KPanelVPad) + iTitleLines->Count() * TitleLineHeight() + Px(KTitleGap);
+    TInt top = aOrigin.iY + Px(KPanelVPad) + iTitleLines->Count() * TitleLineHeight() + Px(KTitleGap);
     top += iSubtitleLines->Count() * SubtitleLineHeight() + Px(KButtonGap);
     const TInt h = iButtonFont.Font()->HeightInPixels() + 2 * Px(KButtonVPad);
-    return TRect(rect.iTl.iX + Px(KPanelHPad), top, rect.iBr.iX - Px(KPanelHPad), top + h);
+    return TRect(aOrigin.iX + Px(KPanelHPad), top, aOrigin.iX + Rect().Width() - Px(KPanelHPad), top + h);
     }
 
-TRect CWunderlandAccountPage::PanelRect() const
+TInt CWunderlandAccountPage::ListHeaderHeight() const
     {
-    const TRect rect(Rect());
-    return TRect(rect.iTl, TPoint(rect.iBr.iX, ButtonRect().iBr.iY + Px(KPanelVPad)));
+    return ButtonRect(TPoint(0, 0)).iBr.iY + Px(KPanelVPad);
     }
 
-void CWunderlandAccountPage::Draw(const TRect& /*aRect*/) const
+void CWunderlandAccountPage::DrawListHeader(CWindowGc& aGc, const TRect& aRect) const
     {
-    CWindowGc& gc = SystemGc();
-    const TRect rect(Rect());
-    gc.SetClippingRect(rect);
-    gc.SetPenStyle(CGraphicsContext::ENullPen);
-    gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-    gc.SetBrushColor(KPageColor());
-    gc.DrawRect(rect);
-
-    const TRect panel(PanelRect());
-    FillGradient(gc, panel, KPanelTopColor(), KPanelBottomColor());
-
-    TInt top = rect.iTl.iY + Px(KPanelVPad);
-    DrawLines(gc, *iTitleLines, *iTitleFont.Font(), KTitleColor(), TitleLineHeight(), top);
+    FillGradient(aGc, aRect, KPanelTopColor(), KPanelBottomColor());
+    const TInt left = aRect.iTl.iX + Px(KPanelHPad);
+    TInt top = aRect.iTl.iY + Px(KPanelVPad);
+    DrawLines(aGc, *iTitleLines, *iTitleFont.Font(), KTitleColor(), left, TitleLineHeight(), top);
     top += Px(KTitleGap);
-    DrawLines(gc, *iSubtitleLines, *iSubtitleFont.Font(), KSubtitleColor(), SubtitleLineHeight(), top);
-
-    DrawButton(gc);
-    gc.CancelClippingRect();
+    DrawLines(aGc, *iSubtitleLines, *iSubtitleFont.Font(), KSubtitleColor(), left, SubtitleLineHeight(), top);
+    DrawButton(aGc, ButtonRect(aRect.iTl));
     }
 
-// aLines from aTop down, left-aligned in the panel; aTop ends below the last.
+// aLines from aTop down, from aLeft; aTop ends below the last.
 void CWunderlandAccountPage::DrawLines(CWindowGc& aGc, const CArrayFixFlat<TPtrC>& aLines,
-                                       const CFont& aFont, const TRgb& aColor, TInt aLineHeight,
-                                       TInt& aTop) const
+                                       const CFont& aFont, const TRgb& aColor, TInt aLeft,
+                                       TInt aLineHeight, TInt& aTop) const
     {
-    const TInt left = Rect().iTl.iX + Px(KPanelHPad);
     aGc.UseFont(&aFont);
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
@@ -227,37 +267,36 @@ void CWunderlandAccountPage::DrawLines(CWindowGc& aGc, const CArrayFixFlat<TPtrC
     const TInt count = aLines.Count();
     for (TInt i = 0; i < count; ++i)
         {
-        aGc.DrawText(aLines[i], TPoint(left, aTop + aFont.AscentInPixels()));
+        aGc.DrawText(aLines[i], TPoint(aLeft, aTop + aFont.AscentInPixels()));
         aTop += aLineHeight;
         }
     aGc.DiscardFont();
     }
 
-void CWunderlandAccountPage::DrawButton(CWindowGc& aGc) const
+void CWunderlandAccountPage::DrawButton(CWindowGc& aGc, const TRect& aButton) const
     {
-    const TRect button(ButtonRect());
-    if (iHighlighted)
+    if (iButtonHighlighted)
         {
         aGc.SetPenStyle(CGraphicsContext::ENullPen);
         aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
         aGc.SetBrushColor(KButtonFrameColor());
-        aGc.DrawRect(button);
-        TRect inner(button);
+        aGc.DrawRect(aButton);
+        TRect inner(aButton);
         inner.Shrink(KFocusFrame, KFocusFrame);
         FillGradient(aGc, inner, KButtonHiTopColor(), KButtonHiBottomColor());
         }
     else
         {
-        FillGradient(aGc, button, KButtonTopColor(), KButtonBottomColor());
+        FillGradient(aGc, aButton, KButtonTopColor(), KButtonBottomColor());
         }
     const CFont* font = iButtonFont.Font();
     TBuf<KMaxDrawnText> text(KButtonText);
-    AknTextUtils::ClipToFit(text, *font, button.Width() - 2 * Px(KPanelHPad));
+    AknTextUtils::ClipToFit(text, *font, aButton.Width() - 2 * Px(KPanelHPad));
     aGc.UseFont(font);
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KButtonTextColor());
-    const TInt baseline = (button.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
-    aGc.DrawText(text, button, baseline, CGraphicsContext::ECenter);
+    const TInt baseline = (aButton.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+    aGc.DrawText(text, aButton, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
     }

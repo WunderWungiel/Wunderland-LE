@@ -3,6 +3,7 @@
 
 #include <coecntrl.h>
 #include <e32base.h>
+#include "WunderlandCategoryList.h"
 #include "WunderlandDrawUtils.h"
 #include "WunderlandPage.h"
 
@@ -11,14 +12,25 @@ class CWindowGc;
 
 // Account tab. On top, a dark grey panel: "You are not signed into
 // Wunderland", a line on what an account is for, and a blue "Sign in or
-// register" button (it does nothing yet). White below.
-// The button is the page's only row: Down from the tab bar highlights it
-// (white frame, as the item page's button). A tap highlights it too and
+// register" button. Under it a "My account" list in the Categories style
+// (Settings, Privacy policy). The page is a CWunderlandCategoryList with the
+// panel as its header, so it all scrolls together. Nothing opens yet.
+// Rows: 0 is the button (white frame when highlighted, as the item page's
+// button), then the list's rows. A tap highlights a row or the button and
 // reports EEventStateChanged to the observer.
 // Non-window-owning: lives inside the parent control's window.
-class CWunderlandAccountPage : public CCoeControl, public MWunderlandPage
+class CWunderlandAccountPage : public CCoeControl, public MWunderlandPage,
+                               public MCoeControlObserver, public MWunderlandListHeader
     {
 public:
+    // Rows of the page, as Highlighted() gives them
+    enum TRow
+        {
+        ERowSignIn,
+        ERowSettings,
+        ERowPrivacyPolicy
+        };
+
     static CWunderlandAccountPage* NewL(const CCoeControl& aParent);
     ~CWunderlandAccountPage();
 
@@ -28,12 +40,18 @@ public: // from MWunderlandPage
     void SetHighlighted(TInt aIndex);
     TBool MoveHighlight(TInt aDelta);
 
-public: // from CCoeControl
-    void HandlePointerEventL(const TPointerEvent& aPointerEvent);
-
 private: // from CCoeControl
-    void Draw(const TRect& aRect) const;
     void SizeChanged();
+    TInt CountComponentControls() const;
+    CCoeControl* ComponentControl(TInt aIndex) const;
+
+private: // from MCoeControlObserver
+    void HandleControlEventL(CCoeControl* aControl, TCoeEvent aEventType);
+
+private: // from MWunderlandListHeader
+    TInt ListHeaderHeight() const;
+    void DrawListHeader(CWindowGc& aGc, const TRect& aRect) const;
+    void HandleListHeaderTapL(const TPoint& aPos, const TRect& aRect);
 
 private:
     CWunderlandAccountPage();
@@ -45,14 +63,15 @@ private:
     TInt TextWidth() const;
     TInt TitleLineHeight() const;
     TInt SubtitleLineHeight() const;
+    // The button in a header whose top left corner is aOrigin
+    TRect ButtonRect(const TPoint& aOrigin) const;
     void DrawLines(CWindowGc& aGc, const CArrayFixFlat<TPtrC>& aLines, const CFont& aFont,
-                   const TRgb& aColor, TInt aLineHeight, TInt& aTop) const;
-    TRect PanelRect() const;
-    TRect ButtonRect() const;
-    void DrawButton(CWindowGc& aGc) const;
+                   const TRgb& aColor, TInt aLeft, TInt aLineHeight, TInt& aTop) const;
+    void DrawButton(CWindowGc& aGc, const TRect& aButton) const;
 
 private:
-    TBool iHighlighted;
+    CWunderlandCategoryList* iList;         // owned; the whole page, the panel as its header
+    TBool iButtonHighlighted;
     RWunderlandFont iTitleFont;
     RWunderlandFont iSubtitleFont;
     RWunderlandFont iButtonFont;
