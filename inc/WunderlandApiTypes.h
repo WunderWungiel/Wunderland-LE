@@ -54,6 +54,29 @@ private:
     const CWunderlandJsonValue* iJson;
     };
 
+// User account (GET /me, and "user" of POST /auth/token)
+class TWunderlandUser
+    {
+public:
+    TWunderlandUser(const CWunderlandJsonValue* aJson);
+    TInt Id() const;
+    const TDesC& Username() const;
+    const TDesC& Email() const;
+private:
+    const CWunderlandJsonValue* iJson;
+    };
+
+// POST /auth/token: the token (shown only here) and the user
+class TWunderlandLogin
+    {
+public:
+    TWunderlandLogin(const CWunderlandJsonValue* aJson);
+    const TDesC& Token() const;      // opaque: store it as it is
+    TWunderlandUser User() const;
+private:
+    const CWunderlandJsonValue* iJson;
+    };
+
 // Content type (GET /content-types)
 class TWunderlandContentType
     {

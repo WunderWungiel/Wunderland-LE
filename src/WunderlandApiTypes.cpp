@@ -20,6 +20,7 @@ namespace
     _LIT8(KKeyDirectUrl, "direct_url");
     _LIT8(KKeyDistribution, "distribution");
     _LIT8(KKeyDownload, "download");
+    _LIT8(KKeyEmail, "email");
     _LIT8(KKeyExternal, "external");
     _LIT8(KKeyIconUrl, "icon_url");
     _LIT8(KKeyId, "id");
@@ -45,6 +46,7 @@ namespace
     _LIT8(KKeySize, "size");
     _LIT8(KKeyText, "text");
     _LIT8(KKeyTitle, "title");
+    _LIT8(KKeyToken, "token");
     _LIT8(KKeyTotal, "total");
     _LIT8(KKeyTotalPages, "total_pages");
     _LIT8(KKeyTypeId, "type_id");
@@ -52,6 +54,8 @@ namespace
     _LIT8(KKeyUpdateAvailable, "update_available");
     _LIT8(KKeyUpdatedAt, "updated_at");
     _LIT8(KKeyUrl, "url");
+    _LIT8(KKeyUser, "user");
+    _LIT8(KKeyUsername, "username");
     _LIT8(KKeyVersion, "version");
     _LIT8(KKeyWeb, "web");
 
@@ -174,6 +178,19 @@ const TDesC& TWunderlandServerInfo::Link(const TDesC8& aName) const
     {
     return Str(Get(iJson, KKeyLinks), aName);
     }
+
+// ---------------------------------------------------------------------------
+
+TWunderlandUser::TWunderlandUser(const CWunderlandJsonValue* aJson) : iJson(aJson) {}
+TInt TWunderlandUser::Id() const                { return Int(iJson, KKeyId); }
+const TDesC& TWunderlandUser::Username() const  { return Str(iJson, KKeyUsername); }
+const TDesC& TWunderlandUser::Email() const     { return Str(iJson, KKeyEmail); }
+
+// ---------------------------------------------------------------------------
+
+TWunderlandLogin::TWunderlandLogin(const CWunderlandJsonValue* aJson) : iJson(aJson) {}
+const TDesC& TWunderlandLogin::Token() const    { return Str(iJson, KKeyToken); }
+TWunderlandUser TWunderlandLogin::User() const  { return TWunderlandUser(Get(iJson, KKeyUser)); }
 
 // ---------------------------------------------------------------------------
 

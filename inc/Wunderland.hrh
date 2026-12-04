@@ -5,14 +5,15 @@
 enum TWunderlandCommands
     {
     EWunderlandCmdHome = 0x6001,   // Store menu: back to the Home tab
-    EWunderlandCmdSignIn,          // sign-in page's left softkey (does nothing yet)
+    EWunderlandCmdSignIn,          // sign-in page's left softkey: POST /auth/token
     EWunderlandCmdSignUp           // sign-up page's left softkey (does nothing yet)
     };
 
 // Dialog control IDs
 enum TWunderlandControls
     {
-    EWunderlandDownloadNote = 0x6101   // the download's progress note
+    EWunderlandDownloadNote = 0x6101,  // the download's progress note
+    EWunderlandWaitNote                // the sign-in wait note
     };
 
 #endif // __WUNDERLAND_HRH__

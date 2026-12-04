@@ -19,6 +19,10 @@ class CWindowGc;
 // Rows: 0 is the button (white frame when highlighted, as the item page's
 // button), then the list's rows. A tap highlights a row or the button and
 // reports EEventStateChanged to the observer.
+// Signed in (SetSignedInL), the panel holds only "Signed in as <username>"
+// (the username bold) in the subtitle's font, with no button, and the list
+// ends with "Sign out". Row 0 then doesn't exist: SetHighlighted(ERowSignIn)
+// highlights the first list row instead, and Up from there leaves the page.
 // Non-window-owning: lives inside the parent control's window.
 class CWunderlandAccountPage : public CCoeControl, public MWunderlandPage,
                                public MCoeControlObserver, public MWunderlandListHeader
@@ -31,11 +35,19 @@ public:
         ERowSettings,
         ERowTerms,
         ERowPrivacyPolicy,
-        ERowCopyright
+        ERowCopyright,
+        ERowSignOut      // signed in only
         };
 
     static CWunderlandAccountPage* NewL(const CCoeControl& aParent);
     ~CWunderlandAccountPage();
+
+    // The panel and the list for a signed-in user, or back to the sign-in
+    // button. Changing state removes the highlight; a new username for a
+    // user already signed in only redraws the panel.
+    void SetSignedInL(const TDesC& aUsername);
+    void SetSignedOutL();
+    TBool IsSignedIn() const;
 
 public: // from MWunderlandPage
     TInt Count() const;
@@ -60,6 +72,8 @@ private:
     CWunderlandAccountPage();
     void ConstructL(const CCoeControl& aParent);
 
+    void SetRowsL();   // the list's rows for the current state
+    TInt FirstRow() const;   // the first row that can take the highlight
     void UpdateFonts();
     void WrapTextL();
     void WrapL(HBufC& aBuf, const TDesC& aText, const CFont& aFont, CArrayFixFlat<TPtrC>& aLines);
@@ -71,6 +85,7 @@ private:
     void DrawLines(CWindowGc& aGc, const CArrayFixFlat<TPtrC>& aLines, const CFont& aFont,
                    const TRgb& aColor, TInt aLeft, TInt aLineHeight, TInt& aTop) const;
     void DrawButton(CWindowGc& aGc, const TRect& aButton) const;
+    void DrawSignedIn(CWindowGc& aGc, const TRect& aRect) const;
 
 private:
     CWunderlandCategoryList* iList;         // owned; the whole page, the panel as its header
@@ -78,6 +93,8 @@ private:
     RWunderlandFont iTitleFont;
     RWunderlandFont iSubtitleFont;
     RWunderlandFont iButtonFont;
+    RWunderlandFont iUsernameFont;          // the subtitle's font, bold
+    HBufC* iUsername;                       // owned; NULL: signed out
     HBufC* iTitle;                          // owned; writable copy for WrapToArrayL
     CArrayFixFlat<TPtrC>* iTitleLines;      // owned; point into iTitle
     HBufC* iSubtitle;                       // owned; writable copy for WrapToArrayL

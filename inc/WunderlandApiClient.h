@@ -27,6 +27,9 @@ enum TWunderlandApiRequest
     EWunderlandApiClients,        // GET /clients
     EWunderlandApiLegacy,         // GET /legacy/{prefix}/{old_id}
     EWunderlandApiUpdates,        // POST /updates
+    EWunderlandApiLogin,          // POST /auth/token
+    EWunderlandApiLogout,         // DELETE /auth/token (sent as POST + X-HTTP-Method-Override)
+    EWunderlandApiMe,             // GET /me
     EWunderlandApiUrl,            // GET of a URL taken from a response (links.self, ...)
     EWunderlandApiFile            // GET of a non-JSON file (icon_url, ...): raw body
     };
@@ -70,7 +73,8 @@ public:
     //   DNS failure, KErrCancel, ...), KErrCorrupt for a body that isn't
     //   the expected JSON, KErrOverflow for an oversized body, and for
     //   HTTP errors KErrNotFound (404), KErrArgument (400, 413),
-    //   KErrServerBusy (503) or KErrGeneral (anything else).
+    //   KErrAccessDenied (401, 403), KErrServerBusy (503) or KErrGeneral
+    //   (anything else).
     TInt Error() const;
     TInt HttpStatus() const;           // 0 if no response arrived
 
@@ -93,6 +97,12 @@ public:
     // made from it then belong to the caller's copy. NULL if there is none.
     CWunderlandJsonValue* TakeRoot();
 
+    // ETrue if the request carried the client's token and got a 401: the
+    // token is unknown, expired or revoked. The client has already dropped
+    // it (HasToken() is EFalse); the caller forgets the stored one and asks
+    // the user to sign in again.
+    TBool TokenRejected() const;
+
     // EWunderlandApiFile: the raw body of a 2xx response, else KNullDesC8.
     const TDesC8& Body() const;
     // Takes the body (NULL if there is none); Body() is then empty.
@@ -107,6 +117,7 @@ private:
     TInt iHttpStatus;
     CWunderlandJsonValue* iRoot;   // owned
     HBufC8* iBody;                 // owned; EWunderlandApiFile only
+    TBool iTokenRejected;
     };
 
 class MWunderlandApiObserver
@@ -125,6 +136,10 @@ public:
 // The first request opens a network connection (the system may ask the user
 // for an access point); it's kept and reused until the client is deleted.
 //
+// After SetTokenL() every request to the API (not StartFileL(), not the
+// login) carries "Authorization: Bearer <token>". A 401 to such a request
+// drops the token (see CWunderlandApiResponse::TokenRejected()).
+//
 // Responses aren't gzipped: the Symbian HTTP stack doesn't decompress, so no
 // Accept-Encoding is sent.
 //
@@ -141,6 +156,11 @@ public:
 
     // Default: http://ovi.wunderwungiel.pl/api/v1 (no trailing slash).
     void SetBaseUrlL(const TDesC8& aBaseUrl);
+
+    // The account token from POST /auth/token (ASCII); KNullDesC clears it.
+    // Takes effect from the next request.
+    void SetTokenL(const TDesC& aToken);
+    TBool HasToken() const;
 
     TBool IsBusy() const;
     void CancelRequest();   // stops the running request; the observer isn't called
@@ -163,6 +183,14 @@ public:
     // Up to 100 apps per request, each version 1-64 characters (else
     // KErrArgument); aPlatform is one platform id or empty.
     void StartUpdatesL(const TDesC& aPlatform, const RArray<TWunderlandInstalledApp>& aInstalled);
+    // Sign in. Sent without a token, as the API asks. aDeviceName (for the
+    // account's device list) is cut to 64 characters; empty: not sent.
+    void StartLoginL(const TDesC& aEmail, const TDesC& aPassword, const TDesC& aDeviceName);
+    // Sign out: revokes aToken (ASCII), which needn't be the client's own any
+    // more, so the caller can forget the token at once.
+    void StartLogoutL(const TDesC8& aToken);
+    // The signed-in user; KErrNotReady without a token.
+    void StartMeL();
     // GET any absolute API URL from a response (links.self, links.related,
     // ...). aRequest is passed back in the response.
     void StartUrlL(const TDesC& aUrl, TWunderlandApiRequest aRequest = EWunderlandApiUrl);
@@ -212,6 +240,9 @@ private:
     void ConnectL();
     void SubmitL();
     void SetHeaderL(RHTTPHeaders aHeaders, TInt aField, const TDesC8& aValue);
+    // Sent as given: no HTTP codec, no case folding (the token is case-sensitive)
+    void SetRawHeaderL(RHTTPHeaders aHeaders, RStringF aField, const TDesC8& aValue);
+    void SetRequestTokenL(const TDesC8& aToken);   // iSentToken
     void AppendBodyL(const TDesC8& aData);
     void Finish(TInt aError);       // ends the transaction, reports from RunL
     void CloseTransaction();
@@ -235,6 +266,9 @@ private:
     RBuf8 iRequestBody;             // POST body, empty for GET
     RBuf8 iResponseBody;
     TBool iPost;
+    TBool iDeleteOverride;          // POST with X-HTTP-Method-Override: DELETE
+    RBuf8 iToken;                   // the account token; empty: none
+    RBuf8 iSentToken;               // the token the current request carries; empty: none
     TBool iFile;                    // EWunderlandApiFile: keep the body raw
     // Made when a request starts, so reporting it later can't run out of
     // memory and lose the callback.

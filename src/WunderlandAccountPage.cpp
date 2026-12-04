@@ -31,6 +31,8 @@ namespace
     _LIT(KTerms, "Terms of use");
     _LIT(KPrivacyPolicy, "Privacy policy");
     _LIT(KCopyrightRow, "Copyright");   // KCopyright is a uikon.hrh macro
+    _LIT(KSignOut, "Sign out");
+    _LIT(KSignedInAs, "Signed in as ");
 
     const TRgb KPanelTopColor()       { return TRgb(0x5C, 0x5C, 0x5C); }
     const TRgb KPanelBottomColor()    { return TRgb(0x44, 0x44, 0x44); }
@@ -71,11 +73,56 @@ void CWunderlandAccountPage::ConstructL(const CCoeControl& aParent)
     iList->SetObserver(this);
     iList->SetHeader(this);
     iList->SetTitleL(KListTitle);
-    // In TRow order
+    SetRowsL();
+    }
+
+// In TRow order
+void CWunderlandAccountPage::SetRowsL()
+    {
+    iList->Reset();
     iList->AppendL(KSettings);
     iList->AppendL(KTerms);
     iList->AppendL(KPrivacyPolicy);
     iList->AppendL(KCopyrightRow);
+    if (iUsername)
+        {
+        iList->AppendL(KSignOut);
+        }
+    }
+
+void CWunderlandAccountPage::SetSignedInL(const TDesC& aUsername)
+    {
+    HBufC* username = aUsername.AllocL();
+    const TBool wasSignedIn = (iUsername != NULL);
+    delete iUsername;
+    iUsername = username;
+    if (!wasSignedIn)
+        {
+        iButtonHighlighted = EFalse;
+        SetRowsL();             // removes the highlight and the scroll
+        iList->SetRect(Rect()); // the panel's height changed
+        }
+    iList->DrawDeferred();
+    }
+
+void CWunderlandAccountPage::SetSignedOutL()
+    {
+    delete iUsername;
+    iUsername = NULL;
+    iButtonHighlighted = EFalse;
+    SetRowsL();
+    iList->SetRect(Rect());
+    iList->DrawDeferred();
+    }
+
+TBool CWunderlandAccountPage::IsSignedIn() const
+    {
+    return iUsername != NULL;
+    }
+
+TInt CWunderlandAccountPage::FirstRow() const
+    {
+    return iUsername ? ERowSettings : ERowSignIn;
     }
 
 CWunderlandAccountPage::~CWunderlandAccountPage()
@@ -85,9 +132,11 @@ CWunderlandAccountPage::~CWunderlandAccountPage()
     delete iSubtitle;
     delete iTitleLines;
     delete iTitle;
+    delete iUsername;
     iTitleFont.Close();
     iSubtitleFont.Close();
     iButtonFont.Close();
+    iUsernameFont.Close();
     }
 
 TInt CWunderlandAccountPage::Count() const
@@ -107,6 +156,10 @@ TInt CWunderlandAccountPage::Highlighted() const
 
 void CWunderlandAccountPage::SetHighlighted(TInt aIndex)
     {
+    if (aIndex >= 0 && aIndex < FirstRow())
+        {
+        aIndex = FirstRow();   // no button when signed in
+        }
     const TBool button = (aIndex == ERowSignIn);
     iList->SetHighlighted(aIndex >= 1 ? aIndex - 1 : -1);
     if (button)
@@ -124,7 +177,7 @@ TBool CWunderlandAccountPage::MoveHighlight(TInt aDelta)
     {
     const TInt current = Highlighted();
     const TInt target = current + aDelta;
-    if (current < 0 || target < 0 || target >= Count())
+    if (current < 0 || target < FirstRow() || target >= Count())
         {
         return EFalse;
         }
@@ -176,7 +229,7 @@ void CWunderlandAccountPage::HandleControlEventL(CCoeControl* aControl, TCoeEven
 
 void CWunderlandAccountPage::HandleListHeaderTapL(const TPoint& aPos, const TRect& aRect)
     {
-    if (ButtonRect(aRect.iTl).Contains(aPos))
+    if (!iUsername && ButtonRect(aRect.iTl).Contains(aPos))
         {
         SetHighlighted(ERowSignIn);
         ReportEventL(EEventStateChanged);   // takes the focus from the tab bar
@@ -188,6 +241,7 @@ void CWunderlandAccountPage::UpdateFonts()
     iTitleFont.Update(EAknLogicalFontPrimaryFont, KTitlePercent, ETrue);
     iSubtitleFont.Update(EAknLogicalFontSecondaryFont, KSubtitlePercent, EFalse);
     iButtonFont.Update(EAknLogicalFontPrimaryFont, KButtonPercent, ETrue);
+    iUsernameFont.Update(EAknLogicalFontSecondaryFont, KSubtitlePercent, ETrue);
     }
 
 TInt CWunderlandAccountPage::TextWidth() const
@@ -246,12 +300,23 @@ TRect CWunderlandAccountPage::ButtonRect(const TPoint& aOrigin) const
 
 TInt CWunderlandAccountPage::ListHeaderHeight() const
     {
+    if (iUsername)
+        {
+        const TInt bold = iUsernameFont.Font()->HeightInPixels();
+        const TInt plain = iSubtitleFont.Font()->HeightInPixels();
+        return 2 * Px(KPanelVPad) + (bold > plain ? bold : plain);
+        }
     return ButtonRect(TPoint(0, 0)).iBr.iY + Px(KPanelVPad);
     }
 
 void CWunderlandAccountPage::DrawListHeader(CWindowGc& aGc, const TRect& aRect) const
     {
     FillGradient(aGc, aRect, KPanelTopColor(), KPanelBottomColor());
+    if (iUsername)
+        {
+        DrawSignedIn(aGc, aRect);
+        return;
+        }
     const TInt left = aRect.iTl.iX + Px(KPanelHPad);
     TInt top = aRect.iTl.iY + Px(KPanelVPad);
     DrawLines(aGc, *iTitleLines, *iTitleFont.Font(), KTitleColor(), left, TitleLineHeight(), top);
@@ -275,6 +340,32 @@ void CWunderlandAccountPage::DrawLines(CWindowGc& aGc, const CArrayFixFlat<TPtrC
         aGc.DrawText(aLines[i], TPoint(aLeft, aTop + aFont.AscentInPixels()));
         aTop += aLineHeight;
         }
+    aGc.DiscardFont();
+    }
+
+// "Signed in as " then the username in bold, on one line; a username too
+// long for the rest of it ends in an ellipsis. Both share one baseline.
+void CWunderlandAccountPage::DrawSignedIn(CWindowGc& aGc, const TRect& aRect) const
+    {
+    const CFont* plain = iSubtitleFont.Font();
+    const CFont* bold = iUsernameFont.Font();
+    const TInt ascent = Max(plain->AscentInPixels(), bold->AscentInPixels());
+    const TInt baseline = aRect.iTl.iY + Px(KPanelVPad) + ascent;
+    TInt x = aRect.iTl.iX + Px(KPanelHPad);
+    const TInt right = aRect.iTl.iX + Rect().Width() - Px(KPanelHPad);
+
+    aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
+    aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+    aGc.SetPenColor(KSubtitleColor());
+    aGc.UseFont(plain);
+    aGc.DrawText(KSignedInAs, TPoint(x, baseline));
+    aGc.DiscardFont();
+    x += plain->TextWidthInPixels(KSignedInAs);
+
+    TBuf<KMaxDrawnText> name(iUsername->Left(KMaxDrawnText));
+    AknTextUtils::ClipToFit(name, *bold, right - x);
+    aGc.UseFont(bold);
+    aGc.DrawText(name, TPoint(x, baseline));
     aGc.DiscardFont();
     }
 

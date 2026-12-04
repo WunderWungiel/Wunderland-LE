@@ -3,6 +3,7 @@
 
 #include <coecntrl.h>
 #include <badesca.h>
+#include <aknprogressdialog.h>
 #include "WunderlandApiClient.h"
 #include "WunderlandAppList.h"
 #include "WunderlandIconLoader.h"
@@ -23,6 +24,8 @@ class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
 class CWunderlandScreenshotViewer;
 class CWunderlandBrowser;
+class CWunderlandDeviceName;
+class CAknWaitDialog;
 class MWunderlandPage;
 
 // Main view: icon tab bar (Home / Categories / Search / Account) on top, the
@@ -53,7 +56,15 @@ class MWunderlandPage;
 // sign-in page full-screen (a CWunderlandFormPage) with "Sign in" / "Cancel"
 // softkeys; Cancel returns to the button. Its "Create a Wunderland account"
 // button (OK or a tap) opens the sign-up page over it, with "Sign up" /
-// "Cancel"; Cancel returns to the sign-in page. Nothing signs in or up yet.
+// "Cancel"; Cancel returns to the sign-in page. Nothing signs up yet.
+// "Sign in" sends the e-mail and password to POST /auth/token (with the
+// phone's name, CWunderlandDeviceName) under a wait note whose Cancel stops
+// it. The token and the username are kept (WunderlandAccountStore) and sent
+// with every API request from then on; the Account tab shows "Signed in as"
+// and a "Sign out" row. At start-up a kept token is checked with GET /me
+// before anything else. A token the server refuses (any 401 to a request
+// carrying it) signs the user out with a note. Sign out forgets the token at
+// once and revokes it on the server (DELETE /auth/token) in the background.
 // The Home list, the entry lists and the search results load page by page
 // (KPageSize entries) from the store API as the user scrolls, one page
 // request at a time: Home from links.latest of GET / (the store's home list,
@@ -73,7 +84,8 @@ class CWunderlandContainer : public CCoeControl, public MCoeControlObserver,
                              public MWunderlandRetryObserver,
                              public MWunderlandIconLoaderObserver,
                              public MWunderlandItemPageObserver,
-                             public MWunderlandInstallerObserver
+                             public MWunderlandInstallerObserver,
+                             public MProgressDialogCallback
     {
 public:
     static CWunderlandContainer* NewL(const TRect& aRect);
@@ -84,6 +96,8 @@ public:
     // Closes every full-screen page (the item history too) and shows the
     // Home tab with its first row highlighted.
     void GoHomeL();
+    // The sign-in page's "Sign in" softkey: signs in with its fields.
+    void SignInL();
 
 public: // from CCoeControl
     TKeyResponse OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType);
@@ -110,6 +124,8 @@ private: // from MWunderlandItemPageObserver
     void HandleItemScreenshotL(TInt aIndex);
 private: // from MWunderlandInstallerObserver
     void HandleInstallDoneL();
+private: // from MProgressDialogCallback (the sign-in wait note)
+    void DialogDismissedL(TInt aButtonId);
 private:
     CWunderlandContainer();
     void ConstructL(const TRect& aRect);
@@ -153,6 +169,19 @@ private:
         };
     void OpenLegalPageL(TLegalPage aPage);
     void OpenAccountRowL(TInt aRow);    // a CWunderlandAccountPage::TRow below the button
+    // Account
+    void LoadAccount();                 // the kept token, at start-up
+    void StartAccountRequest();         // a waiting login, logout or GET /me, if the client is idle
+    void SetSignedInL(const TDesC& aToken, const TDesC& aUsername);
+    void LoginLoadedL(const CWunderlandApiResponse& aResponse);
+    void ShowSignInFailedL(TInt aError, TInt aHttpStatus, const TDesC& aCode);
+    void MeLoadedL(const CWunderlandApiResponse& aResponse);
+    void SignOutL();                    // the Account tab's "Sign out" row
+    void ForgetAccount();               // signed out here: token, file, Account tab
+    void WipeLogin();                   // the password kept for a waiting login
+    void ShowWaitNoteL(const TDesC& aText);
+    void CloseWaitNote();
+    static void ShowNoteL(const TDesC& aText, TBool aError);   // not waiting
     // Item pages. aRow of aList: does nothing for a row without an id.
     void OpenItemL(const CWunderlandAppList& aList, TInt aRow);
     void OpenItemL(TInt aId, const TDesC& aTitle);   // on top of the history
@@ -297,6 +326,18 @@ private:
     CWunderlandApiClient* iApi;      // owned
     CWunderlandInstaller* iInstaller;   // owned
     CWunderlandBrowser* iBrowser;       // owned; the legal pages
+    CWunderlandDeviceName* iDeviceName;   // owned; device_name of the login
+    CAknWaitDialog* iWaitNote;          // owned by itself while shown; "Signing in"
+    // The account: the token the client sends (also kept in the file), NULL
+    // when signed out; the Account tab holds the username.
+    HBufC* iToken;                      // owned
+    TBool iLoginWanted;                 // a login waits for the client, with these fields
+    TBool iLoginLoading;                // the running request is the login
+    HBufC* iLoginEmail;                 // owned; while iLoginWanted
+    HBufC* iLoginPassword;              // owned; while iLoginWanted, wiped after
+    TBool iMeWanted;                    // GET /me waits for the client
+    TBool iMeLoading;                   // the running request is GET /me
+    HBufC8* iLogoutToken;               // owned; a token to revoke once the client is idle
     CWunderlandIconLoader* iHomeIcons;      // owned; icons of the Home list
     CWunderlandIconLoader* iResultsIcons;   // owned; icons of the search results
     CWunderlandIconLoader* iListIcons;      // owned; icons of iListPage

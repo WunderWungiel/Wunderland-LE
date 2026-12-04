@@ -6,7 +6,10 @@
 #include <eikon.hrh>
 #include <gdi.h>
 #include <aknnotewrappers.h>
+#include <aknwaitdialog.h>
 #include "WunderlandAccountPage.h"
+#include "WunderlandAccountStore.h"
+#include "WunderlandDeviceName.h"
 #include "WunderlandApiTypes.h"
 #include "WunderlandAppList.h"
 #include "WunderlandBrowser.h"
@@ -49,6 +52,19 @@ namespace
     const TInt KMaxDownloadName = 64;       // characters of a downloaded file's name
 
     _LIT(KNoDownload, "This item has no file to download");
+
+    // Signing in and out
+    _LIT(KSigningIn, "Signing in");
+    _LIT(KEnterEmailPassword, "Enter your e-mail address and password");
+    _LIT(KWrongCredentials, "Wrong e-mail address or password");
+    _LIT(KNotConfirmed, "Your account isn't confirmed yet. Open the link in the e-mail we sent you, then sign in.");
+    _LIT(KCheckFields, "Check your e-mail address and password");
+    _LIT(KSignInNoConnection, "Can't connect to the store. Check the connection and try again.");
+    _LIT(KSignInFailed, "Can't sign in now. Try again later.");
+    _LIT(KSignedOutByServer, "You have been signed out. Please sign in again.");
+    _LIT(KCodeInvalidCredentials, "invalid_credentials");   // error.code of POST /auth/token
+    _LIT(KCodeEmailNotConfirmed, "email_not_confirmed");
+    _LIT(KCodeInvalidParameter, "invalid_parameter");
     _LIT(KItemFileName, "item%d");          // when the URL gives no usable name
 
     // The last segment of a URL ("handynotes.sis" of .../files/handynotes.sis),
@@ -175,6 +191,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iApi = CWunderlandApiClient::NewL(*this);
     iInstaller = CWunderlandInstaller::NewL(*this);
     iBrowser = CWunderlandBrowser::NewL();
+    iDeviceName = CWunderlandDeviceName::NewL();
     iHomeIcons = CWunderlandIconLoader::NewL(*iAppList, *iApi, *this);
     iResultsIcons = CWunderlandIconLoader::NewL(iResultsPage->List(), *iApi, *this);
     iListIcons = CWunderlandIconLoader::NewL(iListPage->List(), *iApi, *this);
@@ -199,6 +216,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     UpdatePage();
 
     SetRect(aRect);   // lays out the children via SizeChanged()
+    LoadAccount();    // before any request: GET /me goes first
     // The first page loads once the app is up; its first entry then gets the
     // highlight, like Ovi Store (FocusFirstRow).
     ResetFeed(iHomeFeed);
@@ -221,6 +239,11 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
 
 CWunderlandContainer::~CWunderlandContainer()
     {
+    delete iWaitNote;    // NULLs iWaitNote; no callback after this
+    WipeLogin();
+    delete iDeviceName;
+    delete iToken;
+    delete iLogoutToken;
     delete iInstaller;   // closes its note and installer; no callback after this
     delete iBrowser;     // closes an embedded browser
     delete iDownloadUrl;
@@ -572,6 +595,7 @@ void CWunderlandContainer::LoadContentTypesL()
 // idle. A failure to start shows on the page it was for.
 void CWunderlandContainer::StartNextRequest()
     {
+    StartAccountRequest();   // first: the user waits on a note for a login
     LoadItem();
     LoadUpdate();
     if (iCategoriesWanted >= iContentTypes.Count())
@@ -620,6 +644,13 @@ void CWunderlandContainer::HandleIconLoaderReady()
 
 void CWunderlandContainer::HandleApiResponseL(CWunderlandApiResponse& aResponse)
     {
+    if (aResponse.TokenRejected() && iToken)
+        {
+        // The client has dropped the token already; a retry of what failed
+        // now goes without it.
+        ForgetAccount();
+        TRAP_IGNORE(ShowNoteL(KSignedOutByServer, EFalse));
+        }
     TRAP_IGNORE(ApiResponseL(aResponse));
     StartNextRequest();   // the client is idle again
     }
@@ -702,6 +733,23 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
                 }
             break;
             }
+        case EWunderlandApiLogin:
+            {
+            iLoginLoading = EFalse;
+            CloseWaitNote();
+            TRAPD(err, LoginLoadedL(aResponse));
+            if (err != KErrNone)
+                {
+                ShowSignInFailedL(err, aResponse.HttpStatus(), aResponse.ErrorCode());
+                }
+            break;
+            }
+        case EWunderlandApiMe:
+            iMeLoading = EFalse;
+            MeLoadedL(aResponse);
+            break;
+        case EWunderlandApiLogout:
+            break;   // signed out here already; a failure leaves the token to expire
         case EWunderlandApiFile:
             // Each loader ignores a response to a request it didn't start
             iShotIcons->HandleResponse(aResponse);
@@ -1238,8 +1286,308 @@ void CWunderlandContainer::OpenAccountRowL(TInt aRow)
         case CWunderlandAccountPage::ERowCopyright:
             OpenLegalPageL(ELegalCopyright);
             break;
+        case CWunderlandAccountPage::ERowSignOut:
+            SignOutL();
+            break;
         default:
             break;
+        }
+    }
+
+// ---------------------------------------------------------------------------
+// Account
+//
+// The login, the logout and GET /me share the one client with everything
+// else; StartAccountRequest() starts them before any other waiting request.
+
+// A token kept from an earlier run: signed in at once with the kept
+// username, then GET /me checks the token (a 401 signs out, see
+// HandleApiResponseL) and keeps it alive on the server. Offline the user
+// stays signed in.
+void CWunderlandContainer::LoadAccount()
+    {
+    TBuf<KWunderlandMaxToken> token;
+    TBuf<KWunderlandMaxAccountName> username;
+    RFs& fs = iEikonEnv->FsSession();
+    const TInt err = WunderlandAccountStore::Load(fs, token, username);
+    if (err == KErrCorrupt)
+        {
+        WunderlandAccountStore::Forget(fs);
+        }
+    if (err != KErrNone)
+        {
+        return;
+        }
+    TRAPD(setErr, SetSignedInL(token, username));
+    token.FillZ();
+    if (setErr != KErrNone)
+        {
+        ForgetAccount();   // out of memory: start signed out, nothing half set
+        return;
+        }
+    iMeWanted = ETrue;
+    }
+
+// The client's token, iToken and the Account tab. On a leave the caller
+// calls ForgetAccount(), so nothing stays half set.
+void CWunderlandContainer::SetSignedInL(const TDesC& aToken, const TDesC& aUsername)
+    {
+    HBufC* copy = aToken.AllocLC();
+    iAccountPage->SetSignedInL(aUsername);
+    iApi->SetTokenL(aToken);
+    CleanupStack::Pop(copy);
+    if (iToken)
+        {
+        iToken->Des().FillZ();
+        delete iToken;
+        }
+    iToken = copy;
+    }
+
+void CWunderlandContainer::StartAccountRequest()
+    {
+    if (!iApi->IsBusy() && iLoginWanted)
+        {
+        iLoginWanted = EFalse;
+        TRAPD(err, iApi->StartLoginL(*iLoginEmail, *iLoginPassword, iDeviceName->Name()));
+        WipeLogin();
+        if (err == KErrNone)
+            {
+            iLoginLoading = ETrue;
+            }
+        else
+            {
+            CloseWaitNote();
+            TRAP_IGNORE(ShowSignInFailedL(err, 0, KNullDesC));
+            }
+        }
+    if (!iApi->IsBusy() && iLogoutToken)
+        {
+        TRAP_IGNORE(iApi->StartLogoutL(*iLogoutToken));   // a failure leaves the token to expire
+        iLogoutToken->Des().FillZ();
+        delete iLogoutToken;
+        iLogoutToken = NULL;
+        }
+    if (!iApi->IsBusy() && iMeWanted)
+        {
+        iMeWanted = EFalse;
+        if (iToken)
+            {
+            TRAPD(err, iApi->StartMeL());
+            iMeLoading = (err == KErrNone);
+            }
+        }
+    }
+
+// The "Sign in" softkey of the sign-in page. Both fields are needed; the
+// server checks the rest. The wait note stays until the answer.
+void CWunderlandContainer::SignInL()
+    {
+    if (iOverlay != EOverlaySignIn || iLoginWanted || iLoginLoading || iToken)
+        {
+        return;
+        }
+    TBuf<KWunderlandMaxEmail> email;
+    TBuf<KWunderlandMaxPassword> password;
+    iSignInPage->GetFieldText(CWunderlandFormPage::ESignInEmail, email);
+    iSignInPage->GetFieldText(CWunderlandFormPage::ESignInPassword, password);
+    email.Trim();   // the server trims it too
+    if (email.Length() == 0 || password.Length() == 0)
+        {
+        password.FillZ();
+        ShowNoteL(KEnterEmailPassword, EFalse);
+        return;
+        }
+    HBufC* emailCopy = email.AllocLC();
+    HBufC* passwordCopy = password.AllocL();
+    password.FillZ();
+    CleanupStack::Pop(emailCopy);
+    WipeLogin();
+    iLoginEmail = emailCopy;
+    iLoginPassword = passwordCopy;
+    iLoginWanted = ETrue;
+    TRAPD(err, ShowWaitNoteL(KSigningIn));
+    if (err != KErrNone)
+        {
+        WipeLogin();
+        iLoginWanted = EFalse;
+        User::Leave(err);
+        }
+    StartNextRequest();
+    }
+
+// Signed in: the client sends the token from now on, the file keeps it for
+// the next run (if it can't be written, only this run is signed in), and
+// the sign-in page closes onto the Account tab.
+void CWunderlandContainer::LoginLoadedL(const CWunderlandApiResponse& aResponse)
+    {
+    User::LeaveIfError(aResponse.Error());
+    const TWunderlandLogin login(aResponse.Data());
+    const TDesC& token = login.Token();
+    const TDesC& username = login.User().Username();
+    if (token.Length() == 0 || token.Length() > KWunderlandMaxToken)
+        {
+        User::Leave(KErrCorrupt);
+        }
+    TPtrC shown(username.Left(KWunderlandMaxAccountName));
+    TRAPD(err, SetSignedInL(token, shown));
+    if (err != KErrNone)
+        {
+        ForgetAccount();
+        User::Leave(err);
+        }
+    TRAP_IGNORE(WunderlandAccountStore::SaveL(iEikonEnv->FsSession(), token, shown));
+    CloseSignUpL();   // not open: the note kept the user on the sign-in page
+    CloseSignInL();   // highlights the Account tab's first row
+    }
+
+// The fields stay as they are, for another try.
+void CWunderlandContainer::ShowSignInFailedL(TInt aError, TInt aHttpStatus, const TDesC& aCode)
+    {
+    if (aError == KErrCancel)
+        {
+        return;   // the user cancelled the access point prompt
+        }
+    const TDesC* text = &KSignInFailed();
+    if (aCode == KCodeInvalidCredentials)
+        {
+        text = &KWrongCredentials();
+        }
+    else if (aCode == KCodeEmailNotConfirmed)
+        {
+        text = &KNotConfirmed();
+        }
+    else if (aCode == KCodeInvalidParameter)
+        {
+        text = &KCheckFields();
+        }
+    else if (aHttpStatus == 0 && aError != KErrNoMemory)
+        {
+        text = &KSignInNoConnection();   // no answer at all
+        }
+    ShowNoteL(*text, ETrue);
+    }
+
+// Keeps the username up to date (it may have changed on the web). A failure
+// changes nothing; a refused token was handled in HandleApiResponseL.
+void CWunderlandContainer::MeLoadedL(const CWunderlandApiResponse& aResponse)
+    {
+    if (aResponse.Error() != KErrNone || !iToken)
+        {
+        return;
+        }
+    const TWunderlandUser user(aResponse.Data());
+    TPtrC username(user.Username().Left(KWunderlandMaxAccountName));
+    if (username.Length() == 0)
+        {
+        return;
+        }
+    TRAP_IGNORE(WunderlandAccountStore::SaveL(iEikonEnv->FsSession(), *iToken, username));
+    iAccountPage->SetSignedInL(username);
+    }
+
+// Signed out here at once; the server forgets the token when the client
+// gets to it (offline it simply expires there after 90 days).
+void CWunderlandContainer::SignOutL()
+    {
+    if (!iToken)
+        {
+        return;
+        }
+    HBufC8* logout = HBufC8::NewL(iToken->Length());
+    logout->Des().Copy(*iToken);   // ASCII
+    delete iLogoutToken;
+    iLogoutToken = logout;
+    ForgetAccount();
+    iAccountPage->SetHighlighted(CWunderlandAccountPage::ERowSignIn);
+    StartNextRequest();
+    }
+
+void CWunderlandContainer::ForgetAccount()
+    {
+    TRAP_IGNORE(iApi->SetTokenL(KNullDesC));   // can't fail: no allocation for an empty token
+    WunderlandAccountStore::Forget(iEikonEnv->FsSession());
+    if (iToken)
+        {
+        iToken->Des().FillZ();
+        delete iToken;
+        iToken = NULL;
+        }
+    iMeWanted = EFalse;
+    TRAP_IGNORE(iAccountPage->SetSignedOutL());
+    }
+
+void CWunderlandContainer::WipeLogin()
+    {
+    if (iLoginPassword)
+        {
+        iLoginPassword->Des().FillZ();
+        delete iLoginPassword;
+        iLoginPassword = NULL;
+        }
+    delete iLoginEmail;
+    iLoginEmail = NULL;
+    }
+
+void CWunderlandContainer::ShowWaitNoteL(const TDesC& aText)
+    {
+    if (iWaitNote)
+        {
+        return;
+        }
+    iWaitNote = new (ELeave) CAknWaitDialog(reinterpret_cast<CEikDialog**>(&iWaitNote), ETrue);
+    iWaitNote->PrepareLC(R_WUNDERLAND_WAIT_NOTE);
+    iWaitNote->SetTextL(aText);
+    iWaitNote->SetCallback(this);
+    iWaitNote->RunLD();   // not a waiting dialog: returns at once
+    }
+
+// Closes the note without DialogDismissedL acting on it.
+void CWunderlandContainer::CloseWaitNote()
+    {
+    if (iWaitNote)
+        {
+        iWaitNote->SetCallback(NULL);
+        TRAPD(err, iWaitNote->ProcessFinishedL());
+        if (err != KErrNone)
+            {
+            delete iWaitNote;   // NULLs iWaitNote
+            }
+        }
+    }
+
+// Cancel on the wait note: the login is dropped, whether it waits for the
+// client or is already on the way.
+void CWunderlandContainer::DialogDismissedL(TInt aButtonId)
+    {
+    if (aButtonId != EAknSoftkeyCancel)
+        {
+        return;
+        }
+    if (iLoginWanted)
+        {
+        iLoginWanted = EFalse;
+        WipeLogin();
+        }
+    if (iLoginLoading)
+        {
+        iLoginLoading = EFalse;
+        iApi->CancelRequest();   // the running request is the login
+        StartNextRequest();
+        }
+    }
+
+void CWunderlandContainer::ShowNoteL(const TDesC& aText, TBool aError)
+    {
+    if (aError)
+        {
+        CAknErrorNote* note = new (ELeave) CAknErrorNote(EFalse);
+        note->ExecuteLD(aText);
+        }
+    else
+        {
+        CAknInformationNote* note = new (ELeave) CAknInformationNote(EFalse);
+        note->ExecuteLD(aText);
         }
     }
 

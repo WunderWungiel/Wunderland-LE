@@ -26,6 +26,8 @@ namespace
     _LIT8(KPathClients, "/clients");
     _LIT8(KPathLegacy, "/legacy/");
     _LIT8(KPathUpdates, "/updates");
+    _LIT8(KPathAuthToken, "/auth/token");
+    _LIT8(KPathMe, "/me");
     _LIT8(KSlash, "/");
 
     // Query parameters
@@ -68,6 +70,20 @@ namespace
     _LIT8(KUpdatesEndWithPlatform, "\"}");
     _LIT8(KUpdatesEnd, "]}");
     _LIT8(KComma, ",");
+
+    // POST /auth/token body: {"device_name":"...","email":"...","password":"..."}
+    _LIT8(KLoginDeviceName, "{\"device_name\":\"");
+    _LIT8(KLoginEmailNext, "\",\"email\":\"");
+    _LIT8(KLoginEmailFirst, "{\"email\":\"");
+    _LIT8(KLoginPassword, "\",\"password\":\"");
+    _LIT8(KLoginEnd, "\"}");
+    _LIT8(KEmptyObject, "{}");   // DELETE /auth/token has no body; the POST carrying it sends an empty object
+
+    // Account token and method override
+    _LIT8(KBearer, "Bearer ");
+    _LIT8(KMethodOverride, "X-HTTP-Method-Override");
+    _LIT8(KMethodDelete, "DELETE");
+    _LIT8(KRawSeparator, "\n");   // only used between several values of one field
     _LIT8(KUidFormat, "%08X");
     _LIT8(KEscapeFormat, "\\u%04x");
 
@@ -79,6 +95,8 @@ namespace
     const TInt KMaxIds = 50;
     const TInt KMaxInstalled = 100;
     const TInt KMaxVersionLength = 64;
+    const TInt KMaxDeviceName = 64;     // the API's limit, after trimming
+    const TInt KInitialTokenSize = 64;  // tokens are ~43 characters
 
     void GrowL(RBuf8& aBuf, TInt aExtra)
         {
@@ -98,6 +116,13 @@ namespace
         {
         GrowL(aBuf, aText.Length());
         aBuf.Append(aText);
+        }
+
+    // Copies aText into aBuf, growing it if needed.
+    void CopyToL(RBuf8& aBuf, const TDesC8& aText)
+        {
+        aBuf.Zero();
+        AppendToL(aBuf, aText);
         }
 
     // RFC 3986 unreserved characters stay as they are; everything else is %XX.
@@ -196,6 +221,11 @@ const TDesC& CWunderlandApiResponse::ErrorParameter() const
     return details ? details->MemberString(KKeyParameter) : KNullDesC();
     }
 
+TBool CWunderlandApiResponse::TokenRejected() const
+    {
+    return iTokenRejected;
+    }
+
 const CWunderlandJsonValue* CWunderlandApiResponse::Data() const
     {
     return (iError == KErrNone && iRoot) ? iRoot->Member(KKeyData) : NULL;
@@ -255,6 +285,8 @@ void CWunderlandApiClient::ConstructL()
     iUrl.CreateL(KInitialUrlSize);
     iRequestBody.CreateL(KInitialUrlSize);
     iResponseBody.CreateL(KInitialBodySize);
+    iToken.CreateL(KInitialTokenSize);
+    iSentToken.CreateL(KInitialTokenSize);
     iSession.OpenL();
     iSessionOpen = ETrue;
     }
@@ -273,6 +305,8 @@ CWunderlandApiClient::~CWunderlandApiClient()
     iUrl.Close();
     iRequestBody.Close();
     iResponseBody.Close();
+    iToken.Close();
+    iSentToken.Close();
     delete iResponse;
     }
 
@@ -281,6 +315,21 @@ void CWunderlandApiClient::SetBaseUrlL(const TDesC8& aBaseUrl)
     HBufC8* url = aBaseUrl.AllocL();
     delete iBaseUrl;
     iBaseUrl = url;
+    }
+
+// Tokens are ASCII; Copy() keeps the low byte of each character.
+void CWunderlandApiClient::SetTokenL(const TDesC& aToken)
+    {
+    if (aToken.Length() > iToken.MaxLength())
+        {
+        iToken.ReAllocL(aToken.Length());
+        }
+    iToken.Copy(aToken);
+    }
+
+TBool CWunderlandApiClient::HasToken() const
+    {
+    return iToken.Length() > 0;
     }
 
 TBool CWunderlandApiClient::IsBusy() const
@@ -512,6 +561,64 @@ void CWunderlandApiClient::StartUpdatesL(const TDesC& aPlatform,
     SendL();
     }
 
+void CWunderlandApiClient::StartLoginL(const TDesC& aEmail, const TDesC& aPassword,
+                                       const TDesC& aDeviceName)
+    {
+    BeginRequestL(EWunderlandApiLogin, KPathAuthToken);
+    SetRequestTokenL(KNullDesC8);   // an old token would only get the same 401
+    iPost = ETrue;
+
+    TPtrC deviceName(aDeviceName.Left(KMaxDeviceName));
+    if (deviceName.Length() > 0)
+        {
+        AppendToL(iRequestBody, KLoginDeviceName);
+        HBufC8* name = CnvUtfConverter::ConvertFromUnicodeToUtf8L(deviceName);
+        CleanupStack::PushL(name);
+        AppendJsonStringL(iRequestBody, *name);
+        CleanupStack::PopAndDestroy(name);
+        AppendToL(iRequestBody, KLoginEmailNext);
+        }
+    else
+        {
+        AppendToL(iRequestBody, KLoginEmailFirst);
+        }
+    HBufC8* email = CnvUtfConverter::ConvertFromUnicodeToUtf8L(aEmail);
+    CleanupStack::PushL(email);
+    AppendJsonStringL(iRequestBody, *email);
+    CleanupStack::PopAndDestroy(email);
+    AppendToL(iRequestBody, KLoginPassword);
+    HBufC8* password = CnvUtfConverter::ConvertFromUnicodeToUtf8L(aPassword);
+    CleanupStack::PushL(password);
+    AppendJsonStringL(iRequestBody, *password);
+    password->Des().FillZ();   // no copy of the password left in freed memory
+    CleanupStack::PopAndDestroy(password);
+    AppendToL(iRequestBody, KLoginEnd);
+    SendL();
+    }
+
+void CWunderlandApiClient::StartLogoutL(const TDesC8& aToken)
+    {
+    if (aToken.Length() == 0)
+        {
+        User::Leave(KErrArgument);
+        }
+    BeginRequestL(EWunderlandApiLogout, KPathAuthToken);
+    SetRequestTokenL(aToken);
+    iPost = ETrue;
+    iDeleteOverride = ETrue;   // some proxies drop DELETE; the API accepts the override
+    AppendToL(iRequestBody, KEmptyObject);
+    SendL();
+    }
+
+void CWunderlandApiClient::StartMeL()
+    {
+    if (!HasToken())
+        {
+        User::Leave(KErrNotReady);
+        }
+    StartSimpleL(EWunderlandApiMe, KPathMe);
+    }
+
 void CWunderlandApiClient::StartFileL(const TDesC& aUrl)
     {
     StartUrlL(aUrl, EWunderlandApiFile);
@@ -529,9 +636,12 @@ void CWunderlandApiClient::StartUrlL(const TDesC& aUrl, TWunderlandApiRequest aR
         }
     PrepareResponseL(aRequest);
     iPost = EFalse;
+    iDeleteOverride = EFalse;
     iFile = (aRequest == EWunderlandApiFile);
     iUrl.Zero();
     iRequestBody.Zero();
+    // A file (an icon, a screenshot) needs no account and may be hosted elsewhere
+    SetRequestTokenL(iFile ? KNullDesC8() : static_cast<const TDesC8&>(iToken));
     // The API's URLs are ASCII; UTF-8 keeps anything else intact.
     HBufC8* url = CnvUtfConverter::ConvertFromUnicodeToUtf8L(aUrl);
     CleanupStack::PushL(url);
@@ -558,11 +668,18 @@ void CWunderlandApiClient::BeginRequestL(TWunderlandApiRequest aRequest, const T
         }
     PrepareResponseL(aRequest);
     iPost = EFalse;
+    iDeleteOverride = EFalse;
     iFile = EFalse;
     iUrl.Zero();
     iRequestBody.Zero();
+    SetRequestTokenL(iToken);
     AppendL(*iBaseUrl);
     AppendL(aPath);
+    }
+
+void CWunderlandApiClient::SetRequestTokenL(const TDesC8& aToken)
+    {
+    CopyToL(iSentToken, aToken);
     }
 
 void CWunderlandApiClient::PrepareResponseL(TWunderlandApiRequest aRequest)
@@ -686,9 +803,25 @@ void CWunderlandApiClient::SubmitL()
     RHTTPHeaders headers = iTransaction.Request().GetHeaderCollection();
     SetHeaderL(headers, HTTP::EUserAgent, KUserAgent);
     SetHeaderL(headers, HTTP::EAccept, iFile ? KAcceptAny() : KAcceptJson());
+    if (iSentToken.Length() > 0)
+        {
+        HBufC8* value = HBufC8::NewLC(KBearer().Length() + iSentToken.Length());
+        TPtr8 ptr(value->Des());
+        ptr.Copy(KBearer);
+        ptr.Append(iSentToken);
+        SetRawHeaderL(headers, pool.StringF(HTTP::EAuthorization, RHTTPSession::GetTable()), *value);
+        CleanupStack::PopAndDestroy(value);
+        }
     if (iPost)
         {
         SetHeaderL(headers, HTTP::EContentType, KContentTypeJson);
+        if (iDeleteOverride)
+            {
+            RStringF name = pool.OpenFStringL(KMethodOverride);
+            CleanupClosePushL(name);
+            SetRawHeaderL(headers, name, KMethodDelete);
+            CleanupStack::PopAndDestroy(&name);
+            }
         iTransaction.Request().SetBody(*this);
         }
 
@@ -707,6 +840,11 @@ void CWunderlandApiClient::SetHeaderL(RHTTPHeaders aHeaders, TInt aField, const 
     CleanupClosePushL(value);
     aHeaders.SetFieldL(pool.StringF(aField, RHTTPSession::GetTable()), THTTPHdrVal(value));
     CleanupStack::PopAndDestroy(&value);
+    }
+
+void CWunderlandApiClient::SetRawHeaderL(RHTTPHeaders aHeaders, RStringF aField, const TDesC8& aValue)
+    {
+    aHeaders.SetRawFieldL(aField, aValue, KRawSeparator);
     }
 
 void CWunderlandApiClient::AppendBodyL(const TDesC8& aData)
@@ -881,6 +1019,10 @@ void CWunderlandApiClient::NotifyObserver()
             {
             error = KErrArgument;
             }
+        else if (iHttpStatus == 401 || iHttpStatus == 403)
+            {
+            error = KErrAccessDenied;
+            }
         else if (iHttpStatus == 503)
             {
             error = KErrServerBusy;
@@ -891,6 +1033,22 @@ void CWunderlandApiClient::NotifyObserver()
             }
         }
     response->iError = error;
+
+    // Our token was refused (unknown, expired, revoked): every request with
+    // it would get the same 401, public ones too. Not a token passed in for
+    // a logout that the caller has already forgotten.
+    if (iHttpStatus == 401 && iSentToken.Length() > 0 && iSentToken == iToken)
+        {
+        iToken.Zero();
+        response->iTokenRejected = ETrue;
+        }
+    iSentToken.FillZ();
+    iSentToken.Zero();
+    if (iPost)
+        {
+        iRequestBody.FillZ();   // the login's password
+        iRequestBody.Zero();
+        }
 
     iResponseBody.Zero();
     if (iResponseBody.MaxLength() > KShrinkBodyAbove)

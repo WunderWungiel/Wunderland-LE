@@ -72,6 +72,9 @@ public:
     // Empties the password, removes the highlight, scrolls to the top. The
     // other fields keep their text.
     void Reset();
+    // The text of field row aRow (a TSignInRow or TSignUpRow), cut to
+    // aText's MaxLength(); empty for a row that isn't a field.
+    void GetFieldText(TInt aRow, TDes& aText) const;
 
 public: // from MWunderlandPage
     TInt Count() const;

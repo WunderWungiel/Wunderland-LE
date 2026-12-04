@@ -305,6 +305,28 @@ void CWunderlandFormPage::Reset()
     DrawDeferred();
     }
 
+void CWunderlandFormPage::GetFieldText(TInt aRow, TDes& aText) const
+    {
+    aText.Zero();
+    if (aRow < 0 || aRow >= Count())
+        {
+        return;
+        }
+    const TItem& item = RowItem(aRow);
+    if (item.iEdwin)
+        {
+        // The edwins' own limits (KWunderlandMaxEmail, ...) fit the callers' buffers
+        if (item.iEdwin->TextLength() <= aText.MaxLength())
+            {
+            item.iEdwin->GetText(aText);
+            }
+        }
+    else if (item.iSecret)
+        {
+        aText.Copy(item.iSecret->Buffer().Left(aText.MaxLength()));
+        }
+    }
+
 TInt CWunderlandFormPage::Count() const
     {
     return iRows.Count();

@@ -41,7 +41,7 @@ RESOURCE CBA r_wunderland_softkeys_storemenu_back
         };
     }
 
-// Sign-in page: Sign in (nothing yet) / Cancel (closes it)
+// Sign-in page: Sign in (POST /auth/token) / Cancel (closes it)
 RESOURCE CBA r_wunderland_softkeys_signin_cancel
     {
     buttons =
@@ -83,6 +83,28 @@ RESOURCE DIALOG r_wunderland_download_note
                 {
                 layout = EProgressLayout;
                 singular_label = "Downloading";
+                };
+            }
+        };
+    }
+
+// "Signing in" (CWunderlandContainer); the text is set from code. Cancel
+// stops the login.
+RESOURCE DIALOG r_wunderland_wait_note
+    {
+    flags = EAknWaitNoteFlags;
+    buttons = R_AVKON_SOFTKEYS_CANCEL;
+    items =
+        {
+        DLG_LINE
+            {
+            type = EAknCtNote;
+            id = EWunderlandWaitNote;
+            control = AVKON_NOTE
+                {
+                layout = EWaitLayout;
+                singular_label = "Signing in";
+                animation = R_QGN_GRAF_WAIT_BAR_ANIM;
                 };
             }
         };

@@ -23,7 +23,9 @@ two-phase construction, descriptors, active objects). General C++ knowledge is o
    - Release builds use the **oldest** S60 SDK (S60 3rd Ed. MR / 9.1) with GCCE. Binaries built with
      the Symbian^3 (Qt SDK) SDK link to newer avkon ordinals and won't load on S60 3rd/5th phones. Use
      that SDK only as a compile check (`build.bat sbs`).
-   - The app ships as an **unsigned** SIS: **user capabilities only** (e.g. `NetworkServices`, `ReadUserData`).
+   - The app ships as an **unsigned** SIS for phones with a patched installer, which grants any
+     capability the MMP declares. It declares `NetworkServices` and `ReadDeviceData` (the
+     phone's model for sign-in). Keep the list short and say in the MMP why each one is there.
    - Test devices: Nokia N95 (9.2, 240x320, non-touch), Nokia E52 (9.3, 320x240 landscape,
      non-touch), Samsung Omnia HD (9.4, 360x640, touch). Layouts must handle portrait, landscape and
      touch (`HandleResourceChangeL` / `KEikDynamicLayoutVariantSwitch`).
