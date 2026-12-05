@@ -131,10 +131,10 @@ RESOURCE DIALOG r_wunderland_confirm_query
 
 RESOURCE LOCALISABLE_APP_INFO r_wunderland_localisable_app_info
     {
-    short_caption = "WunderlandLE";
+    short_caption = "Wunderland";
     caption_and_icon = CAPTION_AND_ICON_INFO
         {
-        caption         = "WunderlandLE";
+        caption         = "Wunderland";
         number_of_icons = 1;
         // Backslashes must be doubled in rcomp strings: "\r" would become a carriage return.
         icon_file       = "\\resource\\apps\\WunderlandLE_0xE4F76EAD.mif";
