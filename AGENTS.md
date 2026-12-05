@@ -39,7 +39,13 @@ with typed views in `inc/WunderlandApiTypes.h`.
   def from the Symbian Foundation sources); build.bat copies it into the SDK, and the Qt SDK
   doesn't have it either. If the silent install can't start or fails (the installer then
   shows its own error), or the file isn't a SIS, the system installer opens embedded through
-  `CDocumentHandler` (`CWunderlandInstaller`). Once it's over the file is deleted and the
+  `CDocumentHandler` (`CWunderlandInstaller`). On Belle (808 PureView, FP2) every store package
+  tried (6 apps) ends in -46 (`KErrPermissionDenied`), so there it's always the installer with questions.
+  Ruled out on 2026-12-05: TrustedUI (held), file handle vs path (`SilentInstall` by name, as SIStore
+  does), the whole `TInstallOptions` vs without `iUpgradeData`, and SIStore's capabilities
+  (+WriteDeviceData, ReadUserData, WriteUserData, UserEnvironment). Likely cause, unproven: the
+  packages' signatures expired (Nokia / Symbian Signed, 2016-2017) and a silent install can't accept
+  that; a test with the phone's date set back would tell. Once it's over the file is deleted and the
   install state is read again. The description shows five lines; only when it's cut does ">>" show and the description
   take the highlight: OK or a tap opens the whole text (`CWunderlandDescriptionPage`, over the item page
   like the screenshot viewer: the item's name as header, a "Description" heading, a white box; line
