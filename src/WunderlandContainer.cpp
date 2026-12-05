@@ -105,6 +105,34 @@ namespace
             aName.Zero();   // no name, only an extension (or "..")
             }
         }
+
+    // aText's length in UTF-8, as the store counts a password's.
+    TInt Utf8Length(const TDesC& aText)
+        {
+        TInt bytes = 0;
+        const TInt length = aText.Length();
+        for (TInt i = 0; i < length; ++i)
+            {
+            const TUint c = aText[i];
+            if (c < 0x80)
+                {
+                bytes += 1;
+                }
+            else if (c < 0x800)
+                {
+                bytes += 2;
+                }
+            else if (c >= 0xD800 && c <= 0xDFFF)
+                {
+                bytes += 2;   // half of a surrogate pair, 4 bytes in all
+                }
+            else
+                {
+                bytes += 3;
+                }
+            }
+        return bytes;
+        }
     }
 
 CWunderlandContainer* CWunderlandContainer::NewL(const TRect& aRect)
@@ -1401,7 +1429,9 @@ void CWunderlandContainer::StartAccountRequest()
     }
 
 // The "Sign in" softkey of the sign-in page. Both fields are needed; the
-// server checks the rest. The wait note stays until the answer.
+// server checks the rest. A password over the store's 72 bytes can't be
+// anyone's: the server would answer invalid_credentials, so we say so
+// without asking. The wait note stays until the answer.
 void CWunderlandContainer::SignInL()
     {
     if (iOverlay != EOverlaySignIn || iLoginWanted || iLoginLoading || iToken)
@@ -1417,6 +1447,12 @@ void CWunderlandContainer::SignInL()
         {
         password.FillZ();
         ShowNoteL(KEnterEmailPassword, EFalse);
+        return;
+        }
+    if (Utf8Length(password) > KWunderlandMaxPasswordBytes)
+        {
+        password.FillZ();
+        ShowNoteL(KWrongCredentials, ETrue);
         return;
         }
     HBufC* emailCopy = email.AllocLC();

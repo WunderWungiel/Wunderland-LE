@@ -186,7 +186,8 @@ void CWunderlandFormPage::AddFieldL(TInt aField, const TDesC& aLabel, TInt aGap)
     }
 
 // A username or an e-mail address: lower case first, no predictive text,
-// Latin letters. The user can still switch case and to numbers. The e-mail
+// Latin letters, ASCII only (the store takes nothing else in either). The
+// user can still switch case and to numbers. The e-mail
 // field has the e-mail special characters (@ first) on the * key. The rest
 // of the set-up needs the edwin's text view, made when it is activated: see
 // ActivateL().
@@ -194,7 +195,8 @@ void CWunderlandFormPage::ConstructEdwinL(CEikEdwin& aEdwin, TInt aField)
     {
     aEdwin.SetContainerWindowL(*this);
     aEdwin.ConstructL(CEikEdwin::ENoLineOrParaBreaks | CEikEdwin::ENoAutoSelection
-                      | CEikEdwin::EJustAutoCurEnd | CEikEdwin::ENoWrap,
+                      | CEikEdwin::EJustAutoCurEnd | CEikEdwin::ENoWrap
+                      | CEikEdwin::EOnlyASCIIChars,
                       0, aField == EFieldEmail ? KWunderlandMaxEmail : KWunderlandMaxUsername, 1);
     aEdwin.SetAknEditorCase(EAknEditorLowerCase);
     aEdwin.SetAknEditorPermittedCaseModes(EAknEditorAllCaseModes);

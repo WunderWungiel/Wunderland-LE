@@ -4,7 +4,7 @@
 #include <coecntrl.h>
 #include <gdi.h>
 
-const TInt KWunderlandMaxQuery = 64;   // characters in a search query
+const TInt KWunderlandMaxQuery = 100;  // the API's limit for q (1 to 100 characters after trimming)
 
 class CEikEdwin;
 class CFont;

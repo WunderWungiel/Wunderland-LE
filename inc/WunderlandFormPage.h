@@ -12,9 +12,13 @@ class CEikSecretEditor;
 class CFont;
 class CWindowGc;
 
-const TInt KWunderlandMaxEmail = 100;     // characters in the e-mail field
-const TInt KWunderlandMaxUsername = 32;   // characters in the username field
+// The store's rules (Wunderland-Store wunderland/accounts.py): a username is
+// 7 or more ASCII letters and digits, an e-mail address is ASCII, a password
+// is at most 72 bytes in UTF-8. The store sets no maximum for the first two.
+const TInt KWunderlandMaxEmail = 254;     // the longest address mail can carry (RFC 5321)
+const TInt KWunderlandMaxUsername = 64;   // as long as the Account tab shows (KWunderlandMaxAccountName)
 const TInt KWunderlandMaxPassword = 32;   // the secret editor's own limit (EMaxSecEdBufLength)
+const TInt KWunderlandMaxPasswordBytes = 72;   // the store's limit, in UTF-8 (bcrypt ignores the rest)
 
 // A full-screen account form: a light grey header bar with the form's title,
 // then on the page's grey a column of items (TForm picks which):
