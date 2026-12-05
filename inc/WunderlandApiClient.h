@@ -22,6 +22,7 @@ enum TWunderlandApiRequest
     EWunderlandApiContent,        // GET /content/{id}
     EWunderlandApiRelated,        // GET /content/{id}/related
     EWunderlandApiRating,         // GET /content/{id}/rating
+    EWunderlandApiRate,           // PUT /content/{id}/rating (sent as POST + X-HTTP-Method-Override)
     EWunderlandApiNewsList,       // GET /news
     EWunderlandApiNews,           // GET /news/{id}
     EWunderlandApiClients,        // GET /clients
@@ -180,6 +181,10 @@ public:
     void StartContentL(TInt aId);
     void StartRelatedL(TInt aId, const TDesC& aPlatform, TInt aLimit = 0);
     void StartRatingL(TInt aId);
+    // Rate an item 1-5 stars (else KErrArgument), or change the user's
+    // rating; KErrNotReady without a token. The answer is the item's rating
+    // as GET /content/{id}/rating gives it, the new one included.
+    void StartRateL(TInt aId, TInt aStars);
     void StartNewsListL(TInt aPage = 0, TInt aPerPage = 0);
     void StartNewsL(TInt aId);
     void StartClientsL();
@@ -282,7 +287,7 @@ private:
     RBuf8 iRequestBody;             // POST body, empty for GET
     RBuf8 iResponseBody;
     TBool iPost;
-    TBool iDeleteOverride;          // POST with X-HTTP-Method-Override: DELETE
+    TPtrC8 iMethodOverride;         // POST with X-HTTP-Method-Override: this; empty: none
     RBuf8 iToken;                   // the account token; empty: none
     RBuf8 iSentToken;               // the token the current request carries; empty: none
     TBool iFile;                    // EWunderlandApiFile: keep the body raw

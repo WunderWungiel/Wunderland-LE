@@ -26,6 +26,7 @@ namespace
     _LIT8(KKeyId, "id");
     _LIT8(KKeyInstalledVersion, "installed_version");
     _LIT8(KKeyLinks, "links");
+    _LIT8(KKeyMine, "mine");
     _LIT8(KKeyName, "name");
     _LIT8(KKeyPage, "page");
     _LIT8(KKeyParentId, "parent_id");
@@ -241,6 +242,12 @@ TInt TWunderlandRating::AverageHalfStars() const
 TInt TWunderlandRating::Count() const     { return Int(iJson, KKeyCount); }
 TInt TWunderlandRating::Rounded() const   { return Int(iJson, KKeyRounded); }
 TInt TWunderlandRating::ContentId() const { return Int(iJson, KKeyContentId); }
+
+TInt TWunderlandRating::Mine() const
+    {
+    const TInt mine = Int(iJson, KKeyMine);   // null: 0
+    return (mine >= 1 && mine <= 5) ? mine : 0;
+    }
 
 TInt TWunderlandRating::Distribution(TInt aStars) const
     {

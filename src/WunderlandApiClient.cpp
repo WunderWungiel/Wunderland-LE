@@ -88,12 +88,17 @@ namespace
     // POST /auth/password-reset body: {"email":"..."}
     _LIT8(KResetEmail, "{\"email\":\"");
     _LIT8(KResetEnd, "\"}");
+    // PUT /content/{id}/rating body: {"rating":4}
+    _LIT8(KRateBegin, "{\"rating\":");
+    _LIT8(KRateEnd, "}");
+    const TInt KMaxStars = 5;
     _LIT8(KEmptyObject, "{}");   // DELETE /auth/token has no body; the POST carrying it sends an empty object
 
     // Account token and method override
     _LIT8(KBearer, "Bearer ");
     _LIT8(KMethodOverride, "X-HTTP-Method-Override");
     _LIT8(KMethodDelete, "DELETE");
+    _LIT8(KMethodPut, "PUT");
     _LIT(KCodeInvalidToken, "invalid_token");   // error.code of a refused token
     _LIT8(KRawSeparator, "\n");   // only used between several values of one field
     _LIT8(KUidFormat, "%08X");
@@ -499,6 +504,29 @@ void CWunderlandApiClient::StartRatingL(TInt aId)
     SendL();
     }
 
+void CWunderlandApiClient::StartRateL(TInt aId, TInt aStars)
+    {
+    if (aStars < 1 || aStars > KMaxStars)
+        {
+        User::Leave(KErrArgument);   // the server would answer 400 invalid_parameter
+        }
+    if (!HasToken())
+        {
+        User::Leave(KErrNotReady);   // the server would answer 401 unauthorized
+        }
+    BeginRequestL(EWunderlandApiRate, KPathContentItem);
+    AppendIntL(aId);
+    AppendL(KPathRating);
+    iPost = ETrue;
+    iMethodOverride.Set(KMethodPut);   // as for the logout: some proxies drop PUT
+    AppendToL(iRequestBody, KRateBegin);
+    TBuf8<1> stars;
+    stars.Append(TChar('0' + aStars));
+    AppendToL(iRequestBody, stars);
+    AppendToL(iRequestBody, KRateEnd);
+    SendL();
+    }
+
 void CWunderlandApiClient::StartNewsListL(TInt aPage, TInt aPerPage)
     {
     BeginRequestL(EWunderlandApiNewsList, KPathNews);
@@ -692,7 +720,7 @@ void CWunderlandApiClient::StartLogoutL(const TDesC8& aToken)
     BeginRequestL(EWunderlandApiLogout, KPathAuthToken);
     SetRequestTokenL(aToken);
     iPost = ETrue;
-    iDeleteOverride = ETrue;   // some proxies drop DELETE; the API accepts the override
+    iMethodOverride.Set(KMethodDelete);   // some proxies drop DELETE; the API accepts the override
     AppendToL(iRequestBody, KEmptyObject);
     SendL();
     }
@@ -723,7 +751,7 @@ void CWunderlandApiClient::StartUrlL(const TDesC& aUrl, TWunderlandApiRequest aR
         }
     PrepareResponseL(aRequest);
     iPost = EFalse;
-    iDeleteOverride = EFalse;
+    iMethodOverride.Set(KNullDesC8);
     iFile = (aRequest == EWunderlandApiFile);
     iUrl.Zero();
     iRequestBody.Zero();
@@ -755,7 +783,7 @@ void CWunderlandApiClient::BeginRequestL(TWunderlandApiRequest aRequest, const T
         }
     PrepareResponseL(aRequest);
     iPost = EFalse;
-    iDeleteOverride = EFalse;
+    iMethodOverride.Set(KNullDesC8);
     iFile = EFalse;
     iUrl.Zero();
     iRequestBody.Zero();
@@ -915,11 +943,11 @@ void CWunderlandApiClient::SubmitL()
     if (iPost)
         {
         SetHeaderL(headers, HTTP::EContentType, KContentTypeJson);
-        if (iDeleteOverride)
+        if (iMethodOverride.Length() > 0)
             {
             RStringF name = pool.OpenFStringL(KMethodOverride);
             CleanupClosePushL(name);
-            SetRawHeaderL(headers, name, KMethodDelete);
+            SetRawHeaderL(headers, name, iMethodOverride);
             CleanupStack::PopAndDestroy(&name);
             }
         iTransaction.Request().SetBody(*this);

@@ -19,20 +19,21 @@ class MWunderlandItemPageObserver;   // defined after the page
 // - a white box with the install state and a big button to match (see
 //   SetInstallState()) or a download's progress (SetDownload()), the description cut to a few lines (">>" after
 //   them if it goes on; it then opens the whole one), the
-//   reviews (number of ratings and the stars) and a row of screenshots
-//   that scrolls sideways when they don't all fit,
+//   reviews (number of ratings and the stars, ">>" at the bottom right:
+//   they open the rate page) and a row of screenshots that scrolls
+//   sideways when they don't all fit,
 // - "Related items" (GET /content/{id}/related) in the same list as the
 //   Home tab (a CWunderlandAppList; the owner fills it through List()).
 // Everything above the related items is the list's scrolling header, so
 // the whole page scrolls as one.
 // Rows for the d-pad: the button (if there is one), the description (if
-// it's cut), the screenshots (if any), then the related items. On the
+// it's cut), the reviews, the screenshots (if any), then the related items. On the
 // screenshots one of them has a frame; Left/Right move it (the owner feeds
 // them to MoveShotFocus()) and the row scrolls to show it. On touch the row
-// also scrolls by dragging it sideways. A tapped button or screenshot is
-// A tapped button, cut description or screenshot is reported to the item
-// observer (the owner acts on OK itself, see ButtonHighlighted(),
-// DescriptionHighlighted() and ShotsHighlighted()).
+// also scrolls by dragging it sideways. A tapped button, cut description,
+// reviews row or screenshot is reported to the item observer (the owner
+// acts on OK itself, see ButtonHighlighted(), DescriptionHighlighted(),
+// ReviewsHighlighted() and ShotsHighlighted()).
 // Until SetContentL() the box only shows "Loading..." (or, after
 // SetLoadFailedL(), a retry line: a tap retries through the retry
 // observer, Down through the owner, see CanRetry()).
@@ -106,6 +107,10 @@ public:
     // The description doesn't all fit in its lines: ">>" shows and it takes the highlight.
     TBool DescriptionCut() const;
     TBool DescriptionHighlighted() const;
+    TBool ReviewsHighlighted() const;
+    // The reviews row's numbers, e.g. after the user rated the item:
+    // aRounded 0-5 whole stars, aCount ratings.
+    void SetRating(TInt aRounded, TInt aCount);
 
     // aCanOpen: an app is registered under the entry's UID (only matters for
     // EInstallInstalled). Re-lays out the box; a highlighted button or
@@ -170,6 +175,7 @@ private:
         {
         ESpotButton,
         ESpotMore,       // the description and its ">>"
+        ESpotReviews,    // "Reviews (n)", the stars and ">>"
         ESpotShots,      // the screenshot row
         ESpotNone = -1
         };
@@ -298,6 +304,8 @@ public:
     virtual void HandleItemScreenshotL(TInt aIndex) = 0;
     // The cut description was tapped (it's highlighted now).
     virtual void HandleItemDescriptionL() = 0;
+    // The reviews row was tapped (it's highlighted now).
+    virtual void HandleItemReviewsL() = 0;
     };
 
 #endif // __WUNDERLANDITEMPAGE_H__

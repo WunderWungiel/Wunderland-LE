@@ -36,6 +36,7 @@ SOURCE            WunderlandContentListPage.cpp
 SOURCE            WunderlandItemPage.cpp
 SOURCE            WunderlandScreenshotViewer.cpp
 SOURCE            WunderlandDescriptionPage.cpp
+SOURCE            WunderlandRatePage.cpp
 SOURCE            WunderlandDrawUtils.cpp
 SOURCE            WunderlandJson.cpp
 SOURCE            WunderlandApiTypes.cpp

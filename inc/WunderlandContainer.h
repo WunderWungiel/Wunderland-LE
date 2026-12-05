@@ -27,6 +27,7 @@ class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
 class CWunderlandScreenshotViewer;
 class CWunderlandDescriptionPage;
+class CWunderlandRatePage;
 class CWunderlandDeviceName;
 class CAknWaitDialog;
 class MWunderlandPage;
@@ -64,6 +65,11 @@ class MWunderlandPage;
 // A screenshot opened from the item page (OK on its row, or a tap) shows
 // full-screen over it (CWunderlandScreenshotViewer), loaded at screen size;
 // Back returns to the item page with that screenshot framed.
+// The item page's reviews row (OK or a tap) opens the rate page over it
+// (CWunderlandRatePage): five stars and a Rate button. Signed in, the
+// user's own rating (GET /content/{id}/rating) is shown chosen; Rate sends
+// PUT /content/{id}/rating under a wait note, then the item page shows the
+// new numbers. Signed out, Rate says to sign in.
 // The Account tab's "Sign in or register" button (OK or a tap) opens the
 // sign-in page full-screen (a CWunderlandFormPage) with "Sign in" / "Cancel"
 // softkeys; Cancel returns to the button. Its "Create a Wunderland account"
@@ -139,6 +145,7 @@ private: // from MWunderlandItemPageObserver
     void HandleItemButtonL(CWunderlandItemPage::TButton aButton);
     void HandleItemScreenshotL(TInt aIndex);
     void HandleItemDescriptionL();
+    void HandleItemReviewsL();
 private: // from MWunderlandInstallerObserver
     void HandleInstallProgress(TInt aReceived, TInt aTotal);
     void HandleInstallDownloaded();
@@ -243,6 +250,14 @@ private:
     void CloseScreenshot();             // back to the item page
     void OpenDescriptionL();            // the open item page's whole description
     void CloseDescription();            // back to the item page
+    // Rating the open item
+    void OpenRateL();                   // over the open item page
+    void CloseRate();                   // back to the item page
+    void RateL();                       // the Rate button: sends the chosen stars
+    void LoadMine();                    // GET /content/{id}/rating for the rate page, when the client is idle
+    void MineLoaded(TInt aId, const CWunderlandApiResponse& aResponse);
+    void RateLoadedL(const CWunderlandApiResponse& aResponse);
+    void ShowRateFailedL(TInt aError, const CWunderlandApiResponse* aResponse);
     static void SetSoftkeysL(TInt aResourceId);
 
     TRect ContentRect() const;    // below the tab bar
@@ -305,6 +320,13 @@ private:
     TBool iViewerOpen;               // only with EOverlayItem
     CWunderlandDescriptionPage* iDescPage;          // owned; over iItemPage while iDescOpen
     TBool iDescOpen;                 // only with EOverlayItem; never with iViewerOpen
+    CWunderlandRatePage* iRatePage;  // owned; over iItemPage while iRateOpen
+    TBool iRateOpen;                 // only with EOverlayItem; never with iViewerOpen or iDescOpen
+    TInt iRateItem;                  // the item iRatePage is for (and a sent rating's); 0: none
+    TInt iMineWanted;                // id whose rating (the user's own) waits for the client; 0: none
+    TInt iMineLoading;               // id whose rating is on the way; 0: none
+    TInt iRateWanted;                // stars to send for iRateItem once the client is idle; 0: none
+    TBool iRateLoading;              // the running request is the rating
     enum TOverlay
         {
         EOverlayNone,

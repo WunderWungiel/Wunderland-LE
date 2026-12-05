@@ -616,6 +616,18 @@ TBool CWunderlandItemPage::DescriptionHighlighted() const
     return iSpot == ESpotMore && SpotIndex(ESpotMore) >= 0;
     }
 
+TBool CWunderlandItemPage::ReviewsHighlighted() const
+    {
+    return iSpot == ESpotReviews && SpotIndex(ESpotReviews) >= 0;
+    }
+
+void CWunderlandItemPage::SetRating(TInt aRounded, TInt aCount)
+    {
+    iRating = aRounded;
+    iRatingCount = aCount;
+    iList->DrawDeferred();   // the header is drawn by the list
+    }
+
 // ---------------------------------------------------------------------------
 // Rows: the header's spots, then the related items
 
@@ -626,7 +638,7 @@ TInt CWunderlandItemPage::SpotCount() const
         return 0;
         }
     return (Button() != EButtonNone ? 1 : 0) + (DescriptionCut() ? 1 : 0)
-           + (iScreenshotCount > 0 ? 1 : 0);
+           + 1 + (iScreenshotCount > 0 ? 1 : 0);   // the reviews are always there
     }
 
 CWunderlandItemPage::TSpot CWunderlandItemPage::SpotAt(TInt aIndex) const
@@ -635,7 +647,7 @@ CWunderlandItemPage::TSpot CWunderlandItemPage::SpotAt(TInt aIndex) const
         {
         return ESpotNone;
         }
-    TSpot shown[3];
+    TSpot shown[4];
     TInt count = 0;
     if (Button() != EButtonNone)
         {
@@ -645,6 +657,7 @@ CWunderlandItemPage::TSpot CWunderlandItemPage::SpotAt(TInt aIndex) const
         {
         shown[count++] = ESpotMore;
         }
+    shown[count++] = ESpotReviews;
     if (iScreenshotCount > 0)
         {
         shown[count++] = ESpotShots;
@@ -728,6 +741,10 @@ void CWunderlandItemPage::SetSpot(TSpot aSpot)
     else if (aSpot == ESpotMore)
         {
         iList->ScrollToShow(iDescTop, iReviewsTop);
+        }
+    else if (aSpot == ESpotReviews)
+        {
+        iList->ScrollToShow(iReviewsTop, iShotsTop);
         }
     else if (aSpot == ESpotShots)
         {
@@ -890,8 +907,8 @@ void CWunderlandItemPage::HandleControlEventL(CCoeControl* aControl, TCoeEvent a
         }
     }
 
-// The button, a cut description (with its ">>") and a screenshot take the
-// highlight and go to the item observer.
+// The button, a cut description (with its ">>"), the reviews and a
+// screenshot take the highlight and go to the item observer.
 void CWunderlandItemPage::HandleHeaderTapL(const TPoint& aPos)
     {
     if (iState == EFailed)
@@ -921,6 +938,15 @@ void CWunderlandItemPage::HandleHeaderTapL(const TPoint& aPos)
         if (iItemObserver)
             {
             iItemObserver->HandleItemDescriptionL();
+            }
+        }
+    else if (aPos.iY >= iReviewsTop && aPos.iY < iShotsTop
+             && aPos.iX >= BoxLeft() && aPos.iX < BoxRight())
+        {
+        SetHighlighted(SpotIndex(ESpotReviews));
+        if (iItemObserver)
+            {
+            iItemObserver->HandleItemReviewsL();
             }
         }
     else
@@ -1530,24 +1556,35 @@ void CWunderlandItemPage::DrawDescription(CWindowGc& aGc, const TRect& aSection)
                  TPoint(right - moreW, y + font->HeightInPixels() - bold->HeightInPixels()), moreW);
     }
 
-// "Reviews (n)" and the stars, centred vertically.
+// "Reviews (n)" and the stars, centred vertically; ">>" at the right,
+// on the same line. Highlighted like the description.
 void CWunderlandItemPage::DrawReviews(CWindowGc& aGc, const TRect& aSection) const
     {
+    const TBool focused = (iSpot == ESpotReviews);
+    if (focused)
+        {
+        FillGradient(aGc, aSection, KHiTopColor(), KHiBottomColor());
+        }
     const CFont* bold = BoldFont();
     const CFont* font = TextFont();
     const TInt centre = (aSection.iTl.iY + aSection.iBr.iY) / 2;
     TInt x = aSection.iTl.iX + Px(KPad);
-    const TInt right = aSection.iBr.iX - Px(KPad);
-    DrawTextLine(aGc, *bold, KReviews, KTextColor(), TPoint(x, centre - bold->HeightInPixels() / 2), right - x);
+    const TInt moreW = bold->TextWidthInPixels(KMore);
+    const TInt moreLeft = aSection.iBr.iX - Px(KPad) - moreW;
+    const TInt right = moreLeft - Px(KMoreGap);
+    const TInt boldTop = centre - bold->HeightInPixels() / 2;
+    DrawTextLine(aGc, *bold, KReviews, focused ? KHiTextColor() : KTextColor(), TPoint(x, boldTop), right - x);
     x += bold->TextWidthInPixels(KReviews);
     TBuf<24> count;
     count.Format(KRatingCount, iRatingCount);
-    DrawTextLine(aGc, *font, count, KGreyColor(), TPoint(x, centre - font->HeightInPixels() / 2), right - x);
+    DrawTextLine(aGc, *font, count, focused ? KHiTextColor() : KGreyColor(),
+                 TPoint(x, centre - font->HeightInPixels() / 2), right - x);
     x += font->TextWidthInPixels(count) + Px(KStarsGap);
     if (x + iList->StarsWidth() <= right)
         {
         iList->DrawStars(aGc, iRating, TPoint(x, centre - iList->StarsHeight() / 2));
         }
+    DrawTextLine(aGc, *bold, KMore, focused ? KHiTextColor() : KGreyColor(), TPoint(moreLeft, boldTop), moreW);
     }
 
 // One row of slots, scrolled sideways by iShotScroll and clipped to the

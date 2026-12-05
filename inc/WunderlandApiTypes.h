@@ -129,6 +129,9 @@ public:
     TInt Rounded() const;            // 0-5 whole stars, as the web store shows
     TInt ContentId() const;          // rating endpoint only
     TInt Distribution(TInt aStars) const;   // ratings with aStars (1-5); rating endpoint only
+    // The signed-in user's own rating, 1-5; 0 if none (or no token was
+    // sent). Rating endpoint only.
+    TInt Mine() const;
 private:
     const CWunderlandJsonValue* iJson;
     };

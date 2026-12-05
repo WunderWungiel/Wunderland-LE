@@ -25,6 +25,7 @@
 #include "WunderlandLE_0xE4F76EAD.rsg"
 #include "WunderlandScreenshotViewer.h"
 #include "WunderlandDescriptionPage.h"
+#include "WunderlandRatePage.h"
 #include "WunderlandSearchPage.h"
 #include "WunderlandSearchResultsPage.h"
 #include "WunderlandFormPage.h"
@@ -107,6 +108,17 @@ namespace
     _LIT(KResetSent, "If an account with that e-mail address exists, we've sent it a link to reset the password.");
     _LIT(KResetFailed, "Can't send the e-mail now. Try again later.");
     _LIT(KItemFileName, "item%d");          // when the URL gives no usable name
+
+    // Rating an item (PUT /content/{id}/rating)
+    _LIT(KRateTitle, "Rate %S");
+    _LIT(KSendingRating, "Sending rating");
+    _LIT(KChooseStars, "Choose 1 to 5 stars");
+    _LIT(KSignInToRate, "Sign in to rate. You can sign in on the Account tab.");
+    _LIT(KRated, "Thank you for rating");
+    _LIT(KRateGone, "This item is no longer in the store");
+    _LIT(KRateFailed, "Can't send the rating now. Try again later.");
+    _LIT(KCodeUnauthorized, "unauthorized");
+    _LIT(KCodeNotFound, "not_found");
 
     // The last segment of a URL ("handynotes.sis" of .../files/handynotes.sis),
     // keeping only ASCII letters, digits, '.', '-' and '_', so it's a safe file
@@ -279,6 +291,9 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iViewer->MakeVisible(EFalse);
     iDescPage = CWunderlandDescriptionPage::NewL(*this);
     iDescPage->MakeVisible(EFalse);
+    iRatePage = CWunderlandRatePage::NewL(*this);
+    iRatePage->MakeVisible(EFalse);
+    iRatePage->SetObserver(this);
     iItemTitles = new (ELeave) CDesCArrayFlat(KItemTitleGranularity);
     iTooltip = CWunderlandTooltip::NewL(*this);
     iTooltip->MakeVisible(EFalse);
@@ -342,6 +357,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iItemPage->ActivateL();
     iViewer->ActivateL();
     iDescPage->ActivateL();
+    iRatePage->ActivateL();
     }
 
 CWunderlandContainer::~CWunderlandContainer()
@@ -387,6 +403,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iItemTitles;
     delete iViewer;         // uses the item page
     delete iDescPage;
+    delete iRatePage;
     delete iItemPage;
     delete iListPage;
     delete iResultsPage;
@@ -726,6 +743,7 @@ void CWunderlandContainer::StartNextRequest()
     StartAccountRequest();   // first: the user waits on a note for a login
     LoadItem();
     LoadUpdate();
+    LoadMine();
     if (iCategoriesWanted >= iContentTypes.Count())
         {
         iCategoriesWanted = -1;   // the content types were reloaded meanwhile
@@ -891,6 +909,24 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             if (err != KErrNone)
                 {
                 ShowResetFailedL(err, &aResponse);
+                }
+            break;
+            }
+        case EWunderlandApiRating:
+            {
+            const TInt id = iMineLoading;
+            iMineLoading = 0;
+            MineLoaded(id, aResponse);
+            break;
+            }
+        case EWunderlandApiRate:
+            {
+            iRateLoading = EFalse;
+            CloseWaitNote();
+            TRAPD(err, RateLoadedL(aResponse));
+            if (err != KErrNone)
+                {
+                ShowRateFailedL(err, &aResponse);
                 }
             break;
             }
@@ -1067,6 +1103,11 @@ void CWunderlandContainer::HandleBackL()
         CloseDescription();
         return;
         }
+    if (iRateOpen)
+        {
+        CloseRate();
+        return;
+        }
     switch (iOverlay)
         {
         case EOverlayContentType:
@@ -1119,6 +1160,10 @@ void CWunderlandContainer::GoHomeL()
     if (iDescOpen)
         {
         CloseDescription();
+        }
+    if (iRateOpen)
+        {
+        CloseRate();
         }
     if (iOverlay == EOverlayItem)
         {
@@ -1809,6 +1854,21 @@ void CWunderlandContainer::StartAccountRequest()
             TRAP_IGNORE(ShowResetFailedL(err, NULL));
             }
         }
+    if (!iApi->IsBusy() && iRateWanted > 0)
+        {
+        const TInt stars = iRateWanted;
+        iRateWanted = 0;
+        TRAPD(err, iApi->StartRateL(iRateItem, stars));
+        if (err == KErrNone)
+            {
+            iRateLoading = ETrue;
+            }
+        else
+            {
+            CloseWaitNote();
+            TRAP_IGNORE(ShowRateFailedL(err, NULL));
+            }
+        }
     if (!iApi->IsBusy() && iLogoutToken)
         {
         TRAP_IGNORE(iApi->StartLogoutL(*iLogoutToken));   // a failure leaves the token to expire
@@ -1980,7 +2040,7 @@ void CWunderlandContainer::ShowAccountCreatedL()
 TBool CWunderlandContainer::AccountRequestPending() const
     {
     return iLoginWanted || iLoginLoading || iRegisterWanted || iRegisterLoading
-        || iResetWanted || iResetLoading;
+        || iResetWanted || iResetLoading || iRateWanted > 0 || iRateLoading;
     }
 
 // "Forgot your password?" on the sign-in page: the store mails a reset link
@@ -2303,6 +2363,14 @@ void CWunderlandContainer::DialogDismissedL(TInt aButtonId)
         {
         iResetLoading = EFalse;
         iApi->CancelRequest();   // the running request is the reset
+        StartNextRequest();
+        }
+    iRateWanted = 0;
+    if (iRateLoading)
+        {
+        // The server may still have taken it; the rate page stays for another try
+        iRateLoading = EFalse;
+        iApi->CancelRequest();   // the running request is the rating
         StartNextRequest();
         }
     }
@@ -2841,6 +2909,163 @@ void CWunderlandContainer::CloseDescription()
     DrawDeferred();
     }
 
+void CWunderlandContainer::HandleItemReviewsL()
+    {
+    OpenRateL();
+    }
+
+// Covers the item page, like the description; its softkeys ("Store menu" /
+// "Back") stay. Signed in, the user's own rating is asked for, to show it
+// chosen.
+void CWunderlandContainer::OpenRateL()
+    {
+    const TInt id = ItemId();
+    if (id <= 0 || iViewerOpen || iDescOpen || iRateOpen || AccountRequestPending())
+        {
+        return;
+        }
+    const TDesC& name = iItemPage->Title();
+    HBufC* title = HBufC::NewLC(KRateTitle().Length() + name.Length());
+    title->Des().Format(KRateTitle, &name);
+    iRatePage->SetItemL(*title);
+    CleanupStack::PopAndDestroy(title);
+    iRateItem = id;
+    iRateOpen = ETrue;
+    iItemPage->MakeVisible(EFalse);
+    iRatePage->MakeVisible(ETrue);
+    iMineWanted = iToken ? id : 0;
+    StartNextRequest();
+    DrawDeferred();
+    }
+
+// The item page again, the reviews still highlighted. A rating on its way
+// for the page is dropped when it comes.
+void CWunderlandContainer::CloseRate()
+    {
+    if (!iRateOpen)
+        {
+        return;
+        }
+    iRateOpen = EFalse;
+    iMineWanted = 0;
+    iRatePage->MakeVisible(EFalse);
+    iItemPage->MakeVisible(ETrue);
+    DrawDeferred();
+    }
+
+// The Rate button: the chosen stars to the store under a wait note.
+void CWunderlandContainer::RateL()
+    {
+    if (!iRateOpen || AccountRequestPending())
+        {
+        return;
+        }
+    const TInt stars = iRatePage->Stars();
+    if (stars <= 0)
+        {
+        iRatePage->SetHighlighted(CWunderlandRatePage::ERowStars);
+        ShowNoteL(KChooseStars, EFalse);
+        return;
+        }
+    if (!iToken)
+        {
+        ShowNoteL(KSignInToRate, EFalse);
+        return;
+        }
+    iRateWanted = stars;
+    TRAPD(err, ShowWaitNoteL(KSendingRating));
+    if (err != KErrNone)
+        {
+        iRateWanted = 0;
+        User::Leave(err);
+        }
+    StartNextRequest();
+    }
+
+// Starts GET /content/{id}/rating for the rate page if it waits and the
+// client is idle. A failure only leaves no stars chosen.
+void CWunderlandContainer::LoadMine()
+    {
+    if (iMineWanted <= 0 || iApi->IsBusy())
+        {
+        return;
+        }
+    const TInt id = iMineWanted;
+    iMineWanted = 0;
+    if (!iRateOpen || id != iRateItem || !iToken)
+        {
+        return;
+        }
+    TRAPD(err, iApi->StartRatingL(id));
+    if (err == KErrNone)
+        {
+        iMineLoading = id;
+        }
+    }
+
+// The user's own rating, chosen on the rate page unless the user has chosen
+// meanwhile. The item page gets the numbers too, as they are now.
+void CWunderlandContainer::MineLoaded(TInt aId, const CWunderlandApiResponse& aResponse)
+    {
+    if (aId <= 0 || aResponse.Error() != KErrNone || !aResponse.Data())
+        {
+        return;
+        }
+    const TWunderlandRating rating(aResponse.Data());
+    if (aId == ItemId())
+        {
+        iItemPage->SetRating(rating.Rounded(), rating.Count());
+        }
+    if (iRateOpen && aId == iRateItem)
+        {
+        iRatePage->ShowMine(rating.Mine());
+        }
+    }
+
+// The answer is the item's rating with the new one in it: the item page
+// shows it, and the rate page closes onto it.
+void CWunderlandContainer::RateLoadedL(const CWunderlandApiResponse& aResponse)
+    {
+    User::LeaveIfError(aResponse.Error());
+    if (!aResponse.Data())
+        {
+        User::Leave(KErrCorrupt);
+        }
+    const TWunderlandRating rating(aResponse.Data());
+    if (iRateItem > 0 && iRateItem == ItemId())
+        {
+        iItemPage->SetRating(rating.Rounded(), rating.Count());
+        }
+    CloseRate();
+    ShowNoteL(KRated, EFalse);
+    }
+
+// The rate page stays as it is, for another try. aResponse is NULL when the
+// request couldn't be started. A refused token has its own note already.
+void CWunderlandContainer::ShowRateFailedL(TInt aError, const CWunderlandApiResponse* aResponse)
+    {
+    if (aError == KErrCancel || (aResponse && aResponse->TokenRejected()))
+        {
+        return;   // the access point prompt was cancelled, or the user was signed out
+        }
+    const TDesC& code = aResponse ? aResponse->ErrorCode() : KNullDesC();
+    const TInt status = aResponse ? aResponse->HttpStatus() : 0;
+    const TDesC* text = &KRateFailed();
+    if (code == KCodeUnauthorized || aError == KErrNotReady)
+        {
+        text = &KSignInToRate();   // no token (any more)
+        }
+    else if (code == KCodeNotFound)
+        {
+        text = &KRateGone();
+        }
+    else if (status == 0 && aError != KErrNoMemory)
+        {
+        text = &KSignInNoConnection();   // no answer at all
+        }
+    ShowNoteL(*text, ETrue);
+    }
+
 // The app's own softkeys: Current() would be a note's while one is shown
 // (the sign-in wait note stays up a moment after the login has answered).
 void CWunderlandContainer::SetSoftkeysL(TInt aResourceId)
@@ -3029,6 +3254,7 @@ void CWunderlandContainer::SizeChanged()
     iItemPage->SetRect(rect);
     iViewer->SetRect(rect);
     iDescPage->SetRect(rect);
+    iRatePage->SetRect(rect);
     TRAP_IGNORE(UpdateTooltipL(EFalse));   // only leaves on OOM; the old tooltip stays
     }
 
@@ -3070,7 +3296,11 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
                     {
                     return iViewer;
                     }
-                return iDescOpen ? static_cast<CCoeControl*>(iDescPage) : iItemPage;
+                if (iDescOpen)
+                    {
+                    return iDescPage;
+                    }
+                return iRateOpen ? static_cast<CCoeControl*>(iRatePage) : iItemPage;
             case EOverlaySignIn:
                 return iSignInPage;
             case EOverlaySignUp:
@@ -3139,6 +3369,14 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
     else if (aControl == iResultsPage)
         {
         OpenItemL(iResultsPage->List(), iResultsPage->List().Highlighted());
+        }
+    else if (aControl == iRatePage)
+        {
+        // A tap on its button
+        if (iRatePage->Highlighted() == CWunderlandRatePage::ERowButton)
+            {
+            RateL();
+            }
         }
     else if (aControl == iItemPage)
         {
@@ -3308,13 +3546,45 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                 return EKeyWasNotConsumed;
             }
         }
+    if (iOverlay == EOverlayItem && iRateOpen)
+        {
+        // The rate page: left/right (or 1-5) choose the stars, up/down move
+        // between them and the button, OK rates; Back is the right softkey.
+        switch (aKeyEvent.iCode)
+            {
+            case EKeyLeftArrow:
+            case EKeyRightArrow:
+                if (iRatePage->Highlighted() == CWunderlandRatePage::ERowStars)
+                    {
+                    iRatePage->MoveStars(aKeyEvent.iCode == EKeyLeftArrow ? -1 : 1);   // stays at the ends
+                    }
+                return EKeyWasConsumed;
+            case EKeyUpArrow:
+            case EKeyDownArrow:
+                iRatePage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);   // no wrapping
+                return EKeyWasConsumed;
+            case EKeyOK:
+            case EKeyEnter:
+                RateL();
+                return EKeyWasConsumed;
+            default:
+                if (aKeyEvent.iCode >= '1' && aKeyEvent.iCode <= '5')
+                    {
+                    iRatePage->SetHighlighted(CWunderlandRatePage::ERowStars);
+                    iRatePage->SetStars(aKeyEvent.iCode - '0');
+                    return EKeyWasConsumed;
+                    }
+                return EKeyWasNotConsumed;
+            }
+        }
     if (iOverlay == EOverlayItem)
         {
         // Item page: up/down through the install button, the description
-        // (if it's cut), the screenshots and the related items; left/right
-        // through the screenshots. OK presses the button, opens the whole
-        // description, opens the framed screenshot full-screen or opens a
-        // related item. Back is the right softkey.
+        // (if it's cut), the reviews, the screenshots and the related items;
+        // left/right through the screenshots. OK presses the button, opens
+        // the whole description, opens the rate page, opens the framed
+        // screenshot full-screen or opens a related item. Back is the right
+        // softkey.
         switch (aKeyEvent.iCode)
             {
             case EKeyLeftArrow:
@@ -3333,6 +3603,10 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                 else if (iItemPage->DescriptionHighlighted())
                     {
                     OpenDescriptionL();
+                    }
+                else if (iItemPage->ReviewsHighlighted())
+                    {
+                    OpenRateL();
                     }
                 else if (iItemPage->ShotsHighlighted())
                     {
