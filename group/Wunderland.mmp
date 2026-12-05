@@ -86,6 +86,7 @@ LIBRARY           http.lib inetprotutil.lib esock.lib ecom.lib charconv.lib // s
 LIBRARY           imageconversion.lib // PNG icons from the store
 LIBRARY           apgrfx.lib          // installed apps: RApaLsSession, TApaTaskList
 LIBRARY           efsrv.lib           // downloads: RFs, RFile, CFileMan
+LIBRARY           platformenv.lib     // the Store menu's Download: PathInfo (C:\Data)
 LIBRARY           commonui.lib apmime.lib   // the installer: CDocumentHandler, TDataType
 LIBRARY           eikdlg.lib eikctl.lib     // wait notes: CEikDialog; password field: CEikSecretEditor
 LIBRARY           etel3rdparty.lib          // device name: CTelephony

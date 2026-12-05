@@ -390,6 +390,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iInstaller;   // closes its note and installer; no callback after this
     delete iDownloadUrl;
     delete iDownloadName;
+    delete iWebUrl;
     delete iResultsIcons;   // uses iApi and the results list
     delete iHomeIcons;      // uses iApi and the Home list
     delete iListIcons;      // uses iApi and the entry list
@@ -2957,7 +2958,7 @@ void CWunderlandContainer::HandleItemButtonL(CWunderlandItemPage::TButton aButto
             }
         case CWunderlandItemPage::EButtonDownload:
         case CWunderlandItemPage::EButtonUpdate:
-            StartInstallL();
+            StartInstallL(EFalse);
             break;
         case CWunderlandItemPage::EButtonCancel:
             iInstaller->CancelDownload();   // HandleInstallDoneL() puts the page back
@@ -2967,8 +2968,9 @@ void CWunderlandContainer::HandleItemButtonL(CWunderlandItemPage::TButton aButto
         }
     }
 
-// The open item's download info from GET /content/{id}, kept for
-// StartInstallL(): the response is gone by the time the button is pressed.
+// The open item's download info and web page from GET /content/{id}, kept
+// for StartInstallL() and the Store menu: the response is gone by the time
+// the button is pressed.
 void CWunderlandContainer::KeepDownloadL(const TWunderlandContent& aItem)
     {
     iDownloadItem = 0;
@@ -2976,6 +2978,15 @@ void CWunderlandContainer::KeepDownloadL(const TWunderlandContent& aItem)
     iDownloadUrl = NULL;
     delete iDownloadName;
     iDownloadName = NULL;
+    iWebItem = 0;
+    delete iWebUrl;
+    iWebUrl = NULL;
+
+    if (aItem.WebUrl().Length() > 0)
+        {
+        iWebUrl = aItem.WebUrl().AllocL();
+        iWebItem = aItem.Id();
+        }
 
     const TWunderlandDownload download(aItem.Download());
     if (download.Url().Length() == 0)
@@ -2997,8 +3008,9 @@ void CWunderlandContainer::KeepDownloadL(const TWunderlandContent& aItem)
 
 // Download or Update: the file of the open item, downloaded in the
 // background (its progress on the item page, see ShowDownload()), then
-// into the phone's installer. One at a time.
-void CWunderlandContainer::StartInstallL()
+// into the phone's installer; or, aSaveOnly (the Store menu's Download),
+// kept in download\ (C:\Data\download\, E:\download\). One at a time.
+void CWunderlandContainer::StartInstallL(TBool aSaveOnly)
     {
     const TInt id = ItemId();
     if (id <= 0)
@@ -3017,7 +3029,8 @@ void CWunderlandContainer::StartInstallL()
         note->ExecuteLD(KNoDownload);
         return;
         }
-    if (iInstaller->StartL(*iDownloadUrl, *iDownloadName, iDownloadExternal, iDownloadSize))
+    if (iInstaller->StartL(*iDownloadUrl, *iDownloadName, iDownloadExternal, iDownloadSize,
+                           aSaveOnly))
         {
         iInstallItem = id;
         iInstallDownloading = ETrue;
@@ -3025,6 +3038,37 @@ void CWunderlandContainer::StartInstallL()
         iInstallReceived = 0;
         iInstallTotal = iDownloadSize;   // until the server says
         ShowDownload();
+        }
+    }
+
+TBool CWunderlandContainer::CanSaveItem() const
+    {
+    const TInt id = ItemId();
+    return id > 0 && id == iDownloadItem && iDownloadUrl && iDownloadName && !iInstaller->IsBusy();
+    }
+
+TBool CWunderlandContainer::HasItemWebPage() const
+    {
+    const TInt id = ItemId();
+    return id > 0 && id == iWebItem && iWebUrl;
+    }
+
+void CWunderlandContainer::SaveItemL()
+    {
+    StartInstallL(ETrue);
+    }
+
+// In the standalone browser, as the legal pages; the app stays open behind it.
+void CWunderlandContainer::OpenItemWebPageL()
+    {
+    if (!HasItemWebPage())
+        {
+        return;
+        }
+    TRAPD(err, WunderlandBrowser::OpenUrlL(*iWebUrl));
+    if (err != KErrNone)
+        {
+        iEikonEnv->HandleError(err);
         }
     }
 

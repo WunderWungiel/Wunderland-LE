@@ -25,7 +25,11 @@ RESOURCE MENU_PANE r_wunderland_menu
     {
     items =
         {
-        // Only shown over a full-screen page (CWunderlandAppUi::DynInitMenuPaneL)
+        // Only shown over an item page with a file / a web page
+        // (CWunderlandAppUi::DynInitMenuPaneL)
+        MENU_ITEM { command = EWunderlandCmdSaveItem; txt = "Download"; },
+        MENU_ITEM { command = EWunderlandCmdItemWebPage; txt = "Web page"; },
+        // Only shown over a full-screen page
         MENU_ITEM { command = EWunderlandCmdHome; txt = "Home"; },
         MENU_ITEM { command = EAknCmdExit; txt = "Exit"; }
         };

@@ -46,7 +46,12 @@ with typed views in `inc/WunderlandApiTypes.h`.
   (+WriteDeviceData, ReadUserData, WriteUserData, UserEnvironment). Likely cause, unproven: the
   packages' signatures expired (Nokia / Symbian Signed, 2016-2017) and a silent install can't accept
   that; a test with the phone's date set back would tell. Once it's over the file is deleted and the
-  install state is read again. The description shows five lines; only when it's cut does ">>" show and the description
+  install state is read again. The item page's Store menu adds Download (only with a file and no
+  download running) and Web page (only with `links.web`). Download is the same download (drive, space
+  check: the file's size, progress, Cancel) without the install: the finished file moves from
+  `downloads\` to `download\` under the drive's user root (`C:\Data\download\`, from
+  `PathInfo::PhoneMemoryRootPath`; `E:\download\` on other drives) (`RFs::Replace`, an older copy of the same name replaced) and a
+  note says where. Web page opens `links.web` in the standalone browser like the legal pages. The description shows five lines; only when it's cut does ">>" show and the description
   take the highlight: OK or a tap opens the whole text (`CWunderlandDescriptionPage`, over the item page
   like the screenshot viewer: the item's name as header, a "Description" heading, a white box; line
   breaks kept; Up/Down or a drag scroll it, Back returns). The reviews row ("Reviews (n)", the stars,

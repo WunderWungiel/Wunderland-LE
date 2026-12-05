@@ -128,6 +128,14 @@ public:
     void SignUpL();
     // The "Select" softkey (Settings page): changes the highlighted setting.
     void HandleSelectL();
+    // The Store menu's item commands, for the open item page: its file can
+    // be saved (it has one and no download runs), it has a web page.
+    TBool CanSaveItem() const;
+    TBool HasItemWebPage() const;
+    // Downloads the open item's file into download\ (C:\Data\download\, E:\download\), not installed.
+    void SaveItemL();
+    // Opens the open item's web page (links.web) in the browser.
+    void OpenItemWebPageL();
 
 public: // from CCoeControl
     TKeyResponse OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType);
@@ -255,8 +263,11 @@ private:
     void ItemLoadedL(TInt aId, const CWunderlandApiResponse& aResponse);
     void CheckInstalled(const TWunderlandContent& aItem);   // the page's install state; queues the update check
     void RefreshInstalled();            // the same for iItemUid (after an install)
-    void KeepDownloadL(const TWunderlandContent& aItem);   // the open item's file, for StartInstallL
-    void StartInstallL();               // downloads and installs the open item's file
+    // The open item's file, for StartInstallL, and its web page
+    void KeepDownloadL(const TWunderlandContent& aItem);
+    // Downloads the open item's file, then installs it, or with aSaveOnly
+    // keeps it in download\ (C:\Data\download\, E:\download\) (the Store menu's Download)
+    void StartInstallL(TBool aSaveOnly);
     void ShowDownload();                // iInstallItem's download on the item page, if it's open there
     void LoadUpdate();                  // POST /updates for the open item, when the client is idle
     void UpdateLoaded(TInt aId, const CWunderlandApiResponse& aResponse);
@@ -388,6 +399,8 @@ private:
     HBufC* iDownloadName;            // owned; the name to save it under
     TInt iDownloadSize;              // bytes; KErrNotFound: unknown
     TBool iDownloadExternal;
+    TInt iWebItem;                   // item of iWebUrl; 0: none
+    HBufC* iWebUrl;                  // owned; links.web
     TInt iInstallItem;               // item whose install runs; 0: none
     // Its download, for the item page (also when it's opened again meanwhile)
     TBool iInstallDownloading;       // the file is still coming

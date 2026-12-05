@@ -60,18 +60,29 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         case EWunderlandCmdSignUp:
             iContainer->SignUpL();
             break;
+        case EWunderlandCmdSaveItem:
+            iContainer->SaveItemL();
+            break;
+        case EWunderlandCmdItemWebPage:
+            iContainer->OpenItemWebPageL();
+            break;
         default:
             break;
         }
     }
 
 // "Home" only over a full-screen page: on the tabs the tab bar does the same.
+// "Download" and "Web page" only on an item page that has them (Download
+// also not while a download runs).
 // A dimmed item isn't shown in an Avkon options menu.
 void CWunderlandAppUi::DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPane)
     {
     if (aResourceId == R_WUNDERLAND_MENU && aMenuPane)
         {
         aMenuPane->SetItemDimmed(EWunderlandCmdHome, !(iContainer && iContainer->IsPageOpen()));
+        aMenuPane->SetItemDimmed(EWunderlandCmdSaveItem, !(iContainer && iContainer->CanSaveItem()));
+        aMenuPane->SetItemDimmed(EWunderlandCmdItemWebPage,
+                                 !(iContainer && iContainer->HasItemWebPage()));
         }
     }
 

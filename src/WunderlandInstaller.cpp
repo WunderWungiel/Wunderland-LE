@@ -3,6 +3,7 @@
 #include <apmstd.h>
 #include <avkon.hrh>
 #include <documenthandler.h>
+#include <pathinfo.h>
 #include <eikenv.h>
 #include "WunderlandDrives.h"
 #include "WunderlandInstaller.h"
@@ -18,6 +19,8 @@ namespace
     _LIT(KDownloadNotFound, "The file isn't on the server");
     _LIT(KCantOpen, "The phone can't open this file");
     _LIT(KNoSpaceQuery, "Not enough space on %S. Choose another memory?");
+    _LIT(KSaveFolder, "download\\");   // under the drive's user root, for save-only downloads
+    _LIT(KSaved, "Saved to %S");
     _LIT(KSisExtension, ".sis");
     _LIT(KSisxExtension, ".sisx");
 
@@ -119,10 +122,10 @@ void CWunderlandInstaller::DeleteLeftoversL()
     }
 
 // The setting's drive if it's in the phone now; otherwise ("Ask every
-// time", or the card is out) the user chooses. Then, for a known size, a
-// drive with less than twice that free (the file, then the installed
-// files) offers another choice; that one isn't checked again.
-TBool CWunderlandInstaller::ChooseDriveL(TInt aSize, TChar& aDrive)
+// time", or the card is out) the user chooses. Then a drive with less than
+// aNeeded free (twice the file's size for an install: the file, then the
+// installed files) offers another choice; that one isn't checked again.
+TBool CWunderlandInstaller::ChooseDriveL(TInt64 aNeeded, TChar& aDrive)
     {
     TUint letter = WunderlandSettings::InstallDrive(iFs);
     WunderlandDrives::TDrive drive;
@@ -141,7 +144,7 @@ TBool CWunderlandInstaller::ChooseDriveL(TInt aSize, TChar& aDrive)
             User::Leave(KErrNotReady);   // gone while the list was open
             }
         }
-    if (aSize > 0 && drive.iFree < TInt64(aSize) * 2)
+    if (aNeeded > 0 && drive.iFree < aNeeded)
         {
         TBuf<KWunderlandMaxDriveName> name;
         WunderlandDrives::Name(drive, name);
@@ -167,7 +170,7 @@ TBool CWunderlandInstaller::ChooseDriveL(TInt aSize, TChar& aDrive)
     }
 
 TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, TBool aExternal,
-                                   TInt aSize)
+                                   TInt aSize, TBool aSaveOnly)
     {
     if (IsBusy())
         {
@@ -182,8 +185,13 @@ TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, TB
             }
         }
     // An external file's size isn't known (the store doesn't host it)
+    TInt64 needed = 0;
+    if (!aExternal && aSize > 0)
+        {
+        needed = aSaveOnly ? TInt64(aSize) : TInt64(aSize) * 2;
+        }
     TChar drive;
-    if (!ChooseDriveL(aExternal ? KErrNotFound : aSize, drive))
+    if (!ChooseDriveL(needed, drive))
         {
         return EFalse;
         }
@@ -204,8 +212,11 @@ TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, TB
         }
     path.Append(aFileName);
 
+    // Into the private folder either way: a partial file never shows in
+    // \download\, and leftovers are deleted at start-up
     iDownloader->StartL(aUrl, path);
     iPath.Copy(path);
+    iSaveOnly = aSaveOnly;
     iState = EDownloading;
     return ETrue;
     }
@@ -243,12 +254,69 @@ void CWunderlandInstaller::HandleDownloadFinishedL(TInt aError)
         Finish(aError);
         return;
         }
+    if (iSaveOnly)
+        {
+        TRAPD(err, SaveL());
+        if (err != KErrNone)
+            {
+            Finish(err);
+            }
+        return;
+        }
     iObserver.HandleInstallDownloaded();
     TRAPD(err, InstallL());
     if (err != KErrNone)
         {
         Finish(err);
         }
+    }
+
+// The downloaded file moves (same drive: a rename) to download\ under the
+// drive's user root: C:\Data\download\ in the phone memory (its root as the
+// file manager shows it), <drive>:\download\ on other drives. An older copy
+// of the same name is replaced. Then the observer is told and a note gives
+// the file's place.
+void CWunderlandInstaller::SaveL()
+    {
+    TParsePtrC parse(iPath);
+    const TPtrC drive(parse.Drive());   // "C:"
+    const TDesC& phoneRoot = PathInfo::PhoneMemoryRootPath();   // "C:\Data\"
+    TFileName target;
+    if (phoneRoot.Length() > drive.Length()
+        && phoneRoot.Left(drive.Length()).CompareF(drive) == 0)
+        {
+        target.Copy(phoneRoot);
+        }
+    else
+        {
+        target.Append(drive);
+        target.Append('\\');
+        }
+    target.Append(KSaveFolder);
+    if (target.Length() + parse.NameAndExt().Length() > target.MaxLength())
+        {
+        User::Leave(KErrBadName);
+        }
+    const TInt err = iFs.MkDirAll(target);
+    if (err != KErrNone && err != KErrAlreadyExists)
+        {
+        User::Leave(err);
+        }
+    target.Append(parse.NameAndExt());
+    User::LeaveIfError(iFs.Replace(iPath, target));
+    iPath.Zero();   // moved: not ours to delete any more
+
+    Finish(KErrNone);
+    TRAP_IGNORE(ShowSavedL(target));   // done: a failed note can't undo it
+    }
+
+void CWunderlandInstaller::ShowSavedL(const TDesC& aPath)
+    {
+    HBufC* text = HBufC::NewLC(KSaved().Length() + aPath.Length());
+    text->Des().Format(KSaved, &aPath);
+    CAknConfirmationNote* note = new (ELeave) CAknConfirmationNote(ETrue);
+    note->ExecuteLD(*text);
+    CleanupStack::PopAndDestroy(text);
     }
 
 // ---------------------------------------------------------------------------
