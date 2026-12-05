@@ -91,6 +91,14 @@ namespace
     _LIT(KFieldEmail, "email");
     _LIT(KFieldPassword, "password");
     const TInt KMinUsername = 7;   // the store's rule
+
+    // Forgot password (POST /auth/password-reset)
+    _LIT(KSendingResetLink, "Sending");
+    _LIT(KEnterEmail, "Enter your e-mail address");
+    _LIT(KResetSentTitle, "Forgot password");
+    // The API's own wording: the answer doesn't say whether the address has an account
+    _LIT(KResetSent, "If an account with that e-mail address exists, we've sent it a link to reset the password.");
+    _LIT(KResetFailed, "Can't send the e-mail now. Try again later.");
     _LIT(KItemFileName, "item%d");          // when the URL gives no usable name
 
     // The last segment of a URL ("handynotes.sis" of .../files/handynotes.sis),
@@ -264,6 +272,8 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iTooltipTimer = CPeriodic::NewL(CActive::EPriorityStandard);
     iAccountCreated = new (ELeave) CAsyncCallBack(
         TCallBack(CWunderlandContainer::AccountCreatedCallBack, this), CActive::EPriorityStandard);
+    iResetSent = new (ELeave) CAsyncCallBack(
+        TCallBack(CWunderlandContainer::ResetSentCallBack, this), CActive::EPriorityStandard);
     iApi = CWunderlandApiClient::NewL(*this);
     iInstaller = CWunderlandInstaller::NewL(*this);
     iBrowser = CWunderlandBrowser::NewL();
@@ -319,6 +329,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iWaitNote;    // NULLs iWaitNote; no callback after this
     WipeLogin();
     delete iAccountCreated;   // cancels it
+    delete iResetSent;        // cancels it
     delete iCreatedEmail;
     delete iDeviceName;
     if (iToken)
@@ -840,6 +851,17 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             if (err != KErrNone)
                 {
                 ShowSignUpFailedL(err, &aResponse);
+                }
+            break;
+            }
+        case EWunderlandApiPasswordReset:
+            {
+            iResetLoading = EFalse;
+            CloseWaitNote();
+            TRAPD(err, PasswordResetLoadedL(aResponse));
+            if (err != KErrNone)
+                {
+                ShowResetFailedL(err, &aResponse);
                 }
             break;
             }
@@ -1483,6 +1505,21 @@ void CWunderlandContainer::StartAccountRequest()
             TRAP_IGNORE(ShowSignUpFailedL(err, NULL));
             }
         }
+    if (!iApi->IsBusy() && iResetWanted)
+        {
+        iResetWanted = EFalse;
+        TRAPD(err, iApi->StartPasswordResetL(*iLoginEmail));
+        WipeLogin();
+        if (err == KErrNone)
+            {
+            iResetLoading = ETrue;
+            }
+        else
+            {
+            CloseWaitNote();
+            TRAP_IGNORE(ShowResetFailedL(err, NULL));
+            }
+        }
     if (!iApi->IsBusy() && iLogoutToken)
         {
         TRAP_IGNORE(iApi->StartLogoutL(*iLogoutToken));   // a failure leaves the token to expire
@@ -1506,8 +1543,7 @@ void CWunderlandContainer::StartAccountRequest()
 // without asking. The wait note stays until the answer.
 void CWunderlandContainer::SignInL()
     {
-    if (iOverlay != EOverlaySignIn || iLoginWanted || iLoginLoading
-        || iRegisterWanted || iRegisterLoading || iToken)
+    if (iOverlay != EOverlaySignIn || AccountRequestPending() || iToken)
         {
         return;
         }
@@ -1552,8 +1588,7 @@ void CWunderlandContainer::SignInL()
 // whether the names are free. The wait note stays until the answer.
 void CWunderlandContainer::SignUpL()
     {
-    if (iOverlay != EOverlaySignUp || iLoginWanted || iLoginLoading
-        || iRegisterWanted || iRegisterLoading || iToken)
+    if (iOverlay != EOverlaySignUp || AccountRequestPending() || iToken)
         {
         return;
         }
@@ -1651,6 +1686,97 @@ void CWunderlandContainer::ShowAccountCreatedL()
         {
         iSignInPage->SetHighlighted(CWunderlandFormPage::ESignInPassword);
         }
+    }
+
+TBool CWunderlandContainer::AccountRequestPending() const
+    {
+    return iLoginWanted || iLoginLoading || iRegisterWanted || iRegisterLoading
+        || iResetWanted || iResetLoading;
+    }
+
+// "Forgot your password?" on the sign-in page: the store mails a reset link
+// to the address in the E-mail field (empty: a note, and the field is
+// edited). The wait note stays until the answer.
+void CWunderlandContainer::ForgotPasswordL()
+    {
+    if (iOverlay != EOverlaySignIn || AccountRequestPending() || iToken)
+        {
+        return;
+        }
+    TBuf<KWunderlandMaxEmail> email;
+    iSignInPage->GetFieldText(CWunderlandFormPage::ESignInEmail, email);
+    email.Trim();   // the server trims it too
+    if (email.Length() == 0)
+        {
+        iSignInPage->SetHighlighted(CWunderlandFormPage::ESignInEmail);
+        ShowNoteL(KEnterEmail, EFalse);
+        return;
+        }
+    HBufC* emailCopy = email.AllocL();
+    WipeLogin();
+    iLoginEmail = emailCopy;
+    iResetWanted = ETrue;
+    TRAPD(err, ShowWaitNoteL(KSendingResetLink));
+    if (err != KErrNone)
+        {
+        WipeLogin();
+        iResetWanted = EFalse;
+        User::Leave(err);
+        }
+    StartNextRequest();
+    }
+
+// The same answer whether or not the address has an account. The message
+// waits for OK, so it's shown once this callback has returned. The user
+// stays on the sign-in page.
+void CWunderlandContainer::PasswordResetLoadedL(const CWunderlandApiResponse& aResponse)
+    {
+    User::LeaveIfError(aResponse.Error());
+    iResetSent->CallBack();
+    }
+
+TInt CWunderlandContainer::ResetSentCallBack(TAny* aSelf)
+    {
+    TRAP_IGNORE(static_cast<CWunderlandContainer*>(aSelf)->ShowResetSentL());
+    return 0;
+    }
+
+void CWunderlandContainer::ShowResetSentL()
+    {
+    // A heap copy: the dialog may wrap the text in place, and a _LIT is read-only
+    HBufC* text = KResetSent().AllocLC();
+    CAknMessageQueryDialog* dialog = CAknMessageQueryDialog::NewL(*text);
+    dialog->PrepareLC(R_AVKON_MESSAGE_QUERY_DIALOG);
+    dialog->ButtonGroupContainer().MakeCommandVisible(EAknSoftkeyCancel, EFalse);
+    dialog->QueryHeading()->SetTextL(KResetSentTitle());   // takes a TPtrC
+    dialog->RunLD();
+    CleanupStack::PopAndDestroy(text);
+    if (iOverlay == EOverlaySignIn)
+        {
+        iSignInPage->SetHighlighted(CWunderlandFormPage::ESignInPassword);
+        }
+    }
+
+// The e-mail field stays as it is, for another try. aResponse is NULL when
+// the request couldn't be started.
+void CWunderlandContainer::ShowResetFailedL(TInt aError, const CWunderlandApiResponse* aResponse)
+    {
+    if (aError == KErrCancel)
+        {
+        return;   // the user cancelled the access point prompt
+        }
+    const TDesC& code = aResponse ? aResponse->ErrorCode() : KNullDesC();
+    const TInt status = aResponse ? aResponse->HttpStatus() : 0;
+    const TDesC* text = &KResetFailed();
+    if (code == KCodeInvalidParameter)
+        {
+        text = &KCheckEmail();
+        }
+    else if (status == 0 && aError != KErrNoMemory)
+        {
+        text = &KSignInNoConnection();   // no answer at all
+        }
+    ShowNoteL(*text, ETrue);
     }
 
 // The fields stay as they are, for another try. aResponse is NULL when the
@@ -1849,8 +1975,8 @@ void CWunderlandContainer::CloseWaitNote()
         }
     }
 
-// Cancel on the wait note: the login or sign-up is dropped, whether it waits for the
-// client or is already on the way.
+// Cancel on the wait note: the login, sign-up or password reset is dropped,
+// whether it waits for the client or is already on the way.
 void CWunderlandContainer::DialogDismissedL(TInt aButtonId)
     {
     if (aButtonId != EAknSoftkeyCancel)
@@ -1877,6 +2003,17 @@ void CWunderlandContainer::DialogDismissedL(TInt aButtonId)
         {
         iRegisterLoading = EFalse;
         iApi->CancelRequest();   // the running request is the sign-up
+        StartNextRequest();
+        }
+    if (iResetWanted)
+        {
+        iResetWanted = EFalse;
+        WipeLogin();
+        }
+    if (iResetLoading)
+        {
+        iResetLoading = EFalse;
+        iApi->CancelRequest();   // the running request is the reset
         StartNextRequest();
         }
     }
@@ -2661,10 +2798,14 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
         }
     else if (aControl == iSignInPage)
         {
-        // OK on or a tap at its button or link; the link does nothing yet
+        // OK on or a tap at its button or link
         if (iSignInPage->Highlighted() == CWunderlandFormPage::ESignInCreate)
             {
             OpenSignUpL();
+            }
+        else if (iSignInPage->Highlighted() == CWunderlandFormPage::ESignInForgot)
+            {
+            ForgotPasswordL();
             }
         }
     else if (aControl == iSignUpPage)

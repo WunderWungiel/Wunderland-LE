@@ -28,6 +28,7 @@ namespace
     _LIT8(KPathUpdates, "/updates");
     _LIT8(KPathAuthToken, "/auth/token");
     _LIT8(KPathAuthRegister, "/auth/register");
+    _LIT8(KPathAuthPasswordReset, "/auth/password-reset");
     _LIT8(KPathMe, "/me");
     _LIT8(KSlash, "/");
 
@@ -84,6 +85,9 @@ namespace
     _LIT8(KRegisterUsername, "\",\"username\":\"");
     _LIT8(KRegisterPassword, "\",\"password\":\"");
     _LIT8(KRegisterEnd, "\"}");
+    // POST /auth/password-reset body: {"email":"..."}
+    _LIT8(KResetEmail, "{\"email\":\"");
+    _LIT8(KResetEnd, "\"}");
     _LIT8(KEmptyObject, "{}");   // DELETE /auth/token has no body; the POST carrying it sends an empty object
 
     // Account token and method override
@@ -663,6 +667,20 @@ void CWunderlandApiClient::StartRegisterL(const TDesC& aUsername, const TDesC& a
     AppendToL(iRequestBody, KRegisterEnd);
     SendL();
     CleanupStack::Pop();   // the body's wipe: the request runs
+    }
+
+void CWunderlandApiClient::StartPasswordResetL(const TDesC& aEmail)
+    {
+    BeginRequestL(EWunderlandApiPasswordReset, KPathAuthPasswordReset);
+    SetRequestTokenL(KNullDesC8);   // the API wants none here
+    iPost = ETrue;
+    AppendToL(iRequestBody, KResetEmail);
+    HBufC8* email = CnvUtfConverter::ConvertFromUnicodeToUtf8L(aEmail);
+    CleanupStack::PushL(email);
+    AppendJsonStringL(iRequestBody, *email);
+    CleanupStack::PopAndDestroy(email);
+    AppendToL(iRequestBody, KResetEnd);
+    SendL();
     }
 
 void CWunderlandApiClient::StartLogoutL(const TDesC8& aToken)

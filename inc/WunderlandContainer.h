@@ -183,6 +183,12 @@ private:
     void ShowSignUpFailedL(TInt aError, const CWunderlandApiResponse* aResponse);
     static TInt AccountCreatedCallBack(TAny* aSelf);
     void ShowAccountCreatedL();         // the "check your e-mail" message, once
+    void ForgotPasswordL();             // the sign-in page's "Forgot your password?" link
+    void PasswordResetLoadedL(const CWunderlandApiResponse& aResponse);
+    void ShowResetFailedL(TInt aError, const CWunderlandApiResponse* aResponse);
+    static TInt ResetSentCallBack(TAny* aSelf);
+    void ShowResetSentL();              // the "we've sent a link" message
+    TBool AccountRequestPending() const;   // a login, sign-up or reset waits or runs
     void MeLoadedL(const CWunderlandApiResponse& aResponse);
     void SignOutL();                    // the Account tab's "Sign out" row
     void ForgetAccount();               // signed out here: token, file, Account tab
@@ -355,6 +361,11 @@ private:
     // callback has returned (it waits for OK)
     CAsyncCallBack* iAccountCreated;    // owned
     HBufC* iCreatedEmail;               // owned; the address for that message
+    // A password reset waits for the client with iLoginEmail
+    TBool iResetWanted;
+    TBool iResetLoading;                // the running request is the reset
+    // After a reset request: its message, shown once the API callback has returned
+    CAsyncCallBack* iResetSent;         // owned
     TBool iMeWanted;                    // GET /me waits for the client
     HBufC8* iLogoutToken;               // owned; a token to revoke once the client is idle
     CWunderlandIconLoader* iHomeIcons;      // owned; icons of the Home list

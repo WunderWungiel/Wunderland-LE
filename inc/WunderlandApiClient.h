@@ -29,6 +29,7 @@ enum TWunderlandApiRequest
     EWunderlandApiUpdates,        // POST /updates
     EWunderlandApiLogin,          // POST /auth/token
     EWunderlandApiRegister,       // POST /auth/register
+    EWunderlandApiPasswordReset,  // POST /auth/password-reset
     EWunderlandApiLogout,         // DELETE /auth/token (sent as POST + X-HTTP-Method-Override)
     EWunderlandApiMe,             // GET /me
     EWunderlandApiUrl,            // GET of a URL taken from a response (links.self, ...)
@@ -193,6 +194,10 @@ public:
     // answer carries no token: the user confirms the account from the
     // e-mail, then signs in.
     void StartRegisterL(const TDesC& aUsername, const TDesC& aEmail, const TDesC& aPassword);
+    // Forgot password (POST /auth/password-reset): the store mails a reset
+    // link to aEmail. Sent without a token. The answer is the same whether
+    // or not the address has an account.
+    void StartPasswordResetL(const TDesC& aEmail);
     // Sign out: revokes aToken (ASCII), which needn't be the client's own any
     // more, so the caller can forget the token at once.
     void StartLogoutL(const TDesC8& aToken);

@@ -55,7 +55,12 @@ with typed views in `inc/WunderlandApiTypes.h`.
   `error.code` with `details.parameter` / `details.field` (`ErrorField()`). On success no one is signed
   in: the sign-up page closes, the sign-in page gets the e-mail, and a message query (shown from a
   `CAsyncCallBack`, not inside the API callback) says to open the link in the e-mail within 24 hours.
-  Not wired up yet: Forgot your password (the API has no reset endpoint) and Settings.
+  Forgot your password: the sign-in page's link sends the E-mail field's address to
+  `POST /auth/password-reset` (`StartPasswordResetL`, no token) under a "Sending" wait note; the
+  answer is the same whether or not the address has an account, so a message query (again from a
+  `CAsyncCallBack`) gives the API's wording ("If an account with that e-mail address exists...").
+  The new password is chosen on the web page the e-mail links to; that signs the account out
+  everywhere, which reaches the phone as `401 invalid_token`. Not wired up yet: Settings.
 - Legal pages: `links.terms`, `links.privacy` and `links.copyright` of `GET /` (kept when Home
   reads it at start-up) open in the phone's browser, always embedded (`CWunderlandBrowser`, no
   capabilities): a redirect page (`\private\E4F76EAD\link.html`) opened through
