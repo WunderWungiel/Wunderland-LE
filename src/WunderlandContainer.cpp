@@ -276,7 +276,6 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
         TCallBack(CWunderlandContainer::ResetSentCallBack, this), CActive::EPriorityStandard);
     iApi = CWunderlandApiClient::NewL(*this);
     iInstaller = CWunderlandInstaller::NewL(*this);
-    iBrowser = CWunderlandBrowser::NewL();
     iDeviceName = CWunderlandDeviceName::NewL();
     iHomeIcons = CWunderlandIconLoader::NewL(*iAppList, *iApi, *this);
     iResultsIcons = CWunderlandIconLoader::NewL(iResultsPage->List(), *iApi, *this);
@@ -343,7 +342,6 @@ CWunderlandContainer::~CWunderlandContainer()
         delete iLogoutToken;
         }
     delete iInstaller;   // closes its note and installer; no callback after this
-    delete iBrowser;     // closes an embedded browser
     delete iDownloadUrl;
     delete iDownloadName;
     delete iResultsIcons;   // uses iApi and the results list
@@ -1391,7 +1389,7 @@ void CWunderlandContainer::OpenLegalPageL(TLegalPage aPage)
         note->ExecuteLD(KNoLegalPage);
         return;
         }
-    TRAPD(err, iBrowser->OpenUrlL(*url));
+    TRAPD(err, WunderlandBrowser::OpenUrlL(*url));
     if (err != KErrNone)
         {
         iEikonEnv->HandleError(err);

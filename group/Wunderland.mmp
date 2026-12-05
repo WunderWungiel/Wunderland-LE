@@ -8,9 +8,10 @@ UID               0x100039CE 0xE4F76EAD
 SECUREID          0xE4F76EAD
 VENDORID          0
 // NetworkServices: the store API over HTTP. ReadDeviceData: the phone's
-// model for the sign-in's device_name (CTelephony::GetPhoneId). Not a user
-// capability: the unsigned SIS needs a phone with a patched installer.
-CAPABILITY        NetworkServices ReadDeviceData
+// model for the sign-in's device_name (CTelephony::GetPhoneId). SwEvent:
+// handing a URL to a running browser (TApaTask::SendMessage). Not user
+// capabilities: the unsigned SIS needs a phone with a patched installer.
+CAPABILITY        NetworkServices ReadDeviceData SwEvent
 EPOCSTACKSIZE     0x5000             // GUI apps need >= 20 KB
 EPOCHEAPSIZE      0x10000 0x400000   // 64 KB min, 4 MB max
 

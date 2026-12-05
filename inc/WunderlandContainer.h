@@ -24,7 +24,6 @@ class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
 class CWunderlandScreenshotViewer;
 class CWunderlandDescriptionPage;
-class CWunderlandBrowser;
 class CWunderlandDeviceName;
 class CAknWaitDialog;
 class MWunderlandPage;
@@ -343,7 +342,6 @@ private:
 
     CWunderlandApiClient* iApi;      // owned
     CWunderlandInstaller* iInstaller;   // owned
-    CWunderlandBrowser* iBrowser;       // owned; the legal pages
     CWunderlandDeviceName* iDeviceName;   // owned; device_name of the login
     CAknWaitDialog* iWaitNote;          // owned by itself while shown; "Signing in"
     // The account: the token the client sends (also kept in the file), NULL

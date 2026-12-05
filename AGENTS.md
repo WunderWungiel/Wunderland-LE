@@ -62,13 +62,13 @@ with typed views in `inc/WunderlandApiTypes.h`.
   The new password is chosen on the web page the e-mail links to; that signs the account out
   everywhere, which reaches the phone as `401 invalid_token`. Not wired up yet: Settings.
 - Legal pages: `links.terms`, `links.privacy` and `links.copyright` of `GET /` (kept when Home
-  reads it at start-up) open in the phone's browser, always embedded (`CWunderlandBrowser`, no
-  capabilities): a redirect page (`\private\E4F76EAD\link.html`) opened through
-  `CDocumentHandler` as `text/html`, deleted when that browser closes; Back returns to the app.
-  Not the standalone browser: a running one can't be pointed at a URL without `SwEvent` (a
-  `TApaTask` message is refused with `KErrPermissionDenied`; starting it again with "4 <url>"
-  only brings it forward on its own page, and `CSchemeHandler` does the same inside). They come from the Account list and the sign-up
-  page's links. They're never shown inside the app: the web copy is the current one.
+  reads it at start-up) open in the phone's standalone browser (Web, `0x10008D39`;
+  `WunderlandBrowser::OpenUrlL`): a running browser gets "4 <url>" as a `TApaTask::SendMessage`
+  and is brought forward (that needs `SwEvent`: `KErrPermissionDenied` without, and starting it
+  again with "4 <url>" only brings it forward on its own page); otherwise it's started with
+  `RApaLsSession::StartDocument("4 <url>", uid)`. The app stays open behind it. They come from
+  the Account list and the sign-up page's links. They're never shown inside the app: the web
+  copy is the current one.
 
 **Read `.claude/rules/symbian-cpp.md` and `docs/symbian-cpp-docs/AGENTS.md` before touching code.**
 
