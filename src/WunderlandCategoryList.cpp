@@ -401,19 +401,19 @@ void CWunderlandCategoryList::SetScroll(TInt aScrollY)
 
 void CWunderlandCategoryList::EnsureVisible(TInt aIndex)
     {
-    // The first row brings the heading along (not the header: it can be
-    // taller than the view), the first of a section its heading, the last
-    // row its bottom margin
+    // The first row brings the heading along, and the header too when the
+    // whole of it fits with the row (it can be taller than the view), the
+    // first of a section its heading, the last row its bottom margin
+    const TInt bottom = aIndex == Count() - 1 ? ContentHeight() : RowTop(aIndex) + RowHeight() + Px(KRowGap);
     TInt top = RowTop(aIndex) - Px(KRowGap);
     if (aIndex == 0)
         {
-        top = HeaderHeight();
+        top = RowTop(0) + RowHeight() <= Rect().Height() ? 0 : HeaderHeight();
         }
     else if (StartsSection(aIndex))
         {
         top = RowTop(aIndex) - SectionHeadingHeight();
         }
-    const TInt bottom = aIndex == Count() - 1 ? ContentHeight() : RowTop(aIndex) + RowHeight() + Px(KRowGap);
     if (top < iScrollY)
         {
         SetScroll(top);
