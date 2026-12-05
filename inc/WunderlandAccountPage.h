@@ -12,10 +12,12 @@ class CWindowGc;
 
 // Account tab. On top, a dark grey panel: "You are not signed into
 // Wunderland", a line on what an account is for, and a blue "Sign in or
-// register" button. Under it a "My account" list in the Categories style
-// (Settings, Terms of use, Privacy policy, Copyright). The page is a
-// CWunderlandCategoryList with the panel as its header, so it all scrolls
-// together. The container opens the rows (the legal pages in the browser).
+// register" button. Under it a list in the Categories style in two sections:
+// "My stuff" (three placeholder rows for now, then "See all", which opens
+// the My stuff page) and "My account" (Settings, Terms of use, Privacy
+// policy, Copyright). The page is a CWunderlandCategoryList with the panel
+// as its header, so it all scrolls together. The container opens the rows
+// (the legal pages in the browser).
 // Rows: 0 is the button (white frame when highlighted, as the item page's
 // button), then the list's rows. A tap highlights a row or the button and
 // reports EEventStateChanged to the observer.
@@ -32,6 +34,10 @@ public:
     enum TRow
         {
         ERowSignIn,
+        ERowStuff1,      // My stuff: placeholders for now
+        ERowStuff2,
+        ERowStuff3,
+        ERowSeeAllStuff, // the My stuff page
         ERowSettings,
         ERowTerms,
         ERowPrivacyPolicy,

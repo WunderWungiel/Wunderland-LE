@@ -35,6 +35,8 @@ public:
 // A row can carry a detail ("1.2 GB free"), drawn right-aligned in a
 // smaller grey font. As a choice list (SetChoiceMode) the rows have no "»";
 // the chosen row has a dot on the right instead.
+// More headings can split the rows into sections (AppendHeadingL): each is
+// drawn like the first one, on one line, above the next row appended.
 class CWunderlandCategoryList : public CCoeControl, public MWunderlandPage
     {
 public:
@@ -44,6 +46,9 @@ public:
     void Reset();   // removes all rows, highlight and scroll (not the status)
     void AppendL(const TDesC& aName);
     void AppendL(const TDesC& aName, const TDesC& aDetail);
+    // A section heading above the row appended next (in the heading's font,
+    // on one line). Row numbers don't count headings.
+    void AppendHeadingL(const TDesC& aTitle);
     void SetChoiceMode(TBool aChoice);   // EFalse (rows with "»") by default
     void SetChosen(TInt aIndex);         // the dotted row; -1: none
     void SetTitleL(const TDesC& aTitle);              // the heading; "Categories" by default
@@ -78,6 +83,9 @@ private:
     // Content coordinates: y from the top of the unscrolled page
     TInt HeaderHeight() const;    // of iHeader; 0 without one
     TInt HeadingHeight() const;
+    TInt SectionHeadingHeight() const;       // of one AppendHeadingL() heading
+    TInt HeadingsBefore(TInt aIndex) const;  // section headings above row aIndex
+    TBool StartsSection(TInt aIndex) const;  // a section heading is right above row aIndex
     void WrapTitleL();   // iTitleLines for the width now
     TInt RowHeight() const;
     TInt RowTop(TInt aIndex) const;
@@ -94,6 +102,8 @@ private:
 private:
     CDesC16ArrayFlat* iItems;   // owned
     CDesC16ArrayFlat* iDetails; // owned; parallel to iItems, empty: none
+    CDesC16ArrayFlat* iHeadings;   // owned; the section headings, top down
+    RArray<TInt> iHeadingRows;  // parallel to iHeadings: the row each one is above
     TBool iChoice;
     TInt iChosen;
     HBufC* iTitle;              // owned

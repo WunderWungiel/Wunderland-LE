@@ -282,6 +282,11 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iListPage = CWunderlandContentListPage::NewL(*this);
     iListPage->MakeVisible(EFalse);
     iListPage->List().SetObserver(this);
+    iMyStuffPage = CWunderlandContentListPage::NewL(*this);
+    iMyStuffPage->MakeVisible(EFalse);
+    _LIT(KMyStuffTitle, "My stuff");
+    iMyStuffPage->SetTitleL(KMyStuffTitle);
+    FillMyStuffL();
     iItemPage = CWunderlandItemPage::NewL(*this);
     iItemPage->MakeVisible(EFalse);
     iItemPage->SetObserver(this);
@@ -354,6 +359,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iContentTypePage->ActivateL();
     iResultsPage->ActivateL();
     iListPage->ActivateL();
+    iMyStuffPage->ActivateL();
     iItemPage->ActivateL();
     iViewer->ActivateL();
     iDescPage->ActivateL();
@@ -406,6 +412,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iRatePage;
     delete iItemPage;
     delete iListPage;
+    delete iMyStuffPage;
     delete iResultsPage;
     delete iContentTypePage;
     delete iSearchPage;
@@ -1138,6 +1145,9 @@ void CWunderlandContainer::HandleBackL()
                 CloseSettingsL();
                 }
             break;
+        case EOverlayMyStuff:
+            CloseMyStuffL();
+            break;
         default:
             break;
         }
@@ -1202,6 +1212,10 @@ void CWunderlandContainer::GoHomeL()
             CloseChoiceL();
             }
         CloseSettingsL();
+        }
+    if (iOverlay == EOverlayMyStuff)
+        {
+        CloseMyStuffL();
         }
     iTabBar->SwitchTabL(CWunderlandTabBar::ETabHome - iTabBar->Active());
     iTabBar->SetBarFocused(EFalse);
@@ -1495,6 +1509,56 @@ void CWunderlandContainer::CloseSettingsL()
     DrawDeferred();
     }
 
+// Covers the tab bar and the tab pages; the Account tab stays active
+// underneath with "See all" highlighted, ready for Back.
+void CWunderlandContainer::OpenMyStuffL()
+    {
+    if (iOverlay != EOverlayNone)
+        {
+        return;
+        }
+    SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_STOREMENU_BACK);
+    iOverlay = EOverlayMyStuff;
+    HideTooltip();
+    iMyStuffPage->MakeVisible(ETrue);
+    iMyStuffPage->List().ScrollToTop();
+    iMyStuffPage->SetHighlighted(iMyStuffPage->Count() > 0 ? 0 : -1);
+    DrawDeferred();
+    }
+
+void CWunderlandContainer::CloseMyStuffL()
+    {
+    if (iOverlay != EOverlayMyStuff)
+        {
+        return;
+        }
+    SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_EXIT);
+    iMyStuffPage->MakeVisible(EFalse);
+    iMyStuffPage->SetHighlighted(-1);
+    iOverlay = EOverlayNone;
+    iTabBar->SetBarFocused(EFalse);
+    iAccountPage->SetHighlighted(CWunderlandAccountPage::ERowSeeAllStuff);
+    DrawDeferred();
+    }
+
+// Placeholders until My stuff has real content: no ids, so they open nothing,
+// and no loader, so no "Loading..." row.
+void CWunderlandContainer::FillMyStuffL()
+    {
+    _LIT(KStuffName, "Placeholder app %d");
+    _LIT(KStuffSubtitle, "Placeholder");
+    const TInt KStuffCount = 6;
+    CWunderlandAppList& list = iMyStuffPage->List();
+    list.Reset();
+    TBuf<32> name;
+    for (TInt i = 1; i <= KStuffCount; ++i)
+        {
+        name.Format(KStuffName, i);
+        list.AppendL(name, KStuffSubtitle, 0);
+        }
+    list.SetMoreAvailable(EFalse);
+    }
+
 // A drive that isn't in the phone now (a card taken out) is still shown by
 // its letter: the setting keeps it, and a download asks then.
 _LIT(KAskEveryTime, "Ask every time");
@@ -1736,6 +1800,9 @@ void CWunderlandContainer::OpenAccountRowL(TInt aRow)
         {
         case CWunderlandAccountPage::ERowSignIn:
             OpenSignInL();
+            break;
+        case CWunderlandAccountPage::ERowSeeAllStuff:
+            OpenMyStuffL();
             break;
         case CWunderlandAccountPage::ERowSettings:
             OpenSettingsL();
@@ -3251,6 +3318,7 @@ void CWunderlandContainer::SizeChanged()
     iContentTypePage->SetRect(rect);   // no tab bar over them
     iResultsPage->SetRect(rect);
     iListPage->SetRect(rect);
+    iMyStuffPage->SetRect(rect);
     iItemPage->SetRect(rect);
     iViewer->SetRect(rect);
     iDescPage->SetRect(rect);
@@ -3307,6 +3375,8 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
                 return iSignUpPage;
             case EOverlaySettings:
                 return iChoiceOpen ? static_cast<CCoeControl*>(iChoicePage) : iSettingsPage;
+            case EOverlayMyStuff:
+                return iMyStuffPage;
             default:
                 return iResultsPage;
             }
@@ -3479,6 +3549,30 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                     {
                     // No wrapping: stays on the bar / the last result
                     iResultsPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);
+                    }
+                return EKeyWasConsumed;
+            default:
+                return EKeyWasNotConsumed;
+            }
+        }
+    if (iOverlay == EOverlayMyStuff)
+        {
+        // My stuff page: up/down; its placeholders open nothing yet. Back is
+        // the right softkey.
+        switch (aKeyEvent.iCode)
+            {
+            case EKeyOK:
+            case EKeyEnter:
+                return EKeyWasConsumed;
+            case EKeyDownArrow:
+            case EKeyUpArrow:
+                if (iMyStuffPage->Highlighted() < 0)
+                    {
+                    iMyStuffPage->SetHighlighted(0);
+                    }
+                else
+                    {
+                    iMyStuffPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);   // no wrapping
                     }
                 return EKeyWasConsumed;
             default:

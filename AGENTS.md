@@ -59,7 +59,10 @@ with typed views in `inc/WunderlandApiTypes.h`.
   page closes. Signed out, Rate only says to sign in.
 - The fourth tab, Account (`CWunderlandAccountPage`): a dark grey sign-in panel ("Sign in or
   register" button) above a "My account" list (Settings, Privacy policy) in the Categories style; the
-  page is a `CWunderlandCategoryList` with the panel as its scrolling header. The list is Settings,
+  page is a `CWunderlandCategoryList` with the panel as its scrolling header. The list has two
+  sections (`AppendHeadingL`): "My stuff" (three placeholder rows, then "See all", which opens the
+  My stuff page: a `CWunderlandContentListPage` with a "My stuff" header and placeholder entries
+  that open nothing; Store menu / Back), then "My account": Settings,
   Terms of use, Privacy policy, Copyright. The button opens the
   sign-in page (a `CWunderlandFormPage`, full-screen, "Account" header): a grey "Create a Wunderland
   account" button, E-mail (`CEikEdwin`) and Password (`CEikSecretEditor`) fields, an underlined

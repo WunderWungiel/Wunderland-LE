@@ -12,6 +12,7 @@ namespace
     {
     // Pixel sizes for a 360 px short screen side; used through Px().
     const TInt KItemGranularity = 8;
+    const TInt KHeadingGranularity = 2;
     const TInt KMargin = 10;           // page edges to the rows and the heading
     const TInt KHeadingVPad = 8;       // above/below the heading text
     const TInt KHeadingLineGap = 2;    // between the heading's lines when it wraps
@@ -67,6 +68,7 @@ void CWunderlandCategoryList::ConstructL(const CCoeControl& aParent)
     SetContainerWindowL(aParent);
     iItems = new (ELeave) CDesC16ArrayFlat(KItemGranularity);
     iDetails = new (ELeave) CDesC16ArrayFlat(KItemGranularity);
+    iHeadings = new (ELeave) CDesC16ArrayFlat(KHeadingGranularity);
     iTitle = KHeading().AllocL();
     iTitleWrap = KHeading().AllocL();
     iTitleLines = new (ELeave) CArrayFixFlat<TPtrC>(KTitleLineGranularity);
@@ -78,6 +80,8 @@ CWunderlandCategoryList::~CWunderlandCategoryList()
     delete iTitleLines;
     delete iTitleWrap;
     delete iTitle;
+    iHeadingRows.Close();
+    delete iHeadings;
     delete iDetails;
     delete iItems;
     }
@@ -86,6 +90,8 @@ void CWunderlandCategoryList::Reset()
     {
     iItems->Reset();
     iDetails->Reset();
+    iHeadings->Reset();
+    iHeadingRows.Reset();
     iChosen = -1;
     iHighlighted = -1;
     iScrollY = 0;
@@ -108,6 +114,20 @@ void CWunderlandCategoryList::AppendL(const TDesC& aName, const TDesC& aDetail)
         iItems->Delete(iItems->Count() - 1);
         User::Leave(err);
         }
+    DrawDeferred();
+    }
+
+// Both arrays or neither
+void CWunderlandCategoryList::AppendHeadingL(const TDesC& aTitle)
+    {
+    iHeadings->AppendL(aTitle);
+    const TInt err = iHeadingRows.Append(Count());
+    if (err != KErrNone)
+        {
+        iHeadings->Delete(iHeadings->Count() - 1);
+        User::Leave(err);
+        }
+    SetScroll(iScrollY);   // the content got taller
     DrawDeferred();
     }
 
@@ -255,6 +275,30 @@ TInt CWunderlandCategoryList::HeadingHeight() const
         + (lines - 1) * Px(KHeadingLineGap) + Px(KHeadingVPad);
     }
 
+TInt CWunderlandCategoryList::SectionHeadingHeight() const
+    {
+    return 2 * Px(KHeadingVPad) + HeadingFont()->HeightInPixels();
+    }
+
+TInt CWunderlandCategoryList::HeadingsBefore(TInt aIndex) const
+    {
+    TInt n = 0;
+    const TInt count = iHeadingRows.Count();
+    for (TInt i = 0; i < count; ++i)
+        {
+        if (iHeadingRows[i] <= aIndex)
+            {
+            ++n;
+            }
+        }
+    return n;
+    }
+
+TBool CWunderlandCategoryList::StartsSection(TInt aIndex) const
+    {
+    return iHeadingRows.Find(aIndex) != KErrNotFound;
+    }
+
 TInt CWunderlandCategoryList::RowHeight() const
     {
     const TInt h = RowFont()->HeightInPixels() + 2 * Px(KRowVPad);
@@ -263,7 +307,8 @@ TInt CWunderlandCategoryList::RowHeight() const
 
 TInt CWunderlandCategoryList::RowTop(TInt aIndex) const
     {
-    return HeaderHeight() + HeadingHeight() + aIndex * (RowHeight() + Px(KRowGap));
+    return HeaderHeight() + HeadingHeight() + aIndex * (RowHeight() + Px(KRowGap))
+        + HeadingsBefore(aIndex) * SectionHeadingHeight();
     }
 
 // The status line, if any, takes the place of one more row.
@@ -285,18 +330,24 @@ TInt CWunderlandCategoryList::ItemAt(const TPoint& aPos) const
         {
         return -1;
         }
-    const TInt y = aPos.iY - rect.iTl.iY + iScrollY - HeaderHeight() - HeadingHeight();
-    if (y < 0)
+    // Rows aren't evenly spaced with section headings between them; there
+    // are only a few, so each is tried
+    const TInt y = aPos.iY - rect.iTl.iY + iScrollY;
+    const TInt rowH = RowHeight();
+    const TInt count = Count();
+    for (TInt i = 0; i < count; ++i)
         {
-        return -1;
+        const TInt top = RowTop(i);
+        if (y < top)
+            {
+            return -1;   // in a gap or a heading above this row
+            }
+        if (y < top + rowH)
+            {
+            return i;
+            }
         }
-    const TInt step = RowHeight() + Px(KRowGap);
-    const TInt item = y / step;
-    if (item >= Count() || y % step >= RowHeight())   // in the gap between rows
-        {
-        return -1;
-        }
-    return item;
+    return -1;
     }
 
 TBool CWunderlandCategoryList::IsStatusAt(const TPoint& aPos) const
@@ -334,8 +385,17 @@ void CWunderlandCategoryList::SetScroll(TInt aScrollY)
 void CWunderlandCategoryList::EnsureVisible(TInt aIndex)
     {
     // The first row brings the heading along (not the header: it can be
-    // taller than the view), the last row its bottom margin
-    const TInt top = aIndex == 0 ? HeaderHeight() : RowTop(aIndex) - Px(KRowGap);
+    // taller than the view), the first of a section its heading, the last
+    // row its bottom margin
+    TInt top = RowTop(aIndex) - Px(KRowGap);
+    if (aIndex == 0)
+        {
+        top = HeaderHeight();
+        }
+    else if (StartsSection(aIndex))
+        {
+        top = RowTop(aIndex) - SectionHeadingHeight();
+        }
     const TInt bottom = aIndex == Count() - 1 ? ContentHeight() : RowTop(aIndex) + RowHeight() + Px(KRowGap);
     if (top < iScrollY)
         {
@@ -463,6 +523,19 @@ void CWunderlandCategoryList::Draw(const TRect& /*aRect*/) const
     for (TInt i = 0; i < iTitleLines->Count(); ++i)
         {
         gc.DrawText(iTitleLines->At(i), TPoint(left, headingTop + i * lineH + headingFont->AscentInPixels()));
+        }
+    // The section headings, each right above its first row
+    const TInt sections = iHeadingRows.Count();
+    for (TInt i = 0; i < sections; ++i)
+        {
+        const TInt top = pageTop + RowTop(iHeadingRows[i]) - SectionHeadingHeight() + Px(KHeadingVPad);
+        if (top >= rect.iBr.iY || top + headingFont->HeightInPixels() <= rect.iTl.iY)
+            {
+            continue;
+            }
+        TBuf<KMaxDrawnText> text(iHeadings->MdcaPoint(i).Left(KMaxDrawnText));
+        AknTextUtils::ClipToFit(text, *headingFont, right - left);
+        gc.DrawText(text, TPoint(left, top + headingFont->AscentInPixels()));
         }
     gc.DiscardFont();
 

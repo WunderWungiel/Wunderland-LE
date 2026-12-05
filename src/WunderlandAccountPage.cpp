@@ -27,7 +27,12 @@ namespace
     _LIT(KTitle, "You are not signed into Wunderland");
     _LIT(KSubtitle, "Sign in or create an account to unlock more features!");
     _LIT(KButtonText, "Sign in or register");
-    _LIT(KListTitle, "My account");
+    _LIT(KStuffTitle, "My stuff");
+    _LIT(KStuff1, "Placeholder 1");   // placeholders until My stuff has content
+    _LIT(KStuff2, "Placeholder 2");
+    _LIT(KStuff3, "Placeholder 3");
+    _LIT(KSeeAll, "See all");
+    _LIT(KAccountTitle, "My account");
     _LIT(KSettings, "Settings");
     _LIT(KTerms, "Terms of use");
     _LIT(KPrivacyPolicy, "Privacy policy");
@@ -73,7 +78,7 @@ void CWunderlandAccountPage::ConstructL(const CCoeControl& aParent)
     iList = CWunderlandCategoryList::NewL(*this);
     iList->SetObserver(this);
     iList->SetHeader(this);
-    iList->SetTitleL(KListTitle);
+    iList->SetTitleL(KStuffTitle);   // the first section's heading
     SetRowsL();
     }
 
@@ -81,6 +86,11 @@ void CWunderlandAccountPage::ConstructL(const CCoeControl& aParent)
 void CWunderlandAccountPage::SetRowsL()
     {
     iList->Reset();
+    iList->AppendL(KStuff1);
+    iList->AppendL(KStuff2);
+    iList->AppendL(KStuff3);
+    iList->AppendL(KSeeAll);
+    iList->AppendHeadingL(KAccountTitle);
     iList->AppendL(KSettings);
     iList->AppendL(KTerms);
     iList->AppendL(KPrivacyPolicy);
@@ -128,7 +138,7 @@ const TDesC& CWunderlandAccountPage::Username() const
 
 TInt CWunderlandAccountPage::FirstRow() const
     {
-    return iUsername ? ERowSettings : ERowSignIn;
+    return iUsername ? ERowStuff1 : ERowSignIn;
     }
 
 CWunderlandAccountPage::~CWunderlandAccountPage()

@@ -70,6 +70,9 @@ class MWunderlandPage;
 // user's own rating (GET /content/{id}/rating) is shown chosen; Rate sends
 // PUT /content/{id}/rating under a wait note, then the item page shows the
 // new numbers. Signed out, Rate says to sign in.
+// The Account tab's My stuff "See all" row opens the My stuff page
+// full-screen (a CWunderlandContentListPage, "Store menu" / "Back"):
+// placeholder entries for now, which open nothing.
 // The Account tab's "Sign in or register" button (OK or a tap) opens the
 // sign-in page full-screen (a CWunderlandFormPage) with "Sign in" / "Cancel"
 // softkeys; Cancel returns to the button. Its "Create a Wunderland account"
@@ -188,6 +191,9 @@ private:
     void CloseSignUpL();                // back to the sign-in page
     void OpenSettingsL();               // from the Account tab's Settings row
     void CloseSettingsL();              // back to the Account tab
+    void OpenMyStuffL();                // from the Account tab's My stuff "See all" row
+    void CloseMyStuffL();               // back to the Account tab
+    void FillMyStuffL();                // the My stuff page's placeholder entries
     void ShowSettingsL();               // the Settings page's values from the settings file
     void ChangeSettingL(TInt aRow);     // a CWunderlandSettingsPage::TRow: opens its choices
     void OpenChoiceL(TInt aRow);        // a setting's choices, over the Settings page
@@ -315,6 +321,7 @@ private:
     CWunderlandContentTypePage* iContentTypePage;   // owned
     CWunderlandSearchResultsPage* iResultsPage;     // owned
     CWunderlandContentListPage* iListPage;          // owned
+    CWunderlandContentListPage* iMyStuffPage;       // owned; placeholder entries for now
     CWunderlandItemPage* iItemPage;                 // owned
     CWunderlandScreenshotViewer* iViewer;           // owned; over iItemPage while iViewerOpen
     TBool iViewerOpen;               // only with EOverlayItem
@@ -336,7 +343,8 @@ private:
         EOverlayItem,
         EOverlaySignIn,
         EOverlaySignUp,                  // over the sign-in page
-        EOverlaySettings
+        EOverlaySettings,
+        EOverlayMyStuff
         };
     TOverlay iOverlay;               // full-screen page over the tabs, if any
     // Item pages opened, oldest first; the last one is shown. Back drops it.
