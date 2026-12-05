@@ -28,10 +28,14 @@ namespace
     _LIT(KSubtitle, "Sign in or create an account to unlock more features!");
     _LIT(KButtonText, "Sign in or register");
     _LIT(KStuffTitle, "My stuff");
-    _LIT(KStuff1, "Placeholder 1");   // placeholders until My stuff has content
-    _LIT(KStuff2, "Placeholder 2");
-    _LIT(KStuff3, "Placeholder 3");
     _LIT(KSeeAll, "See all");
+    _LIT(KOneUpdate, "1 update");
+    _LIT(KUpdates, "%d updates");
+    _LIT(KStuffLoading, "Loading...");
+    _LIT(KStuffFailed, "Loading failed. Select to retry");
+    _LIT(KStuffEmpty, "No store apps installed");
+    const TInt KStuffGranularity = 3;
+    const TInt KAccountRows = 4;   // Settings to Copyright
     _LIT(KAccountTitle, "My account");
     _LIT(KSettings, "Settings");
     _LIT(KTerms, "Terms of use");
@@ -63,7 +67,7 @@ CWunderlandAccountPage* CWunderlandAccountPage::NewL(const CCoeControl& aParent)
     }
 
 CWunderlandAccountPage::CWunderlandAccountPage()
-    : iButtonHighlighted(EFalse)
+    : iButtonHighlighted(EFalse), iStuffStatus(EStuffLoading)
     {
     }
 
@@ -74,6 +78,8 @@ void CWunderlandAccountPage::ConstructL(const CCoeControl& aParent)
     iTitleLines = new (ELeave) CArrayFixFlat<TPtrC>(KMaxTitleLines);
     iSubtitle = KSubtitle().AllocL();
     iSubtitleLines = new (ELeave) CArrayFixFlat<TPtrC>(KMaxSubtitleLines);
+    iStuffNames = new (ELeave) CDesCArrayFlat(KStuffGranularity);
+    iStuffDetails = new (ELeave) CDesCArrayFlat(KStuffGranularity);
     UpdateFonts();
     iList = CWunderlandCategoryList::NewL(*this);
     iList->SetObserver(this);
@@ -82,14 +88,47 @@ void CWunderlandAccountPage::ConstructL(const CCoeControl& aParent)
     SetRowsL();
     }
 
-// In TRow order
+// In the order RowAt() expects
 void CWunderlandAccountPage::SetRowsL()
     {
     iList->Reset();
-    iList->AppendL(KStuff1);
-    iList->AppendL(KStuff2);
-    iList->AppendL(KStuff3);
-    iList->AppendL(KSeeAll);
+    const TInt apps = iStuffNames->Count();
+    if (apps > 0)
+        {
+        for (TInt i = 0; i < apps; ++i)
+            {
+            const TPtrC detail(iStuffDetails->MdcaPoint(i));
+            TUint flags = CWunderlandCategoryList::ERowNoChevron;
+            if (detail.Length() > 0)
+                {
+                flags |= CWunderlandCategoryList::ERowAccentDetail;
+                }
+            iList->AppendL(iStuffNames->MdcaPoint(i), detail, flags);
+            }
+        TBuf<32> updates;
+        if (iStuffUpdates == 1)
+            {
+            updates.Copy(KOneUpdate);
+            }
+        else if (iStuffUpdates > 1)
+            {
+            updates.Format(KUpdates, iStuffUpdates);
+            }
+        iList->AppendL(KSeeAll, updates);
+        }
+    else
+        {
+        const TDesC* status = &KStuffLoading();
+        if (iStuffStatus == EStuffFailed)
+            {
+            status = &KStuffFailed();
+            }
+        else if (iStuffStatus == EStuffEmpty)
+            {
+            status = &KStuffEmpty();
+            }
+        iList->AppendL(*status, KNullDesC, CWunderlandCategoryList::ERowNoChevron);
+        }
     iList->AppendHeadingL(KAccountTitle);
     iList->AppendL(KSettings);
     iList->AppendL(KTerms);
@@ -126,6 +165,121 @@ void CWunderlandAccountPage::SetSignedOutL()
     iList->DrawDeferred();
     }
 
+// The same kind of row keeps the highlight (the same app, or the first);
+// a kind that's gone gives it to the first row. No highlight stays none.
+void CWunderlandAccountPage::SetRowsKeepingHighlightL()
+    {
+    const TInt old = Highlighted();
+    TInt stuff = 0;
+    const TRow kind = RowAt(old, stuff);
+    SetRowsL();
+    if (old < 0 || iButtonHighlighted)
+        {
+        iList->DrawDeferred();
+        return;
+        }
+    TInt index = IndexOf(kind);
+    if (index < 0)
+        {
+        index = 1;   // the first list row
+        }
+    else if (kind == ERowStuff && stuff < iStuffNames->Count())
+        {
+        index += stuff;
+        }
+    SetHighlighted(index);
+    iList->DrawDeferred();
+    }
+
+void CWunderlandAccountPage::SetStuffStatusL(TStuffStatus aStatus)
+    {
+    iStuffNames->Reset();
+    iStuffDetails->Reset();
+    iStuffUpdates = 0;
+    iStuffStatus = aStatus;
+    SetRowsKeepingHighlightL();
+    }
+
+CWunderlandAccountPage::TStuffStatus CWunderlandAccountPage::StuffStatus() const
+    {
+    return iStuffStatus;
+    }
+
+// Copies first: a failure keeps what was shown
+void CWunderlandAccountPage::SetStuffL(const MDesCArray& aNames, const MDesCArray& aDetails,
+                                       TInt aUpdates)
+    {
+    const TInt count = aNames.MdcaCount();
+    CDesCArrayFlat* names = new (ELeave) CDesCArrayFlat(KStuffGranularity);
+    CleanupStack::PushL(names);
+    CDesCArrayFlat* details = new (ELeave) CDesCArrayFlat(KStuffGranularity);
+    CleanupStack::PushL(details);
+    for (TInt i = 0; i < count; ++i)
+        {
+        names->AppendL(aNames.MdcaPoint(i));
+        details->AppendL(i < aDetails.MdcaCount() ? aDetails.MdcaPoint(i) : KNullDesC());
+        }
+    CleanupStack::Pop(details);
+    CleanupStack::Pop(names);
+    delete iStuffNames;
+    iStuffNames = names;
+    delete iStuffDetails;
+    iStuffDetails = details;
+    iStuffUpdates = aUpdates;
+    SetRowsKeepingHighlightL();
+    }
+
+TInt CWunderlandAccountPage::StuffRows() const
+    {
+    return iStuffNames->Count() > 0 ? iStuffNames->Count() : 1;
+    }
+
+CWunderlandAccountPage::TRow CWunderlandAccountPage::RowAt(TInt aIndex, TInt& aStuff) const
+    {
+    aStuff = 0;
+    TInt row = aIndex - 1;   // in the list
+    if (row < 0 || row >= iList->Count())
+        {
+        return ERowSignIn;
+        }
+    if (row < StuffRows())
+        {
+        aStuff = row;
+        return iStuffNames->Count() > 0 ? ERowStuff : ERowStuffStatus;
+        }
+    row -= StuffRows();
+    if (iStuffNames->Count() > 0)
+        {
+        if (row == 0)
+            {
+            return ERowSeeAllStuff;
+            }
+        --row;
+        }
+    return static_cast<TRow>(ERowSettings + row);   // then Terms, Privacy, Copyright, Sign out
+    }
+
+TInt CWunderlandAccountPage::IndexOf(TRow aRow) const
+    {
+    const TBool apps = iStuffNames->Count() > 0;
+    const TInt account = 1 + StuffRows() + (apps ? 1 : 0);   // Settings
+    switch (aRow)
+        {
+        case ERowSignIn:
+            return iUsername ? KErrNotFound : 0;
+        case ERowStuff:
+            return apps ? 1 : KErrNotFound;
+        case ERowStuffStatus:
+            return apps ? KErrNotFound : 1;
+        case ERowSeeAllStuff:
+            return apps ? 1 + StuffRows() : KErrNotFound;
+        case ERowSignOut:
+            return iUsername ? account + KAccountRows : KErrNotFound;
+        default:
+            return account + (aRow - ERowSettings);
+        }
+    }
+
 TBool CWunderlandAccountPage::IsSignedIn() const
     {
     return iUsername != NULL;
@@ -138,7 +292,7 @@ const TDesC& CWunderlandAccountPage::Username() const
 
 TInt CWunderlandAccountPage::FirstRow() const
     {
-    return iUsername ? ERowStuff1 : ERowSignIn;
+    return iUsername ? 1 : 0;   // the first list row, or the button
     }
 
 CWunderlandAccountPage::~CWunderlandAccountPage()
@@ -149,6 +303,8 @@ CWunderlandAccountPage::~CWunderlandAccountPage()
     delete iTitleLines;
     delete iTitle;
     delete iUsername;
+    delete iStuffDetails;
+    delete iStuffNames;
     iTitleFont.Close();
     iSubtitleFont.Close();
     iButtonFont.Close();

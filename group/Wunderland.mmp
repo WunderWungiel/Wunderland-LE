@@ -8,11 +8,12 @@ UID               0x100039CE 0xE4F76EAD
 SECUREID          0xE4F76EAD
 VENDORID          0
 // NetworkServices: the store API over HTTP. ReadDeviceData: the phone's
-// model for the sign-in's device_name (CTelephony::GetPhoneId). SwEvent:
+// model for the sign-in's device_name (CTelephony::GetPhoneId). ReadUserData:
+// the installed packages for My stuff (RSisRegistrySession::InstalledUidsL). SwEvent:
 // handing a URL to a running browser (TApaTask::SendMessage). TrustedUI:
 // silent installs (RSWInstSilentLauncher). Not user capabilities: the
 // unsigned SIS needs a phone with a patched installer.
-CAPABILITY        NetworkServices ReadDeviceData SwEvent TrustedUI
+CAPABILITY        NetworkServices ReadDeviceData ReadUserData SwEvent TrustedUI
 EPOCSTACKSIZE     0x5000             // GUI apps need >= 20 KB
 EPOCHEAPSIZE      0x10000 0x400000   // 64 KB min, 4 MB max
 
@@ -53,6 +54,7 @@ SOURCE            WunderlandSettings.cpp
 SOURCE            WunderlandSettingsPage.cpp
 SOURCE            WunderlandChoicePage.cpp
 SOURCE            WunderlandPlatform.cpp
+SOURCE            WunderlandMyStuff.cpp
 
 SOURCEPATH        ..\data
 START RESOURCE    WunderlandLE_0xE4F76EAD.rss      // main resource: must come before _reg.rss

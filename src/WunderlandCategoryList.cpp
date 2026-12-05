@@ -45,6 +45,8 @@ namespace
     const TRgb KHiTextColor()        { return KRgbWhite; }
     const TRgb KDetailColor()        { return TRgb(0x80, 0x84, 0x8A); }
     const TRgb KHiDetailColor()      { return TRgb(0xDD, 0xDF, 0xE2); }
+    const TRgb KAccentColor()        { return TRgb(0x1E, 0x6E, 0xD2); }   // the buttons' blue
+    const TRgb KHiAccentColor()      { return TRgb(0xA8, 0xD0, 0xFF); }
     const TRgb KTrackColor()         { return TRgb(0xE8, 0xE8, 0xE8); }
     const TRgb KThumbColor()         { return TRgb(0x8A, 0x8A, 0x8A); }
     }
@@ -81,6 +83,7 @@ CWunderlandCategoryList::~CWunderlandCategoryList()
     delete iTitleWrap;
     delete iTitle;
     iHeadingRows.Close();
+    iFlags.Close();
     delete iHeadings;
     delete iDetails;
     delete iItems;
@@ -90,6 +93,7 @@ void CWunderlandCategoryList::Reset()
     {
     iItems->Reset();
     iDetails->Reset();
+    iFlags.Reset();
     iHeadings->Reset();
     iHeadingRows.Reset();
     iChosen = -1;
@@ -104,14 +108,27 @@ void CWunderlandCategoryList::AppendL(const TDesC& aName)
     AppendL(aName, KNullDesC);
     }
 
-// Both arrays or neither
 void CWunderlandCategoryList::AppendL(const TDesC& aName, const TDesC& aDetail)
     {
-    iItems->AppendL(aName);
-    TRAPD(err, iDetails->AppendL(aDetail));
+    AppendL(aName, aDetail, 0);
+    }
+
+// All three arrays or none
+void CWunderlandCategoryList::AppendL(const TDesC& aName, const TDesC& aDetail, TUint aFlags)
+    {
+    User::LeaveIfError(iFlags.Append(aFlags));
+    TRAPD(err, iItems->AppendL(aName));
+    if (err == KErrNone)
+        {
+        TRAP(err, iDetails->AppendL(aDetail));
+        if (err != KErrNone)
+            {
+            iItems->Delete(iItems->Count() - 1);
+            }
+        }
     if (err != KErrNone)
         {
-        iItems->Delete(iItems->Count() - 1);
+        iFlags.Remove(iFlags.Count() - 1);
         User::Leave(err);
         }
     DrawDeferred();
@@ -605,6 +622,10 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
             aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
             }
         }
+    else if (aIndex < iFlags.Count() && (iFlags[aIndex] & ERowNoChevron))
+        {
+        rightX = aRow.iBr.iX - Px(KRowTextPad) + Px(KDetailGap);   // the detail ends at the padding
+        }
     else
         {
         const TInt chevronW = font->TextWidthInPixels(KChevron);
@@ -621,7 +642,15 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
         rightX -= Px(KDetailGap) + detailW;   // the detail's left edge
         aGc.DiscardFont();
         aGc.UseFont(detailFont);
-        aGc.SetPenColor(highlighted ? KHiDetailColor() : KDetailColor());
+        const TBool accent = aIndex < iFlags.Count() && (iFlags[aIndex] & ERowAccentDetail);
+        if (accent)
+            {
+            aGc.SetPenColor(highlighted ? KHiAccentColor() : KAccentColor());
+            }
+        else
+            {
+            aGc.SetPenColor(highlighted ? KHiDetailColor() : KDetailColor());
+            }
         aGc.DrawText(detail, TPoint(rightX, baseline));
         aGc.DiscardFont();
         aGc.UseFont(font);

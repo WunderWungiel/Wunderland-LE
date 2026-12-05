@@ -9,6 +9,14 @@ namespace
     {
     _LIT(KVersionFormat, "%d.%02d(%d)");
 
+    // TVersion's fields are small ints: at most 17 characters, even negative.
+    void FormatVersion(const TVersion& aVersion, TDes& aText)
+        {
+        TBuf<24> text;
+        text.Format(KVersionFormat, aVersion.iMajor, aVersion.iMinor, aVersion.iBuild);
+        aText.Copy(text.Left(aText.MaxLength()));
+        }
+
     // ETrue and aVersion set if the package is installed.
     TBool FindL(TUid aUid, TDes& aVersion)
         {
@@ -23,10 +31,7 @@ namespace
             CleanupClosePushL(entry);
             const TVersion version(entry.VersionL());
             CleanupStack::PopAndDestroy(&entry);
-            // TVersion's fields are small ints: at most 17 characters, even negative.
-            TBuf<24> text;
-            text.Format(KVersionFormat, version.iMajor, version.iMinor, version.iBuild);
-            aVersion.Copy(text.Left(aVersion.MaxLength()));
+            FormatVersion(version, aVersion);
             }
         CleanupStack::PopAndDestroy(&session);
         return installed;
@@ -44,6 +49,46 @@ TInt WunderlandInstalled::Find(TUint32 aUid, TDes& aVersion)
         return err;
         }
     return installed ? KErrNone : KErrNotFound;
+    }
+
+// One registry session for all of them.
+void WunderlandInstalled::ListL(RArray<TUint32>& aUids, CDesCArray& aVersions)
+    {
+    aUids.Reset();
+    aVersions.Reset();
+    Swi::RSisRegistrySession session;
+    User::LeaveIfError(session.Connect());
+    CleanupClosePushL(session);
+    RArray<TUid> uids;
+    CleanupClosePushL(uids);
+    session.InstalledUidsL(uids);
+    TBuf<KMaxVersionText> text;
+    const TInt count = uids.Count();
+    for (TInt i = 0; i < count; ++i)
+        {
+        Swi::RSisRegistryEntry entry;
+        if (entry.Open(session, uids[i]) != KErrNone)
+            {
+            continue;   // removed meanwhile
+            }
+        TVersion version;
+        TRAPD(err, version = entry.VersionL());
+        entry.Close();
+        if (err != KErrNone)
+            {
+            continue;
+            }
+        FormatVersion(version, text);
+        aVersions.AppendL(text);
+        const TInt appended = aUids.Append(uids[i].iUid);
+        if (appended != KErrNone)
+            {
+            aVersions.Delete(aVersions.Count() - 1);   // keeps the two in step
+            User::Leave(appended);
+            }
+        }
+    CleanupStack::PopAndDestroy(&uids);
+    CleanupStack::PopAndDestroy(&session);
     }
 
 TBool WunderlandInstalled::CanOpen(TUint32 aUid)

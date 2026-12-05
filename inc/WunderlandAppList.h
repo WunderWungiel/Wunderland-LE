@@ -74,6 +74,8 @@ public:
     // aRating is clamped to 0..5. aId is the caller's (the store entry's id).
     void AppendL(const TDesC& aName, const TDesC& aSubtitle, TInt aRating, TInt aId = 0);
     TInt ItemId(TInt aIndex) const;          // aId of AppendL(); 0 if out of range
+    // A blue badge with a white up-arrow on row aIndex's icon (an update)
+    void SetBadge(TInt aIndex, TBool aBadge);
     const TDesC& ItemName(TInt aIndex) const;   // as shown (cut to 40 characters)
     // Gives row aIndex its icon; takes ownership of both (aMask may be NULL,
     // e.g. an EGray256 alpha mask of the same size). Best drawn at
@@ -131,6 +133,7 @@ private:
         TBuf<40> iSubtitle;
         TInt iRating;
         TInt iId;
+        TBool iBadge;
         };
 
     CWunderlandAppList();
@@ -163,6 +166,7 @@ private:
 
     void DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& aRow) const;
     void DrawIcon(CWindowGc& aGc, TInt aIndex, const TRect& aRect) const;
+    void DrawBadge(CWindowGc& aGc, const TRect& aIcon) const;   // on its top right corner
     void DrawRowBackground(CWindowGc& aGc, TInt aRow, const TRect& aRect, TBool aHighlighted) const;
     void DrawScrollBar(CWindowGc& aGc) const;
 

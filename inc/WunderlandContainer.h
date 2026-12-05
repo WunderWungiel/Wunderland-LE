@@ -28,6 +28,7 @@ class CWunderlandSearchResultsPage;
 class CWunderlandScreenshotViewer;
 class CWunderlandDescriptionPage;
 class CWunderlandRatePage;
+class CWunderlandMyStuff;
 class CWunderlandDeviceName;
 class CAknWaitDialog;
 class MWunderlandPage;
@@ -70,9 +71,13 @@ class MWunderlandPage;
 // user's own rating (GET /content/{id}/rating) is shown chosen; Rate sends
 // PUT /content/{id}/rating under a wait note, then the item page shows the
 // new numbers. Signed out, Rate says to sign in.
-// The Account tab's My stuff "See all" row opens the My stuff page
-// full-screen (a CWunderlandContentListPage, "Store menu" / "Back"):
-// placeholder entries for now, which open nothing.
+// The Account tab's My stuff section lists the store's apps installed on
+// the phone (CWunderlandMyStuff: the SIS registry, then POST /updates in
+// batches of 100), loaded the first time the tab is shown and again after
+// an install or a new platform. It shows the first three updates (or, with
+// none, the first three apps); "See all" opens the My stuff page
+// full-screen (a CWunderlandContentListPage, "Store menu" / "Back"): all of
+// them, updates first with a badge on the icon. A row opens its item page.
 // The Account tab's "Sign in or register" button (OK or a tap) opens the
 // sign-in page full-screen (a CWunderlandFormPage) with "Sign in" / "Cancel"
 // softkeys; Cancel returns to the button. Its "Create a Wunderland account"
@@ -193,7 +198,12 @@ private:
     void CloseSettingsL();              // back to the Account tab
     void OpenMyStuffL();                // from the Account tab's My stuff "See all" row
     void CloseMyStuffL();               // back to the Account tab
-    void FillMyStuffL();                // the My stuff page's placeholder entries
+    // My stuff: reads the registry and queues the batches (again, if loaded)
+    void LoadMyStuff();
+    void LoadStuffBatch();              // the next batch, when the client is idle
+    void StuffFinished();               // all batches answered
+    void StuffFailed();
+    void ShowMyStuffL();                // the Account tab's rows and the My stuff page
     void ShowSettingsL();               // the Settings page's values from the settings file
     void ChangeSettingL(TInt aRow);     // a CWunderlandSettingsPage::TRow: opens its choices
     void OpenChoiceL(TInt aRow);        // a setting's choices, over the Settings page
@@ -211,7 +221,7 @@ private:
         ELegalCopyright
         };
     void OpenLegalPageL(TLegalPage aPage);
-    void OpenAccountRowL(TInt aRow);    // a CWunderlandAccountPage::TRow below the button
+    void OpenAccountRowL(TInt aIndex);  // a row of the Account tab, as Highlighted() gives it
     // Account
     void LoadAccount();                 // the kept token, at start-up
     void StartAccountRequest();         // a waiting login, logout or GET /me, if the client is idle
@@ -321,7 +331,20 @@ private:
     CWunderlandContentTypePage* iContentTypePage;   // owned
     CWunderlandSearchResultsPage* iResultsPage;     // owned
     CWunderlandContentListPage* iListPage;          // owned
-    CWunderlandContentListPage* iMyStuffPage;       // owned; placeholder entries for now
+    CWunderlandContentListPage* iMyStuffPage;       // owned
+    CWunderlandMyStuff* iMyStuff;    // owned; what iMyStuffPage and the Account tab show
+    CWunderlandIconLoader* iStuffIcons;   // owned; icons of iMyStuffPage
+    enum TStuffLoad
+        {
+        EStuffNone,       // never asked for
+        EStuffWanted,     // a batch waits for the client
+        EStuffLoading,    // a batch is on the way
+        EStuffDone,
+        EStuffFailed
+        };
+    TStuffLoad iStuffLoad;
+    TBool iStuffAgain;               // load again once the running load is over
+    TBool iStuffShown;               // a load has finished once: its rows stay during a reload
     CWunderlandItemPage* iItemPage;                 // owned
     CWunderlandScreenshotViewer* iViewer;           // owned; over iItemPage while iViewerOpen
     TBool iViewerOpen;               // only with EOverlayItem

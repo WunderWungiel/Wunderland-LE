@@ -31,6 +31,8 @@ namespace
     const TInt KMinThumbHeight = 8;
     const TInt KDragThreshold = 8;     // pixels before a tap becomes a drag
     const TInt KMaxDrawnText = 40;     // matches TItem's buffers
+    const TInt KBadgePercent = 50;     // the badge's diameter, of the icon's side
+    const TInt KBadgeRing = 1;         // white ring around it (real pixels)
     // Ask for the next page when its loading row is this many rows (or
     // fewer) below the bottom of the screen, so it's usually there before
     // the user gets to it.
@@ -53,6 +55,9 @@ namespace
     const TRgb KHiNameColor()       { return KRgbWhite; }
     const TRgb KHiSubtitleColor()   { return TRgb(0xE0, 0xE0, 0xE0); }
     const TRgb KIconTextColor()     { return KRgbWhite; }
+    const TRgb KBadgeColor()        { return TRgb(0x1E, 0x6E, 0xD2); }   // the buttons' blue
+    const TRgb KBadgeRingColor()    { return KRgbWhite; }
+    const TRgb KBadgeArrowColor()   { return KRgbWhite; }
     const TRgb KTrackColor()        { return TRgb(0xDC, 0xDC, 0xDC); }
     const TRgb KThumbColor()        { return TRgb(0x8A, 0x8A, 0x8A); }
 
@@ -160,6 +165,7 @@ void CWunderlandAppList::AppendL(const TDesC& aName, const TDesC& aSubtitle, TIn
     {
     TItem item;
     item.iId = aId;
+    item.iBadge = EFalse;
     item.iName = aName.Left(item.iName.MaxLength());
     item.iSubtitle = aSubtitle.Left(item.iSubtitle.MaxLength());
     item.iRating = aRating < 0 ? 0 : (aRating > KMaxStars ? KMaxStars : aRating);
@@ -185,6 +191,15 @@ void CWunderlandAppList::SetIcon(TInt aIndex, CFbsBitmap* aBitmap, CFbsBitmap* a
     delete iIconMasks[aIndex];
     iIconMasks[aIndex] = aMask;
     DrawDeferred();
+    }
+
+void CWunderlandAppList::SetBadge(TInt aIndex, TBool aBadge)
+    {
+    if (aIndex >= 0 && aIndex < iItems.Count() && iItems[aIndex].iBadge != aBadge)
+        {
+        iItems[aIndex].iBadge = aBadge;
+        DrawDeferred();
+        }
     }
 
 TInt CWunderlandAppList::ItemId(TInt aIndex) const
@@ -751,6 +766,10 @@ void CWunderlandAppList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& aRow)
     const TRect iconRect(TPoint(aRow.iTl.iX + Px(KIconPad), aRow.iTl.iY + Px(KIconPad)),
                          TSize(iconSize, iconSize));
     DrawIcon(aGc, aIndex, iconRect);
+    if (item.iBadge)
+        {
+        DrawBadge(aGc, iconRect);
+        }
 
     // Name, subtitle and stars under each other, centred vertically as a block
     const TInt textLeft = iconRect.iBr.iX + Px(KTextHPad);
@@ -847,6 +866,46 @@ void CWunderlandAppList::DrawIcon(CWindowGc& aGc, TInt aIndex, const TRect& aRec
     const TInt baseline = (aRect.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
     aGc.DrawText(aItem.iName.Left(1), aRect, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
+    }
+
+// A blue disc in a white ring, inside the icon's top right corner, with a
+// white arrow pointing up: a triangle on a stem.
+void CWunderlandAppList::DrawBadge(CWindowGc& aGc, const TRect& aIcon) const
+    {
+    const TInt d = aIcon.Width() * KBadgePercent / 100;
+    if (d < 8)
+        {
+        return;   // too small to read
+        }
+    const TRect disc(TPoint(aIcon.iBr.iX - d, aIcon.iTl.iY), TSize(d, d));
+    aGc.SetPenStyle(CGraphicsContext::ENullPen);
+    aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+    aGc.SetBrushColor(KBadgeRingColor());
+    aGc.DrawEllipse(disc);
+    TRect inner(disc);
+    inner.Shrink(KBadgeRing, KBadgeRing);
+    aGc.SetBrushColor(KBadgeColor());
+    aGc.DrawEllipse(inner);
+
+    const TPoint c(disc.Center());
+    const TInt r = d / 2;
+    const TInt head = r * 55 / 100;    // the tip above the centre
+    const TInt halfW = r / 2;          // half the triangle's width
+    const TInt stemW = r / 5 > 1 ? r / 5 : 1;   // half the stem's width
+    const TInt foot = r * 55 / 100;    // the stem's end below the centre
+    const TPoint arrow[] =
+        {
+        TPoint(c.iX, c.iY - head),
+        TPoint(c.iX + halfW, c.iY),
+        TPoint(c.iX + stemW, c.iY),
+        TPoint(c.iX + stemW, c.iY + foot),
+        TPoint(c.iX - stemW, c.iY + foot),
+        TPoint(c.iX - stemW, c.iY),
+        TPoint(c.iX - halfW, c.iY)
+        };
+    aGc.SetBrushColor(KBadgeArrowColor());
+    aGc.DrawPolygon(arrow, sizeof(arrow) / sizeof(arrow[0]), CGraphicsContext::EWinding);
+    aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     }
 
 TInt CWunderlandAppList::StarsWidth() const

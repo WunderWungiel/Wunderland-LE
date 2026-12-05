@@ -3,6 +3,7 @@
 
 #include <coecntrl.h>
 #include <e32base.h>
+#include <badesca.h>
 #include "WunderlandCategoryList.h"
 #include "WunderlandDrawUtils.h"
 #include "WunderlandPage.h"
@@ -13,11 +14,16 @@ class CWindowGc;
 // Account tab. On top, a dark grey panel: "You are not signed into
 // Wunderland", a line on what an account is for, and a blue "Sign in or
 // register" button. Under it a list in the Categories style in two sections:
-// "My stuff" (three placeholder rows for now, then "See all", which opens
-// the My stuff page) and "My account" (Settings, Terms of use, Privacy
-// policy, Copyright). The page is a CWunderlandCategoryList with the panel
-// as its header, so it all scrolls together. The container opens the rows
-// (the legal pages in the browser).
+// "My stuff" and "My account" (Settings, Terms of use, Privacy policy,
+// Copyright). My stuff shows up to three installed store apps without "»"
+// (an update in blue on the right), then "See all" with the number of
+// updates, which opens the My stuff page; or, before they're known, one
+// status row ("Loading...", a failure, none installed) and no "See all".
+// The page is a CWunderlandCategoryList with the panel as its header, so it
+// all scrolls together. The container opens the rows (the legal pages in
+// the browser).
+// Row numbers (Highlighted, SetHighlighted) depend on how many My stuff
+// rows there are: RowAt() and IndexOf() translate.
 // Rows: 0 is the button (white frame when highlighted, as the item page's
 // button), then the list's rows. A tap highlights a row or the button and
 // reports EEventStateChanged to the observer.
@@ -30,13 +36,12 @@ class CWunderlandAccountPage : public CCoeControl, public MWunderlandPage,
                                public MCoeControlObserver, public MWunderlandListHeader
     {
 public:
-    // Rows of the page, as Highlighted() gives them
+    // Kinds of rows of the page
     enum TRow
         {
-        ERowSignIn,
-        ERowStuff1,      // My stuff: placeholders for now
-        ERowStuff2,
-        ERowStuff3,
+        ERowSignIn,      // always index 0, signed out only
+        ERowStuff,       // a My stuff app
+        ERowStuffStatus, // My stuff's status row
         ERowSeeAllStuff, // the My stuff page
         ERowSettings,
         ERowTerms,
@@ -45,8 +50,29 @@ public:
         ERowSignOut      // signed in only
         };
 
+    // My stuff's status row
+    enum TStuffStatus
+        {
+        EStuffLoading,
+        EStuffFailed,    // opening it retries
+        EStuffEmpty      // no store apps installed
+        };
+
     static CWunderlandAccountPage* NewL(const CCoeControl& aParent);
     ~CWunderlandAccountPage();
+
+    // My stuff: the status row instead of apps and "See all"
+    void SetStuffStatusL(TStuffStatus aStatus);
+    TStuffStatus StuffStatus() const;   // meaningful only while no apps are shown
+    // My stuff: the apps (at least one) and, at the same index, their update
+    // text ("Update", or empty), then "See all" with aUpdates. The
+    // highlight stays on the same kind of row.
+    void SetStuffL(const MDesCArray& aNames, const MDesCArray& aDetails, TInt aUpdates);
+    // The kind of row at aIndex (as Highlighted() gives it); for ERowStuff,
+    // aStuff is which app (0-2). ERowSignIn for an index out of range.
+    TRow RowAt(TInt aIndex, TInt& aStuff) const;
+    // The index of the first row of kind aRow; KErrNotFound if not shown.
+    TInt IndexOf(TRow aRow) const;
 
     // The panel and the list for a signed-in user, or back to the sign-in
     // button. Changing state removes the highlight; a new username for a
@@ -79,7 +105,9 @@ private:
     CWunderlandAccountPage();
     void ConstructL(const CCoeControl& aParent);
 
-    void SetRowsL();   // the list's rows for the current state
+    void SetRowsL();   // the list's rows for the current state; no highlight
+    void SetRowsKeepingHighlightL();
+    TInt StuffRows() const;   // list rows of My stuff, "See all" not counted
     TInt FirstRow() const;   // the first row that can take the highlight
     void UpdateFonts();
     void WrapTextL();
@@ -102,6 +130,10 @@ private:
     RWunderlandFont iButtonFont;
     RWunderlandFont iUsernameFont;          // the subtitle's font, bold
     HBufC* iUsername;                       // owned; NULL: signed out
+    CDesCArrayFlat* iStuffNames;            // owned; empty: the status row
+    CDesCArrayFlat* iStuffDetails;          // owned; parallel to iStuffNames
+    TInt iStuffUpdates;                     // for "See all"
+    TStuffStatus iStuffStatus;
     HBufC* iTitle;                          // owned; writable copy for WrapToArrayL
     CArrayFixFlat<TPtrC>* iTitleLines;      // owned; point into iTitle
     HBufC* iSubtitle;                       // owned; writable copy for WrapToArrayL

@@ -18,9 +18,11 @@
 //   41  RSisRegistryEntry::Close()
 //   49  RSisRegistryEntry::VersionL()
 //   71  RSisRegistrySession::IsInstalledL(TUid)
+//   74  RSisRegistrySession::InstalledUidsL(RArray<TUid>&)   (in the first freeze, so on 9.1 too)
+//       needs ReadUserData (KErrPermissionDenied without)
 //   77  RSisRegistrySession::Connect()
 //
-// None of them needs a capability. RSisRegistrySession has no data members of its
+// Only InstalledUidsL needs a capability. RSisRegistrySession has no data members of its
 // own and doesn't override Close(): RSessionBase::Close() closes it.
 namespace Swi
     {
@@ -30,6 +32,8 @@ namespace Swi
         IMPORT_C TInt Connect();
         // ETrue if a package with this UID is installed.
         IMPORT_C TBool IsInstalledL(TUid aUid);
+        // The UIDs of every installed package (aUids is emptied first).
+        IMPORT_C void InstalledUidsL(RArray<TUid>& aUids);
         };
 
     class RSisRegistryEntry : public RSubSessionBase

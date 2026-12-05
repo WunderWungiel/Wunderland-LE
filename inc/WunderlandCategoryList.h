@@ -35,17 +35,26 @@ public:
 // A row can carry a detail ("1.2 GB free"), drawn right-aligned in a
 // smaller grey font. As a choice list (SetChoiceMode) the rows have no "»";
 // the chosen row has a dot on the right instead.
+// A row can go without its "»" and show its detail in blue (Update).
 // More headings can split the rows into sections (AppendHeadingL): each is
 // drawn like the first one, on one line, above the next row appended.
 class CWunderlandCategoryList : public CCoeControl, public MWunderlandPage
     {
 public:
+    // Flags of a row (AppendL)
+    enum TRowFlag
+        {
+        ERowNoChevron = 0x01,     // no "»" on the right
+        ERowAccentDetail = 0x02   // the detail in blue, not grey
+        };
+
     static CWunderlandCategoryList* NewL(const CCoeControl& aParent);
     ~CWunderlandCategoryList();
 
     void Reset();   // removes all rows, highlight and scroll (not the status)
     void AppendL(const TDesC& aName);
     void AppendL(const TDesC& aName, const TDesC& aDetail);
+    void AppendL(const TDesC& aName, const TDesC& aDetail, TUint aFlags);   // TRowFlag bits
     // A section heading above the row appended next (in the heading's font,
     // on one line). Row numbers don't count headings.
     void AppendHeadingL(const TDesC& aTitle);
@@ -102,6 +111,7 @@ private:
 private:
     CDesC16ArrayFlat* iItems;   // owned
     CDesC16ArrayFlat* iDetails; // owned; parallel to iItems, empty: none
+    RArray<TUint> iFlags;       // parallel to iItems: TRowFlag bits
     CDesC16ArrayFlat* iHeadings;   // owned; the section headings, top down
     RArray<TInt> iHeadingRows;  // parallel to iHeadings: the row each one is above
     TBool iChoice;

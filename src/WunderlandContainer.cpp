@@ -32,6 +32,7 @@
 #include "WunderlandDrives.h"
 #include "WunderlandSettings.h"
 #include "WunderlandSettingsPage.h"
+#include "WunderlandMyStuff.h"
 #include "WunderlandChoicePage.h"
 #include "WunderlandTabBar.h"
 #include "WunderlandTooltip.h"
@@ -286,7 +287,8 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iMyStuffPage->MakeVisible(EFalse);
     _LIT(KMyStuffTitle, "My stuff");
     iMyStuffPage->SetTitleL(KMyStuffTitle);
-    FillMyStuffL();
+    iMyStuffPage->List().SetObserver(this);
+    iMyStuff = CWunderlandMyStuff::NewL();
     iItemPage = CWunderlandItemPage::NewL(*this);
     iItemPage->MakeVisible(EFalse);
     iItemPage->SetObserver(this);
@@ -316,6 +318,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iItemIcons = CWunderlandIconLoader::NewL(*iItemPage, *iApi, *this);
     iRelatedIcons = CWunderlandIconLoader::NewL(iItemPage->List(), *iApi, *this);
     iShotIcons = CWunderlandIconLoader::NewL(*iViewer, *iApi, *this);
+    iStuffIcons = CWunderlandIconLoader::NewL(iMyStuffPage->List(), *iApi, *this);
     EnableDragEvents();   // touch scrolling of the list
 
     iHomeFeed.iList = iAppList;
@@ -393,6 +396,8 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iItemIcons;      // uses iApi and the item page
     delete iRelatedIcons;   // uses iApi and the related items
     delete iShotIcons;      // uses iApi and the viewer
+    delete iStuffIcons;     // uses iApi and the My stuff page
+    delete iMyStuff;
     delete iApi;   // cancels a request, so no callback reaches a half-deleted container
     iContentTypes.ResetAndDestroy();
     delete iLatestUrl;
@@ -700,12 +705,19 @@ void CWunderlandContainer::StartNextIconL()
         {
         return;   // the item's icon and screenshots before its related items
         }
+    if (iOverlay == EOverlayMyStuff && iStuffIcons->StartNextL())
+        {
+        return;
+        }
     TFeed* feed = OpenFeed();
     if (feed && feed->iIcons->StartNextL())
         {
         return;
         }
-    iHomeIcons->StartNextL();
+    if (!iHomeIcons->StartNextL())
+        {
+        iStuffIcons->StartNextL();
+        }
     }
 
 // ---------------------------------------------------------------------------
@@ -751,6 +763,7 @@ void CWunderlandContainer::StartNextRequest()
     LoadItem();
     LoadUpdate();
     LoadMine();
+    LoadStuffBatch();
     if (iCategoriesWanted >= iContentTypes.Count())
         {
         iCategoriesWanted = -1;   // the content types were reloaded meanwhile
@@ -842,9 +855,25 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             }
         case EWunderlandApiUpdates:
             {
-            const TInt id = iUpdateLoading;
-            iUpdateLoading = 0;
-            UpdateLoaded(id, aResponse);
+            // One request at a time: the item page's check or a My stuff batch
+            if (iUpdateLoading > 0)
+                {
+                const TInt id = iUpdateLoading;
+                iUpdateLoading = 0;
+                UpdateLoaded(id, aResponse);
+                }
+            else if (iStuffLoad == EStuffLoading)
+                {
+                TRAPD(err, iMyStuff->AddResultsL(aResponse));
+                if (err == KErrNone)
+                    {
+                    iStuffLoad = EStuffWanted;   // the next batch, or the end (LoadStuffBatch)
+                    }
+                else
+                    {
+                    StuffFailed();
+                    }
+                }
             break;
             }
         case EWunderlandApiContentList:
@@ -950,6 +979,7 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             iResultsIcons->HandleResponse(aResponse);
             iListIcons->HandleResponse(aResponse);
             iHomeIcons->HandleResponse(aResponse);
+            iStuffIcons->HandleResponse(aResponse);
             break;
         default:
             break;
@@ -1505,7 +1535,7 @@ void CWunderlandContainer::CloseSettingsL()
     iSettingsPage->SetHighlighted(-1);
     iOverlay = EOverlayNone;
     iTabBar->SetBarFocused(EFalse);
-    iAccountPage->SetHighlighted(CWunderlandAccountPage::ERowSettings);
+    iAccountPage->SetHighlighted(iAccountPage->IndexOf(CWunderlandAccountPage::ERowSettings));
     DrawDeferred();
     }
 
@@ -1537,26 +1567,163 @@ void CWunderlandContainer::CloseMyStuffL()
     iMyStuffPage->SetHighlighted(-1);
     iOverlay = EOverlayNone;
     iTabBar->SetBarFocused(EFalse);
-    iAccountPage->SetHighlighted(CWunderlandAccountPage::ERowSeeAllStuff);
+    const TInt seeAll = iAccountPage->IndexOf(CWunderlandAccountPage::ERowSeeAllStuff);
+    iAccountPage->SetHighlighted(seeAll >= 0 ? seeAll : 1);   // gone meanwhile: the first list row
     DrawDeferred();
     }
 
-// Placeholders until My stuff has real content: no ids, so they open nothing,
-// and no loader, so no "Loading..." row.
-void CWunderlandContainer::FillMyStuffL()
+// ---------------------------------------------------------------------------
+// My stuff
+//
+// The registry is read at once (synchronous, quick); the batches go through
+// the shared client after the item page's requests (StartNextRequest). A
+// reload asked for while one runs follows it.
+
+void CWunderlandContainer::LoadMyStuff()
     {
-    _LIT(KStuffName, "Placeholder app %d");
-    _LIT(KStuffSubtitle, "Placeholder");
-    const TInt KStuffCount = 6;
-    CWunderlandAppList& list = iMyStuffPage->List();
-    list.Reset();
-    TBuf<32> name;
-    for (TInt i = 1; i <= KStuffCount; ++i)
+    if (iStuffLoad == EStuffWanted || iStuffLoad == EStuffLoading)
         {
-        name.Format(KStuffName, i);
-        list.AppendL(name, KStuffSubtitle, 0);
+        iStuffAgain = ETrue;   // the registry may have changed since this one read it
+        return;
+        }
+    iStuffAgain = EFalse;
+    TRAPD(err, iMyStuff->ScanL());
+    if (err != KErrNone)
+        {
+        StuffFailed();
+        return;
+        }
+    iStuffLoad = EStuffWanted;
+    if (!iStuffShown)
+        {
+        TRAP_IGNORE(iAccountPage->SetStuffStatusL(CWunderlandAccountPage::EStuffLoading));
+        }
+    StartNextRequest();
+    }
+
+void CWunderlandContainer::LoadStuffBatch()
+    {
+    if (iStuffLoad != EStuffWanted || iApi->IsBusy())
+        {
+        return;
+        }
+    RArray<TWunderlandInstalledApp> batch;
+    TBool more = EFalse;
+    TRAPD(err, more = iMyStuff->NextBatchL(batch));
+    if (err == KErrNone && more)
+        {
+        TRAP(err, iApi->StartUpdatesL(PlatformId(), batch));   // empty: no filter
+        }
+    batch.Close();
+    if (err != KErrNone)
+        {
+        StuffFailed();
+        }
+    else if (!more)
+        {
+        StuffFinished();
+        }
+    else
+        {
+        iStuffLoad = EStuffLoading;
+        }
+    }
+
+void CWunderlandContainer::StuffFinished()
+    {
+    iMyStuff->Finish();
+    iStuffLoad = EStuffDone;
+    iStuffShown = ETrue;
+    TRAP_IGNORE(ShowMyStuffL());   // only leaves on OOM: the old rows stay
+    if (iStuffAgain)
+        {
+        LoadMyStuff();
+        }
+    }
+
+// A reload that fails keeps the rows of the last one
+void CWunderlandContainer::StuffFailed()
+    {
+    iStuffLoad = EStuffFailed;
+    iStuffAgain = EFalse;
+    if (!iStuffShown)
+        {
+        TRAP_IGNORE(iAccountPage->SetStuffStatusL(CWunderlandAccountPage::EStuffFailed));
+        }
+    }
+
+// The My stuff page gets every app (an update's subtitle says so, its icon
+// has the badge); the Account tab the first three updates or, with none,
+// the first three apps: the list is sorted with the updates first.
+void CWunderlandContainer::ShowMyStuffL()
+    {
+    _LIT(KUpdateTo, "Update: ");
+    _LIT(KOtherVersion, "Other version: ");
+    _LIT(KUpdateDetail, "Update");
+    _LIT(KOtherDetail, "Other version");
+    const TInt KPreviewRows = 3;
+    const TInt KSubtitleLength = 40;   // as the list keeps it
+
+    CWunderlandAppList& list = iMyStuffPage->List();
+    const TInt highlighted = list.Highlighted();
+    iStuffIcons->Reset();
+    list.Reset();
+    const TInt count = iMyStuff->Count();
+    TBuf<KSubtitleLength> subtitle;
+    for (TInt i = 0; i < count; ++i)
+        {
+        const CWunderlandMyStuff::CEntry& entry = iMyStuff->At(i);
+        if (entry.iUpdate == CWunderlandMyStuff::EUpdateNone)
+            {
+            subtitle = entry.iCategory->Left(KSubtitleLength);
+            }
+        else
+            {
+            subtitle.Copy(entry.iUpdate == CWunderlandMyStuff::EUpdateNewer ? KUpdateTo() : KOtherVersion());
+            subtitle.Append(entry.iVersion->Left(KSubtitleLength - subtitle.Length()));
+            }
+        list.AppendL(*entry.iTitle, subtitle, entry.iRating, entry.iId);
+        list.SetBadge(i, entry.iUpdate != CWunderlandMyStuff::EUpdateNone);
+        TRAP_IGNORE(iStuffIcons->AddL(i, *entry.iIconUrl));   // optional: the placeholder stays
         }
     list.SetMoreAvailable(EFalse);
+    iStuffIcons->Resume();
+    if (iOverlay == EOverlayMyStuff && count > 0)
+        {
+        list.SetHighlighted(highlighted < 0 ? 0 : Min(highlighted, count - 1));
+        }
+
+    if (count == 0)
+        {
+        iAccountPage->SetStuffStatusL(CWunderlandAccountPage::EStuffEmpty);
+        return;
+        }
+    const TInt updates = iMyStuff->UpdateCount();
+    const TInt preview = Min(KPreviewRows, updates > 0 ? updates : count);
+    CDesCArrayFlat* names = new (ELeave) CDesCArrayFlat(KPreviewRows);
+    CleanupStack::PushL(names);
+    CDesCArrayFlat* details = new (ELeave) CDesCArrayFlat(KPreviewRows);
+    CleanupStack::PushL(details);
+    for (TInt i = 0; i < preview; ++i)
+        {
+        const CWunderlandMyStuff::CEntry& entry = iMyStuff->At(i);
+        names->AppendL(*entry.iTitle);
+        switch (entry.iUpdate)
+            {
+            case CWunderlandMyStuff::EUpdateNewer:
+                details->AppendL(KUpdateDetail);
+                break;
+            case CWunderlandMyStuff::EUpdateDifferent:
+                details->AppendL(KOtherDetail);
+                break;
+            default:
+                details->AppendL(KNullDesC);
+                break;
+            }
+        }
+    iAccountPage->SetStuffL(*names, *details, updates);
+    CleanupStack::PopAndDestroy(details);
+    CleanupStack::PopAndDestroy(names);
     }
 
 // A drive that isn't in the phone now (a card taken out) is still shown by
@@ -1743,6 +1910,10 @@ void CWunderlandContainer::SetPlatformL(TInt aSetting)
         iApi->CancelRequest();   // for the old platform; its page isn't open
         iCategoriesLoading = -1;
         }
+    if (iStuffLoad != EStuffNone)
+        {
+        LoadMyStuff();   // POST /updates matches by platform
+        }
     ResetFeed(iHomeFeed);   // starts the waiting requests again
     }
 
@@ -1794,12 +1965,30 @@ void CWunderlandContainer::OpenLegalPageL(TLegalPage aPage)
         }
     }
 
-void CWunderlandContainer::OpenAccountRowL(TInt aRow)
+void CWunderlandContainer::OpenAccountRowL(TInt aIndex)
     {
-    switch (aRow)
+    TInt stuff = 0;
+    switch (iAccountPage->RowAt(aIndex, stuff))
         {
         case CWunderlandAccountPage::ERowSignIn:
-            OpenSignInL();
+            if (aIndex == 0)
+                {
+                OpenSignInL();
+                }
+            break;
+        case CWunderlandAccountPage::ERowStuff:
+            // The rows are the list's first ones
+            if (stuff < iMyStuff->Count())
+                {
+                const CWunderlandMyStuff::CEntry& entry = iMyStuff->At(stuff);
+                OpenItemL(entry.iId, *entry.iTitle);
+                }
+            break;
+        case CWunderlandAccountPage::ERowStuffStatus:
+            if (iStuffLoad == EStuffFailed)
+                {
+                LoadMyStuff();   // the failure row retries
+                }
             break;
         case CWunderlandAccountPage::ERowSeeAllStuff:
             OpenMyStuffL();
@@ -2515,9 +2704,13 @@ void CWunderlandContainer::OpenItemL(TInt aId, const TDesC& aTitle)
                 iResultsPage->SetHighlighted(-1);   // drops the search bar's focus
                 iResultsPage->MakeVisible(EFalse);
                 break;
-            default:   // Home
+            case EOverlayMyStuff:
+                iItemReturnRow = iMyStuffPage->Highlighted();
+                iMyStuffPage->MakeVisible(EFalse);
+                break;
+            default:   // a tab: Home, or the Account tab's My stuff
                 iItemReturn = EOverlayNone;
-                iItemReturnRow = iAppList->Highlighted();
+                iItemReturnRow = Page().Highlighted();
                 SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_STOREMENU_BACK);
                 HideTooltip();
                 break;
@@ -2594,10 +2787,14 @@ void CWunderlandContainer::CloseItemL()
             iResultsPage->MakeVisible(ETrue);
             iResultsPage->SetHighlighted(iItemReturnRow);
             break;
-        default:   // Home
+        case EOverlayMyStuff:
+            iMyStuffPage->MakeVisible(ETrue);
+            iMyStuffPage->SetHighlighted(iItemReturnRow);
+            break;
+        default:   // a tab
             SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_EXIT);
             iTabBar->SetBarFocused(EFalse);
-            iAppList->SetHighlighted(iItemReturnRow);
+            Page().SetHighlighted(iItemReturnRow);
             break;
         }
     StartNextRequest();   // the cancelled request may have kept something waiting
@@ -2880,6 +3077,10 @@ void CWunderlandContainer::HandleInstallDoneL()
     iInstallDownloading = EFalse;
     iInstallInstalling = EFalse;
     ShowDownload();
+    if (iStuffLoad != EStuffNone)
+        {
+        LoadMyStuff();   // installed, updated or not: the registry tells
+        }
     if (id > 0 && id == ItemId() && id == iDownloadItem)   // still open, with its details
         {
         RefreshInstalled();
@@ -3209,6 +3410,10 @@ void CWunderlandContainer::UpdatePage()
         {
         LoadContentTypes();   // coming back to the tab retries
         }
+    if (active == CWunderlandTabBar::ETabAccount && iStuffLoad == EStuffNone)
+        {
+        LoadMyStuff();   // the first visit
+        }
     DrawDeferred();
     }
 
@@ -3432,6 +3637,10 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
             OpenAccountRowL(iAccountPage->Highlighted());   // one tap opens
             }
         }
+    else if (aControl == &iMyStuffPage->List())
+        {
+        OpenItemL(iMyStuffPage->List(), iMyStuffPage->List().Highlighted());
+        }
     else if (aControl == &iListPage->List())
         {
         OpenItemL(iListPage->List(), iListPage->List().Highlighted());
@@ -3557,12 +3766,13 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
         }
     if (iOverlay == EOverlayMyStuff)
         {
-        // My stuff page: up/down; its placeholders open nothing yet. Back is
-        // the right softkey.
+        // My stuff page: up/down, OK opens the app's item page; Back is the
+        // right softkey.
         switch (aKeyEvent.iCode)
             {
             case EKeyOK:
             case EKeyEnter:
+                OpenItemL(iMyStuffPage->List(), iMyStuffPage->List().Highlighted());
                 return EKeyWasConsumed;
             case EKeyDownArrow:
             case EKeyUpArrow:

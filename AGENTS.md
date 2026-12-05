@@ -60,9 +60,19 @@ with typed views in `inc/WunderlandApiTypes.h`.
 - The fourth tab, Account (`CWunderlandAccountPage`): a dark grey sign-in panel ("Sign in or
   register" button) above a "My account" list (Settings, Privacy policy) in the Categories style; the
   page is a `CWunderlandCategoryList` with the panel as its scrolling header. The list has two
-  sections (`AppendHeadingL`): "My stuff" (three placeholder rows, then "See all", which opens the
-  My stuff page: a `CWunderlandContentListPage` with a "My stuff" header and placeholder entries
-  that open nothing; Store menu / Back), then "My account": Settings,
+  sections (`AppendHeadingL`): "My stuff", then "My account". My stuff is every installed package
+  the store has (`CWunderlandMyStuff`): the SIS registry's `InstalledUidsL` (ordinal 74, declared
+  in `WunderlandSisRegistry.h`; needs ReadUserData) with each version, sent to `POST /updates` in batches of 100 with
+  the platform; entries with `content` are kept. Loaded the first time the Account tab is shown, and
+  again after an install and a new "Show apps for"; a reload keeps the old rows until it's done.
+  Order: Wunderland Store itself first if it has an update, then updates (`numeric`), then
+  "Other version" (`string` comparison), then the rest, by title. The tab shows the first three
+  updates, or with none the first three apps (fewer if there are fewer), without "»", "Update" /
+  "Other version" in blue on the right; then "See all" with "n updates", which opens the My stuff
+  page (a `CWunderlandContentListPage`, Store menu / Back): every app with its icon, an update's
+  subtitle "Update: <version>" and a blue up-arrow badge on its icon. Before the first load ends,
+  one status row instead ("Loading...", a failure that retries when opened, "No store apps
+  installed"). Any app row opens its item page. Then "My account": Settings,
   Terms of use, Privacy policy, Copyright. The button opens the
   sign-in page (a `CWunderlandFormPage`, full-screen, "Account" header): a grey "Create a Wunderland
   account" button, E-mail (`CEikEdwin`) and Password (`CEikSecretEditor`) fields, an underlined
