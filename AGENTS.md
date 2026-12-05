@@ -26,7 +26,10 @@ with typed views in `inc/WunderlandApiTypes.h`.
   progress note (`CWunderlandDownloader`, its own HTTP session attached to the open connection), then
   open the system installer embedded through `CDocumentHandler` (`CWunderlandInstaller`); when it
   closes the file is deleted and the install state is read again. No silent install: that needs
-  TrustedUI. The description's ">>" does nothing yet.
+  TrustedUI. The description shows five lines; only when it's cut does ">>" show and the description
+  take the highlight: OK or a tap opens the whole text (`CWunderlandDescriptionPage`, over the item page
+  like the screenshot viewer: the item's name as header, a "Description" heading, a white box; line
+  breaks kept; Up/Down or a drag scroll it, Back returns).
 - The fourth tab, Account (`CWunderlandAccountPage`): a dark grey sign-in panel ("Sign in or
   register" button) above a "My account" list (Settings, Privacy policy) in the Categories style; the
   page is a `CWunderlandCategoryList` with the panel as its scrolling header. The list is Settings,

@@ -23,6 +23,7 @@ class CWunderlandContentTypePage;
 class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
 class CWunderlandScreenshotViewer;
+class CWunderlandDescriptionPage;
 class CWunderlandBrowser;
 class CWunderlandDeviceName;
 class CAknWaitDialog;
@@ -122,6 +123,7 @@ private: // from MWunderlandIconLoaderObserver
 private: // from MWunderlandItemPageObserver
     void HandleItemButtonL(CWunderlandItemPage::TButton aButton);
     void HandleItemScreenshotL(TInt aIndex);
+    void HandleItemDescriptionL();
 private: // from MWunderlandInstallerObserver
     void HandleInstallDoneL();
 private: // from MProgressDialogCallback (the sign-in wait note)
@@ -200,6 +202,8 @@ private:
     TBool RetryItemL();                 // EFalse if the details didn't fail
     void OpenScreenshotL(TInt aIndex);  // of the open item page, full-screen
     void CloseScreenshot();             // back to the item page
+    void OpenDescriptionL();            // the open item page's whole description
+    void CloseDescription();            // back to the item page
     static void SetSoftkeysL(TInt aResourceId);
 
     TRect ContentRect() const;    // below the tab bar
@@ -250,6 +254,8 @@ private:
     CWunderlandItemPage* iItemPage;                 // owned
     CWunderlandScreenshotViewer* iViewer;           // owned; over iItemPage while iViewerOpen
     TBool iViewerOpen;               // only with EOverlayItem
+    CWunderlandDescriptionPage* iDescPage;          // owned; over iItemPage while iDescOpen
+    TBool iDescOpen;                 // only with EOverlayItem; never with iViewerOpen
     enum TOverlay
         {
         EOverlayNone,

@@ -17,7 +17,8 @@ class MWunderlandItemPageObserver;   // defined after the page
 // - its icon with "By <publisher>", "<type> > <category>", the download
 //   size and "v<version>" beside it,
 // - a white box with the install state and a big button to match (see
-//   SetInstallState()), the description cut to a few lines with ">>", the
+//   SetInstallState()), the description cut to a few lines (">>" after
+//   them if it goes on; it then opens the whole one), the
 //   reviews (number of ratings and the stars) and a row of screenshots
 //   that scrolls sideways when they don't all fit,
 // - "Related items" (GET /content/{id}/related) in the same list as the
@@ -25,12 +26,13 @@ class MWunderlandItemPageObserver;   // defined after the page
 // Everything above the related items is the list's scrolling header, so
 // the whole page scrolls as one.
 // Rows for the d-pad: the button (if there is one), the description (if
-// any), the screenshots (if any), then the related items. On the
+// it's cut), the screenshots (if any), then the related items. On the
 // screenshots one of them has a frame; Left/Right move it (the owner feeds
 // them to MoveShotFocus()) and the row scrolls to show it. On touch the row
 // also scrolls by dragging it sideways. A tapped button or screenshot is
-// reported to the item observer (the owner acts on OK itself, see
-// ButtonHighlighted() and ShotsHighlighted()); ">>" does nothing yet.
+// A tapped button, cut description or screenshot is reported to the item
+// observer (the owner acts on OK itself, see ButtonHighlighted(),
+// DescriptionHighlighted() and ShotsHighlighted()).
 // Until SetContentL() the box only shows "Loading..." (or, after
 // SetLoadFailedL(), a retry line: a tap retries through the retry
 // observer, Down through the owner, see CanRetry()).
@@ -85,6 +87,12 @@ public:
     void SetLoadFailedL();
     TBool CanRetry() const;          // the details failed to load
     TInt ScreenshotCount() const;    // shown, at most KMaxScreenshots
+    const TDesC& Title() const;      // the entry's name, as in the page header
+    // The description as GET /content/{id} gave it; empty if none.
+    const TDesC& FullDescription() const;
+    // The description doesn't all fit in its lines: ">>" shows and it takes the highlight.
+    TBool DescriptionCut() const;
+    TBool DescriptionHighlighted() const;
 
     // aCanOpen: an app is registered under the entry's UID (only matters for
     // EInstallInstalled). Re-lays out the box; a highlighted button or
@@ -215,6 +223,9 @@ private:
     // The description on one line (line breaks and runs of white space made
     // single spaces), cut to what a few lines can show; NULL: none
     HBufC* iDescription;             // owned
+    HBufC* iFullDescription;         // owned; as it came; NULL with iDescription
+    TBool iDescCut;                  // more came than iDescription keeps
+    TBool iDescMore;                 // the lines don't show all of it (from WrapDescriptionL)
     // Wrapped copy of iDescription (the wrap writes into it); iDescLines
     // point into it
     HBufC* iDescWrap;                // owned
@@ -254,6 +265,8 @@ public:
     virtual void HandleItemButtonL(CWunderlandItemPage::TButton aButton) = 0;
     // A screenshot was tapped (it's framed now).
     virtual void HandleItemScreenshotL(TInt aIndex) = 0;
+    // The cut description was tapped (it's highlighted now).
+    virtual void HandleItemDescriptionL() = 0;
     };
 
 #endif // __WUNDERLANDITEMPAGE_H__

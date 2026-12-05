@@ -1,6 +1,7 @@
 #include <aknutils.h>
 #include <fbs.h>
 #include <gdi.h>
+#include <uikon.hrh>   // KEllipsis
 #include <w32std.h>
 #include "WunderlandApiTypes.h"
 #include "WunderlandAppList.h"
@@ -142,6 +143,7 @@ CWunderlandItemPage::~CWunderlandItemPage()
     delete iDescLines;
     delete iDescWrap;
     delete iDescription;
+    delete iFullDescription;
     delete iTitle;
     iBoldFont.Close();
     iTextFont.Close();
@@ -191,9 +193,13 @@ void CWunderlandItemPage::ResetL(const TDesC& aTitle)
         }
     delete iDescription;
     iDescription = NULL;
+    delete iFullDescription;
+    iFullDescription = NULL;
     delete iDescWrap;
     iDescWrap = NULL;
     iDescLines->Reset();
+    iDescCut = EFalse;
+    iDescMore = EFalse;
     iRating = 0;
     iRatingCount = 0;
     iScreenshotCount = 0;
@@ -278,6 +284,8 @@ void CWunderlandItemPage::SetContentL(const TWunderlandContent& aContent)
 
     // The description on one line, white space collapsed
     HBufC* description = NULL;
+    HBufC* fullDescription = NULL;   // as it came, for the description page
+    TBool cut = EFalse;              // more text than KMaxDescription
     const TDesC& source = aContent.Description();
     if (source.Length() > 0)
         {
@@ -285,7 +293,8 @@ void CWunderlandItemPage::SetContentL(const TWunderlandContent& aContent)
         ++pushed;
         TPtr ptr(description->Des());
         TBool space = ETrue;   // drops leading white space
-        for (TInt i = 0; i < source.Length() && ptr.Length() < KMaxDescription; ++i)
+        TInt i = 0;
+        for (; i < source.Length() && ptr.Length() < KMaxDescription; ++i)
             {
             if (IsSpace(source[i]))
                 {
@@ -301,12 +310,21 @@ void CWunderlandItemPage::SetContentL(const TWunderlandContent& aContent)
                 space = EFalse;
                 }
             }
+        for (; i < source.Length() && !cut; ++i)
+            {
+            cut = !IsSpace(source[i]);   // text left over, not only white space
+            }
         ptr.TrimRight();
         if (ptr.Length() == 0)
             {
             CleanupStack::PopAndDestroy(description);
             --pushed;
             description = NULL;
+            }
+        else
+            {
+            fullDescription = source.AllocLC();
+            ++pushed;
             }
         }
     CleanupStack::Pop(pushed);
@@ -320,6 +338,9 @@ void CWunderlandItemPage::SetContentL(const TWunderlandContent& aContent)
         }
     delete iDescription;
     iDescription = description;
+    delete iFullDescription;
+    iFullDescription = fullDescription;
+    iDescCut = cut;
     const TWunderlandRating rating(aContent.Rating());
     iRating = rating.Rounded();
     iRatingCount = rating.Count();
@@ -338,6 +359,7 @@ void CWunderlandItemPage::SetContentL(const TWunderlandContent& aContent)
     if (err != KErrNone)
         {
         iDescLines->Reset();   // no description rather than none of the page
+        iDescMore = EFalse;
         }
     if (SpotIndex(iSpot) < 0)
         {
@@ -440,6 +462,26 @@ TInt CWunderlandItemPage::ScreenshotCount() const
     return iScreenshotCount;
     }
 
+const TDesC& CWunderlandItemPage::Title() const
+    {
+    return *iTitle;
+    }
+
+const TDesC& CWunderlandItemPage::FullDescription() const
+    {
+    return iFullDescription ? *iFullDescription : KNullDesC();
+    }
+
+TBool CWunderlandItemPage::DescriptionCut() const
+    {
+    return iDescMore && iDescLines->Count() > 0;
+    }
+
+TBool CWunderlandItemPage::DescriptionHighlighted() const
+    {
+    return iSpot == ESpotMore && SpotIndex(ESpotMore) >= 0;
+    }
+
 // ---------------------------------------------------------------------------
 // Rows: the header's spots, then the related items
 
@@ -449,7 +491,7 @@ TInt CWunderlandItemPage::SpotCount() const
         {
         return 0;
         }
-    return (Button() != EButtonNone ? 1 : 0) + (iDescLines->Count() > 0 ? 1 : 0)
+    return (Button() != EButtonNone ? 1 : 0) + (DescriptionCut() ? 1 : 0)
            + (iScreenshotCount > 0 ? 1 : 0);
     }
 
@@ -465,7 +507,7 @@ CWunderlandItemPage::TSpot CWunderlandItemPage::SpotAt(TInt aIndex) const
         {
         shown[count++] = ESpotButton;
         }
-    if (iDescLines->Count() > 0)
+    if (DescriptionCut())
         {
         shown[count++] = ESpotMore;
         }
@@ -714,8 +756,8 @@ void CWunderlandItemPage::HandleControlEventL(CCoeControl* aControl, TCoeEvent a
         }
     }
 
-// The button and a screenshot take the highlight and go to the item
-// observer; ">>" only takes the highlight for now.
+// The button, a cut description (with its ">>") and a screenshot take the
+// highlight and go to the item observer.
 void CWunderlandItemPage::HandleHeaderTapL(const TPoint& aPos)
     {
     if (iState == EFailed)
@@ -738,10 +780,14 @@ void CWunderlandItemPage::HandleHeaderTapL(const TPoint& aPos)
             iItemObserver->HandleItemButtonL(Button());
             }
         }
-    else if (iDescLines->Count() > 0 && aPos.iY >= iDescTop && aPos.iY < iReviewsTop
+    else if (DescriptionCut() && aPos.iY >= iDescTop && aPos.iY < iReviewsTop
              && aPos.iX >= BoxLeft() && aPos.iX < BoxRight())
         {
         SetHighlighted(SpotIndex(ESpotMore));
+        if (iItemObserver)
+            {
+            iItemObserver->HandleItemDescriptionL();
+            }
         }
     else
         {
@@ -914,6 +960,7 @@ TInt CWunderlandItemPage::InfoTextHeight() const
 void CWunderlandItemPage::WrapDescriptionL()
     {
     iDescLines->Reset();
+    iDescMore = EFalse;
     if (!iDescription)
         {
         return;
@@ -946,6 +993,17 @@ void CWunderlandItemPage::WrapDescriptionL()
         {
         iDescLines->Reset();
         User::Leave(err);
+        }
+    // Cut: more than KMaxDescription came, or the lines end before the text
+    // does (the wrap put "..." at the end of the last one)
+    const TInt count = iDescLines->Count();
+    if (count > 0)
+        {
+        const TPtrC last((*iDescLines)[count - 1]);
+        const TInt end = last.Ptr() + last.Length() - wrap.Ptr();
+        iDescMore = iDescCut
+            || (count >= KDescLines
+                && (end < wrap.Length() || (last.Length() > 0 && last[last.Length() - 1] == KEllipsis)));
         }
     }
 
@@ -1032,10 +1090,11 @@ void CWunderlandItemPage::SizeChanged()
     if (err != KErrNone)
         {
         iDescLines->Reset();
+        iDescMore = EFalse;
         }
     if (SpotIndex(iSpot) < 0)
         {
-        iSpot = ESpotNone;   // the description is gone
+        iSpot = ESpotNone;   // the description is gone, or now fits
         }
     Layout();
     const TRect rect(Rect());
@@ -1216,7 +1275,7 @@ void CWunderlandItemPage::DrawButton(CWindowGc& aGc, const TRect& aButton) const
     aGc.DiscardFont();
     }
 
-// The wrapped lines, ">>" at the right of the last one.
+// The wrapped lines, ">>" at the right of the last one if the text goes on.
 void CWunderlandItemPage::DrawDescription(CWindowGc& aGc, const TRect& aSection) const
     {
     const TBool focused = (iSpot == ESpotMore);
@@ -1239,6 +1298,10 @@ void CWunderlandItemPage::DrawDescription(CWindowGc& aGc, const TRect& aSection)
             {
             y += lineH;
             }
+        }
+    if (!DescriptionCut())
+        {
+        return;
         }
     // Bottom aligned with the last line
     const CFont* bold = BoldFont();

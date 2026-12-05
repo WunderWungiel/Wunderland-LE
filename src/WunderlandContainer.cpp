@@ -22,6 +22,7 @@
 #include "WunderlandItemPage.h"
 #include "WunderlandLE_0xE4F76EAD.rsg"
 #include "WunderlandScreenshotViewer.h"
+#include "WunderlandDescriptionPage.h"
 #include "WunderlandSearchPage.h"
 #include "WunderlandSearchResultsPage.h"
 #include "WunderlandFormPage.h"
@@ -185,6 +186,8 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iItemPage->SetItemObserver(this);
     iViewer = CWunderlandScreenshotViewer::NewL(*this, *iItemPage);
     iViewer->MakeVisible(EFalse);
+    iDescPage = CWunderlandDescriptionPage::NewL(*this);
+    iDescPage->MakeVisible(EFalse);
     iItemTitles = new (ELeave) CDesCArrayFlat(KItemTitleGranularity);
     iTooltip = CWunderlandTooltip::NewL(*this);
     iTooltip->MakeVisible(EFalse);
@@ -236,6 +239,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iListPage->ActivateL();
     iItemPage->ActivateL();
     iViewer->ActivateL();
+    iDescPage->ActivateL();
     }
 
 CWunderlandContainer::~CWunderlandContainer()
@@ -278,6 +282,7 @@ CWunderlandContainer::~CWunderlandContainer()
     iItemIds.Close();
     delete iItemTitles;
     delete iViewer;         // uses the item page
+    delete iDescPage;
     delete iItemPage;
     delete iListPage;
     delete iResultsPage;
@@ -921,6 +926,11 @@ void CWunderlandContainer::HandleBackL()
         CloseScreenshot();
         return;
         }
+    if (iDescOpen)
+        {
+        CloseDescription();
+        return;
+        }
     switch (iOverlay)
         {
         case EOverlayContentType:
@@ -959,6 +969,10 @@ void CWunderlandContainer::GoHomeL()
     if (iViewerOpen)
         {
         CloseScreenshot();
+        }
+    if (iDescOpen)
+        {
+        CloseDescription();
         }
     if (iOverlay == EOverlayItem)
         {
@@ -2026,6 +2040,39 @@ void CWunderlandContainer::CloseScreenshot()
     DrawDeferred();
     }
 
+void CWunderlandContainer::HandleItemDescriptionL()
+    {
+    OpenDescriptionL();
+    }
+
+// Covers the item page, like the screenshot viewer; its softkeys ("Store
+// menu" / "Back") stay.
+void CWunderlandContainer::OpenDescriptionL()
+    {
+    if (iOverlay != EOverlayItem || iViewerOpen || iDescOpen || !iItemPage->DescriptionCut())
+        {
+        return;
+        }
+    iDescPage->SetTextL(iItemPage->Title(), iItemPage->FullDescription());
+    iDescOpen = ETrue;
+    iItemPage->MakeVisible(EFalse);
+    iDescPage->MakeVisible(ETrue);
+    DrawDeferred();
+    }
+
+// The item page again, the description still highlighted.
+void CWunderlandContainer::CloseDescription()
+    {
+    if (!iDescOpen)
+        {
+        return;
+        }
+    iDescOpen = EFalse;
+    iDescPage->MakeVisible(EFalse);
+    iItemPage->MakeVisible(ETrue);
+    DrawDeferred();
+    }
+
 // The app's own softkeys: Current() would be a note's while one is shown
 // (the sign-in wait note stays up a moment after the login has answered).
 void CWunderlandContainer::SetSoftkeysL(TInt aResourceId)
@@ -2211,6 +2258,7 @@ void CWunderlandContainer::SizeChanged()
     iListPage->SetRect(rect);
     iItemPage->SetRect(rect);
     iViewer->SetRect(rect);
+    iDescPage->SetRect(rect);
     TRAP_IGNORE(UpdateTooltipL(EFalse));   // only leaves on OOM; the old tooltip stays
     }
 
@@ -2248,7 +2296,11 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
             case EOverlayContentList:
                 return iListPage;
             case EOverlayItem:
-                return iViewerOpen ? static_cast<CCoeControl*>(iViewer) : iItemPage;
+                if (iViewerOpen)
+                    {
+                    return iViewer;
+                    }
+                return iDescOpen ? static_cast<CCoeControl*>(iDescPage) : iItemPage;
             case EOverlaySignIn:
                 return iSignInPage;
             case EOverlaySignUp:
@@ -2454,13 +2506,31 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                 return EKeyWasNotConsumed;
             }
         }
+    if (iOverlay == EOverlayItem && iDescOpen)
+        {
+        // The whole description: up/down scroll it; Back is the right softkey.
+        switch (aKeyEvent.iCode)
+            {
+            case EKeyUpArrow:
+            case EKeyDownArrow:
+                iDescPage->Scroll(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);   // stays at the ends
+                return EKeyWasConsumed;
+            case EKeyOK:
+            case EKeyEnter:
+            case EKeyLeftArrow:
+            case EKeyRightArrow:
+                return EKeyWasConsumed;
+            default:
+                return EKeyWasNotConsumed;
+            }
+        }
     if (iOverlay == EOverlayItem)
         {
-        // Item page: up/down through the install button, the description,
-        // the screenshots and the related items; left/right through the
-        // screenshots. OK presses the button (only Open does something yet),
-        // opens the framed screenshot full-screen or opens a related item
-        // (">>" does nothing yet). Back is the right softkey.
+        // Item page: up/down through the install button, the description
+        // (if it's cut), the screenshots and the related items; left/right
+        // through the screenshots. OK presses the button, opens the whole
+        // description, opens the framed screenshot full-screen or opens a
+        // related item. Back is the right softkey.
         switch (aKeyEvent.iCode)
             {
             case EKeyLeftArrow:
@@ -2475,6 +2545,10 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                 if (iItemPage->ButtonHighlighted())
                     {
                     HandleItemButtonL(iItemPage->Button());
+                    }
+                else if (iItemPage->DescriptionHighlighted())
+                    {
+                    OpenDescriptionL();
                     }
                 else if (iItemPage->ShotsHighlighted())
                     {
