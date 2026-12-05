@@ -17,7 +17,7 @@ class MWunderlandItemPageObserver;   // defined after the page
 // - its icon with "By <publisher>", "<type> > <category>", the download
 //   size and "v<version>" beside it,
 // - a white box with the install state and a big button to match (see
-//   SetInstallState()), the description cut to a few lines (">>" after
+//   SetInstallState()) or a download's progress (SetDownload()), the description cut to a few lines (">>" after
 //   them if it goes on; it then opens the whole one), the
 //   reviews (number of ratings and the stars) and a row of screenshots
 //   that scrolls sideways when they don't all fit,
@@ -67,7 +67,17 @@ public:
         EButtonNone,
         EButtonDownload,
         EButtonOpen,
-        EButtonUpdate
+        EButtonUpdate,
+        EButtonCancel            // stops the download (see SetDownload())
+        };
+    // A download of the entry, shown in the box over its install state:
+    // EDownloadStarting: "Starting download" and an empty bar; EDownloadRunning:
+    // "Downloading" and the bar filled to match. Both with a Cancel button.
+    enum TDownload
+        {
+        EDownloadNone,
+        EDownloadStarting,       // until the server answers
+        EDownloadRunning
         };
 
     static CWunderlandItemPage* NewL(const CCoeControl& aParent);
@@ -99,8 +109,13 @@ public:
     // description stays highlighted if it's still there, else the first row
     // takes the highlight.
     void SetInstallState(TInstallState aState, TBool aCanOpen);
-    TButton Button() const;          // the button the state shows
+    TButton Button() const;          // the button the state (or the download) shows
     TBool ButtonHighlighted() const;
+    // aReceived of aTotal bytes (aTotal <= 0: unknown, the bar stays empty).
+    // Redraws only when the text, the button or the bar's filled width
+    // changes, so it can be called for every piece of data. ResetL() sets
+    // EDownloadNone.
+    void SetDownload(TDownload aDownload, TInt aReceived, TInt aTotal);
 
     // The screenshot row: the framed one, and its loaded thumbnails
     TBool ShotsHighlighted() const;
@@ -186,6 +201,8 @@ private:
     TInt InnerLeft() const;          // text inside the box
     TInt InnerRight() const;
     TRect ButtonRect() const;        // empty without a button
+    TRect BarRect() const;           // the download's bar; empty without a download
+    TInt BarFill(TInt aReceived, TInt aTotal) const;   // pixels of BarRect() filled
     TInt ShotSlots() const;          // screenshots that fit in one row
     // A little narrower when there are more screenshots than slots, so the
     // next one shows half
@@ -205,6 +222,7 @@ private:
     void DrawBox(CWindowGc& aGc, const TPoint& aOrigin) const;
     void DrawState(CWindowGc& aGc, const TPoint& aOrigin) const;
     void DrawButton(CWindowGc& aGc, const TRect& aButton) const;
+    void DrawBar(CWindowGc& aGc, const TRect& aBar) const;
     void DrawDescription(CWindowGc& aGc, const TRect& aSection) const;
     void DrawReviews(CWindowGc& aGc, const TRect& aSection) const;
     void DrawScreenshots(CWindowGc& aGc, const TRect& aSection) const;
@@ -218,6 +236,9 @@ private:
     TSpot iSpot;
     TInstallState iInstallState;
     TBool iCanOpen;
+    TDownload iDownload;
+    TInt iDownReceived;
+    TInt iDownTotal;                 // <= 0: unknown
     HBufC* iTitle;                   // owned; never NULL after ConstructL
     HBufC* iInfo[EInfoLines];        // owned; NULL: line not shown
     // The description on one line (line breaks and runs of white space made
@@ -251,6 +272,7 @@ private:
     TBool iStackedState;
     TInt iBoxTop;                    // outer edge of the box's top border
     TInt iStateTop;
+    TInt iBarTop;                    // the download's bar (with a download)
     TInt iDescTop;                   // == iReviewsTop without a description
     TInt iReviewsTop;
     TInt iShotsTop;                  // == iBoxBottom without screenshots

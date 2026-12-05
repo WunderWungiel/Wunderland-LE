@@ -56,6 +56,7 @@ namespace
     const TInt KMaxDownloadName = 64;       // characters of a downloaded file's name
 
     _LIT(KNoDownload, "This item has no file to download");
+    _LIT(KDownloadBusy, "Another download is running. Wait for it to finish or cancel it.");
 
     // Signing in and out
     _LIT(KSigningIn, "Signing in");
@@ -2215,6 +2216,7 @@ void CWunderlandContainer::ItemLoadedL(TInt aId, const CWunderlandApiResponse& a
     iItemPage->SetContentL(item);
     TRAP_IGNORE(KeepDownloadL(item));   // without it, Download says there's no file
     CheckInstalled(item);
+    ShowDownload();   // a download of this item that runs on from before
     // Optional: without them the placeholders stay
     TRAP_IGNORE(iItemIcons->AddL(CWunderlandItemPage::KIconRow, item.IconUrl()));
     const TInt shots = iItemPage->ScreenshotCount();
@@ -2335,6 +2337,9 @@ void CWunderlandContainer::HandleItemButtonL(CWunderlandItemPage::TButton aButto
         case CWunderlandItemPage::EButtonUpdate:
             StartInstallL();
             break;
+        case CWunderlandItemPage::EButtonCancel:
+            iInstaller->CancelDownload();   // HandleInstallDoneL() puts the page back
+            break;
         default:
             break;
         }
@@ -2368,12 +2373,20 @@ void CWunderlandContainer::KeepDownloadL(const TWunderlandContent& aItem)
     iDownloadItem = aItem.Id();
     }
 
-// Download or Update: the file of the open item, into the phone's installer.
+// Download or Update: the file of the open item, downloaded in the
+// background (its progress on the item page, see ShowDownload()), then
+// into the phone's installer. One at a time.
 void CWunderlandContainer::StartInstallL()
     {
     const TInt id = ItemId();
-    if (id <= 0 || iInstaller->IsBusy())
+    if (id <= 0)
         {
+        return;
+        }
+    if (iInstaller->IsBusy())
+        {
+        CAknInformationNote* note = new (ELeave) CAknInformationNote(ETrue);
+        note->ExecuteLD(KDownloadBusy);
         return;
         }
     if (id != iDownloadItem || !iDownloadUrl || !iDownloadName)
@@ -2382,11 +2395,49 @@ void CWunderlandContainer::StartInstallL()
         note->ExecuteLD(KNoDownload);
         return;
         }
-    const TDesC& title = iItemTitles->MdcaPoint(iItemTitles->Count() - 1);
-    if (iInstaller->StartL(*iDownloadUrl, *iDownloadName, title, iDownloadSize, iDownloadExternal))
+    if (iInstaller->StartL(*iDownloadUrl, *iDownloadName, iDownloadExternal))
         {
         iInstallItem = id;
+        iInstallDownloading = ETrue;
+        iInstallAnswered = EFalse;
+        iInstallReceived = 0;
+        iInstallTotal = iDownloadSize;   // until the server says
+        ShowDownload();
         }
+    }
+
+void CWunderlandContainer::ShowDownload()
+    {
+    const TInt id = ItemId();
+    if (id <= 0)
+        {
+        return;   // the item page isn't open
+        }
+    if (id != iInstallItem || !iInstallDownloading)
+        {
+        iItemPage->SetDownload(CWunderlandItemPage::EDownloadNone, 0, 0);
+        return;
+        }
+    iItemPage->SetDownload(iInstallAnswered ? CWunderlandItemPage::EDownloadRunning
+                                            : CWunderlandItemPage::EDownloadStarting,
+                           iInstallReceived, iInstallTotal);
+    }
+
+void CWunderlandContainer::HandleInstallProgress(TInt aReceived, TInt aTotal)
+    {
+    iInstallAnswered = ETrue;
+    iInstallReceived = aReceived;
+    if (aTotal > 0)
+        {
+        iInstallTotal = aTotal;   // else the size GET /content/{id} gave
+        }
+    ShowDownload();
+    }
+
+void CWunderlandContainer::HandleInstallDownloaded()
+    {
+    iInstallDownloading = EFalse;
+    ShowDownload();   // the item's own state again, under the installer
     }
 
 // The installer closed (or the download didn't make it): what's installed
@@ -2395,6 +2446,8 @@ void CWunderlandContainer::HandleInstallDoneL()
     {
     const TInt id = iInstallItem;
     iInstallItem = 0;
+    iInstallDownloading = EFalse;
+    ShowDownload();
     if (id > 0 && id == ItemId() && id == iDownloadItem)   // still open, with its details
         {
         RefreshInstalled();

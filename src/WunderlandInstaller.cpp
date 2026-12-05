@@ -4,7 +4,6 @@
 #include <avkon.hrh>
 #include <documenthandler.h>
 #include <eikenv.h>
-#include <eikprogi.h>
 #include "WunderlandInstaller.h"
 #include "WunderlandLE_0xE4F76EAD.rsg"
 
@@ -12,8 +11,6 @@ namespace
     {
     _LIT(KDownloadFolder, "downloads\\");
     _LIT(KAllFiles, "*");
-    _LIT(KNoteFormat, "Downloading\n%S");
-    const TInt KMaxNoteTitle = 64;    // longer names are cut
     _LIT(KExternalQuery, "This file is on another site and may fail to download. Download anyway?");
     _LIT(KDownloadFailed, "Download failed");
     _LIT(KDownloadNotFound, "The file isn't on the server");
@@ -67,14 +64,10 @@ void CWunderlandInstaller::ConstructL()
     iDownloader = CWunderlandDownloader::NewL(*this);
     iDocHandler = CDocumentHandler::NewL();
     iDocHandler->SetExitObserver(this);
-    iAfterDownload = new (ELeave) CAsyncCallBack(
-        TCallBack(AfterDownloadCallBack, this), CActive::EPriorityStandard);
     }
 
 CWunderlandInstaller::~CWunderlandInstaller()
     {
-    delete iAfterDownload;   // cancels it
-    delete iNote;            // NULLs iNote
     delete iDownloader;      // cancels a download and deletes its partial file
     delete iDocHandler;      // closes an open installer
     DeleteFile();
@@ -86,8 +79,7 @@ TBool CWunderlandInstaller::IsBusy() const
     return iState != EIdle;
     }
 
-TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, const TDesC& aTitle,
-                                   TInt aSize, TBool aExternal)
+TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, TBool aExternal)
     {
     if (IsBusy())
         {
@@ -111,35 +103,17 @@ TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, co
 
     iDownloader->StartL(aUrl, path);
     iPath.Copy(path);
-    iDownloadError = KErrNone;
     iState = EDownloading;
-    TRAPD(err, ShowNoteL(aTitle, aSize));
-    if (err != KErrNone)
-        {
-        iDownloader->CancelDownload();
-        iState = EIdle;
-        iPath.Zero();
-        User::Leave(err);
-        }
     return ETrue;
     }
 
-void CWunderlandInstaller::ShowNoteL(const TDesC& aTitle, TInt aSize)
+void CWunderlandInstaller::CancelDownload()
     {
-    TBuf<KMaxNoteTitle> title(aTitle.Left(KMaxNoteTitle));
-    HBufC* text = HBufC::NewLC(KNoteFormat().Length() + title.Length());
-    text->Des().Format(KNoteFormat, &title);
-
-    iNote = new (ELeave) CAknProgressDialog(reinterpret_cast<CEikDialog**>(&iNote), ETrue);
-    iNote->PrepareLC(R_WUNDERLAND_DOWNLOAD_NOTE);
-    iNote->SetTextL(*text);
-    iProgress = iNote->GetProgressInfoL();
-    iFinalValue = aSize > 0 ? aSize : 1;
-    iProgress->SetFinalValue(iFinalValue);
-    iNote->SetCallback(this);
-    iNote->RunLD();   // not a waiting dialog: returns at once
-
-    CleanupStack::PopAndDestroy(text);
+    if (iState == EDownloading)
+        {
+        iDownloader->CancelDownload();
+        Finish(KErrCancel);
+        }
     }
 
 // ---------------------------------------------------------------------------
@@ -148,82 +122,30 @@ void CWunderlandInstaller::ShowNoteL(const TDesC& aTitle, TInt aSize)
 
 void CWunderlandInstaller::HandleDownloadProgress(TInt aReceived, TInt aTotal)
     {
-    if (!iNote || !iProgress)
+    if (iState == EDownloading)
         {
-        return;
+        iObserver.HandleInstallProgress(aReceived, aTotal);
         }
-    if (aTotal > 0 && aTotal != iFinalValue)
-        {
-        iFinalValue = aTotal;
-        iProgress->SetFinalValue(iFinalValue);
-        }
-    iProgress->SetAndDraw(aReceived < iFinalValue ? aReceived : iFinalValue);
     }
 
+// From the downloader's RunL, not the HTTP callback: the installer can open here.
 void CWunderlandInstaller::HandleDownloadFinishedL(TInt aError)
     {
     if (iState != EDownloading)
         {
         return;
         }
-    iDownloadError = aError;
-    iState = EDownloaded;
-    iProgress = NULL;
-    if (iNote)
+    if (aError != KErrNone)
         {
-        // Closes the note (after its minimum time on screen); DialogDismissedL
-        // goes on from there.
-        TRAPD(err, iNote->ProcessFinishedL());
-        if (err == KErrNone)
-            {
-            return;
-            }
-        delete iNote;
+        Finish(aError);
+        return;
         }
-    iAfterDownload->CallBack();
-    }
-
-void CWunderlandInstaller::DialogDismissedL(TInt /*aButtonId*/)
-    {
-    iProgress = NULL;
-    switch (iState)
-        {
-        case EDownloading:   // Cancel
-            iDownloader->CancelDownload();
-            Finish(KErrCancel);
-            break;
-        case EDownloaded:
-            // Not from inside the dialog's own callback: it's still being closed.
-            iAfterDownload->CallBack();
-            break;
-        default:
-            break;
-        }
-    }
-
-TInt CWunderlandInstaller::AfterDownloadCallBack(TAny* aSelf)
-    {
-    CWunderlandInstaller* self = static_cast<CWunderlandInstaller*>(aSelf);
-    TRAPD(err, self->AfterDownloadL());
+    iObserver.HandleInstallDownloaded();
+    TRAPD(err, InstallL());
     if (err != KErrNone)
         {
-        self->Finish(err);
+        Finish(err);
         }
-    return KErrNone;
-    }
-
-void CWunderlandInstaller::AfterDownloadL()
-    {
-    if (iState != EDownloaded)
-        {
-        return;
-        }
-    if (iDownloadError != KErrNone)
-        {
-        Finish(iDownloadError);
-        return;
-        }
-    InstallL();
     }
 
 // ---------------------------------------------------------------------------
@@ -261,7 +183,6 @@ void CWunderlandInstaller::HandleServerAppExit(TInt aReason)
 void CWunderlandInstaller::Finish(TInt aError)
     {
     iState = EIdle;
-    iProgress = NULL;
     DeleteFile();
     TRAP_IGNORE(ShowErrorL(aError));
     TRAP_IGNORE(iObserver.HandleInstallDoneL());

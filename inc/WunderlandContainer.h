@@ -126,6 +126,8 @@ private: // from MWunderlandItemPageObserver
     void HandleItemScreenshotL(TInt aIndex);
     void HandleItemDescriptionL();
 private: // from MWunderlandInstallerObserver
+    void HandleInstallProgress(TInt aReceived, TInt aTotal);
+    void HandleInstallDownloaded();
     void HandleInstallDoneL();
 private: // from MProgressDialogCallback (the sign-in wait note)
     void DialogDismissedL(TInt aButtonId);
@@ -207,6 +209,7 @@ private:
     void RefreshInstalled();            // the same for iItemUid (after an install)
     void KeepDownloadL(const TWunderlandContent& aItem);   // the open item's file, for StartInstallL
     void StartInstallL();               // downloads and installs the open item's file
+    void ShowDownload();                // iInstallItem's download on the item page, if it's open there
     void LoadUpdate();                  // POST /updates for the open item, when the client is idle
     void UpdateLoaded(TInt aId, const CWunderlandApiResponse& aResponse);
     void ShowItemFailed(TInt aId);      // on its page, if still open
@@ -297,6 +300,11 @@ private:
     TInt iDownloadSize;              // bytes; KErrNotFound: unknown
     TBool iDownloadExternal;
     TInt iInstallItem;               // item whose install runs; 0: none
+    // Its download, for the item page (also when it's opened again meanwhile)
+    TBool iInstallDownloading;       // the file is still coming
+    TBool iInstallAnswered;          // the server answered: "Downloading", not "Starting"
+    TInt iInstallReceived;           // bytes
+    TInt iInstallTotal;              // bytes; <= 0: unknown
     TInt iUpdateWanted;              // id whose update check waits for the client; 0: none
     TInt iUpdateLoading;             // id whose update check is on the way; 0: none
     TInt iOpenType;                  // content type shown on iContentTypePage; -1: none

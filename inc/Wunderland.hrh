@@ -12,8 +12,7 @@ enum TWunderlandCommands
 // Dialog control IDs
 enum TWunderlandControls
     {
-    EWunderlandDownloadNote = 0x6101,  // the download's progress note
-    EWunderlandWaitNote                // the sign-in wait note
+    EWunderlandWaitNote = 0x6102       // the sign-in wait note
     };
 
 #endif // __WUNDERLAND_HRH__

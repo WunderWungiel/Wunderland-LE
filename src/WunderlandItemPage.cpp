@@ -25,6 +25,7 @@ namespace
     const TInt KButtonHPad = 16;       // "Download" to the button's left/right edge
     const TInt KButtonVPad = 8;
     const TInt KStackGap = 8;          // between the install state and the button under it
+    const TInt KBarHeight = 8;         // the download's bar, under the state and button
     const TInt KMoreGap = 6;           // between the description and ">>"
     const TInt KStarsGap = 8;          // between "Reviews (n)" and the stars
     const TInt KShotHeight = 120;      // screenshot thumbnails
@@ -51,6 +52,9 @@ namespace
     _LIT(KDownload, "Download");
     _LIT(KOpen, "Open");
     _LIT(KUpdate, "Update");
+    _LIT(KStartingDownload, "Starting download");
+    _LIT(KDownloading, "Downloading");
+    _LIT(KCancel, "Cancel");
     _LIT(KMore, ">>");
     _LIT(KReviews, "Reviews");
     _LIT(KRatingCount, " (%d)");
@@ -82,6 +86,9 @@ namespace
     const TRgb KButtonTextColor()     { return KRgbWhite; }
     // The framed screenshot: the button's blue
     const TRgb KShotFrameColor()      { return TRgb(0x10, 0x56, 0xB4); }
+
+    // The download's bar: an empty track, filled with the buttons' blue
+    const TRgb KBarTrackColor()       { return TRgb(0xE6, 0xE6, 0xE6); }
 
     TBool IsSpace(TChar aChar)
         {
@@ -210,6 +217,9 @@ void CWunderlandItemPage::ResetL(const TDesC& aTitle)
     iSpot = ESpotNone;
     iInstallState = EInstallNoUid;
     iCanOpen = EFalse;
+    iDownload = EDownloadNone;
+    iDownReceived = 0;
+    iDownTotal = 0;
     iList->SetHighlighted(-1);
     Layout();
     iList->HeaderChanged();
@@ -390,8 +400,39 @@ void CWunderlandItemPage::SetInstallState(TInstallState aState, TBool aCanOpen)
     iList->DrawDeferred();
     }
 
+void CWunderlandItemPage::SetDownload(TDownload aDownload, TInt aReceived, TInt aTotal)
+    {
+    if (aDownload == EDownloadNone)
+        {
+        aReceived = 0;
+        aTotal = 0;
+        }
+    if (aDownload == iDownload)
+        {
+        const TBool redraw = iState == ELoaded
+            && BarFill(aReceived, aTotal) != BarFill(iDownReceived, iDownTotal);
+        iDownReceived = aReceived;
+        iDownTotal = aTotal;
+        if (redraw)
+            {
+            iList->DrawDeferred();
+            }
+        return;
+        }
+    // Another text, another button and the bar coming or going: laid out
+    // again, as for a new install state
+    iDownload = aDownload;
+    iDownReceived = aReceived;
+    iDownTotal = aTotal;
+    SetInstallState(iInstallState, iCanOpen);
+    }
+
 CWunderlandItemPage::TButton CWunderlandItemPage::Button() const
     {
+    if (iDownload != EDownloadNone)
+        {
+        return EButtonCancel;
+        }
     switch (iInstallState)
         {
         case EInstallInstalled:
@@ -413,6 +454,14 @@ TBool CWunderlandItemPage::ButtonHighlighted() const
 
 const TDesC& CWunderlandItemPage::StateText() const
     {
+    if (iDownload == EDownloadStarting)
+        {
+        return KStartingDownload;
+        }
+    if (iDownload == EDownloadRunning)
+        {
+        return KDownloading;
+        }
     switch (iInstallState)
         {
         case EInstallNotInstalled:
@@ -439,6 +488,8 @@ const TDesC& CWunderlandItemPage::ButtonText() const
             return KOpen;
         case EButtonUpdate:
             return KUpdate;
+        case EButtonCancel:
+            return KCancel;
         case EButtonNone:
         default:
             return KNullDesC;
@@ -914,6 +965,30 @@ TRect CWunderlandItemPage::ButtonRect() const
     return TRect(InnerRight() - w, top, InnerRight(), top + h);
     }
 
+TRect CWunderlandItemPage::BarRect() const
+    {
+    if (iDownload == EDownloadNone)
+        {
+        return TRect();
+        }
+    return TRect(InnerLeft(), iBarTop, InnerRight(), iBarTop + Px(KBarHeight));
+    }
+
+// Inside the bar's 1-pixel outline
+TInt CWunderlandItemPage::BarFill(TInt aReceived, TInt aTotal) const
+    {
+    const TInt width = InnerRight() - InnerLeft() - 2 * KBorder;
+    if (aTotal <= 0 || aReceived <= 0 || width <= 0)
+        {
+        return 0;
+        }
+    if (aReceived >= aTotal)
+        {
+        return width;
+        }
+    return static_cast<TInt>(static_cast<TInt64>(width) * aReceived / aTotal);
+    }
+
 TInt CWunderlandItemPage::ShotSlots() const
     {
     const TInt inner = InnerRight() - InnerLeft();
@@ -1048,6 +1123,12 @@ void CWunderlandItemPage::Layout()
     else
         {
         stateH = bold->HeightInPixels();   // the install state alone
+        }
+    if (iDownload != EDownloadNone)
+        {
+        // The bar under the state and the button, across the box
+        iBarTop = iStateTop + pad + stateH + Px(KStackGap);
+        stateH += Px(KStackGap) + Px(KBarHeight);
         }
     stateH += 2 * pad;
     iDescTop = iStateTop + stateH;
@@ -1246,6 +1327,28 @@ void CWunderlandItemPage::DrawState(CWindowGc& aGc, const TPoint& aOrigin) const
     if (hasButton)
         {
         DrawButton(aGc, button);
+        }
+    if (iDownload != EDownloadNone)
+        {
+        DrawBar(aGc, TRect(BarRect().iTl + aOrigin, BarRect().Size()));
+        }
+    }
+
+// A grey track in a thin outline, filled from the left as the data comes
+void CWunderlandItemPage::DrawBar(CWindowGc& aGc, const TRect& aBar) const
+    {
+    aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+    aGc.SetPenColor(KBorderColor());
+    aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+    aGc.SetBrushColor(KBarTrackColor());
+    aGc.DrawRect(aBar);
+    const TInt fill = BarFill(iDownReceived, iDownTotal);
+    if (fill > 0)
+        {
+        TRect filled(aBar);
+        filled.Shrink(KBorder, KBorder);
+        filled.iBr.iX = filled.iTl.iX + fill;
+        FillGradient(aGc, filled, KButtonTopColor(), KButtonBottomColor());
         }
     }
 

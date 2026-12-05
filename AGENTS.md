@@ -22,11 +22,13 @@ with typed views in `inc/WunderlandApiTypes.h`.
   scrolls sideways (d-pad Left/Right with a frame, or touch drag); OK or a tap opens the screenshot
   full-screen (`CWunderlandScreenshotViewer`, loaded at screen size by its own icon loader;
   Left/Right or a swipe for the others, Back returns). Download and Update fetch `download.url`
-  (`GET /content/{id}/download`, redirect followed) into `\private\E4F76EAD\downloads\` with a
-  progress note (`CWunderlandDownloader`, its own HTTP session attached to the open connection), then
-  open the system installer embedded through `CDocumentHandler` (`CWunderlandInstaller`); when it
-  closes the file is deleted and the install state is read again. No silent install: that needs
-  TrustedUI. The description shows five lines; only when it's cut does ">>" show and the description
+  (`GET /content/{id}/download`, redirect followed) into `\private\E4F76EAD\downloads\` in the
+  background (`CWunderlandDownloader`, its own HTTP session attached to the open connection): the
+  item page's box shows "Starting download", then "Downloading" with a bar filled in the buttons'
+  blue, and the button becomes Cancel; leaving the page doesn't stop it, and the item shows it again
+  when opened. One at a time (another Download gets a note). Then it opens the system installer embedded through `CDocumentHandler` (`CWunderlandInstaller`); when it
+  closes the file is deleted and the install state is read again. No silent install yet: that needs
+  TrustedUI and `RSWInstSilentLauncher`, whose import library isn't in the 9.1 SDK. The description shows five lines; only when it's cut does ">>" show and the description
   take the highlight: OK or a tap opens the whole text (`CWunderlandDescriptionPage`, over the item page
   like the screenshot viewer: the item's name as header, a "Description" heading, a white box; line
   breaks kept; Up/Down or a drag scroll it, Back returns).

@@ -78,7 +78,7 @@ LIBRARY           imageconversion.lib // PNG icons from the store
 LIBRARY           apgrfx.lib          // installed apps: RApaLsSession, TApaTaskList
 LIBRARY           efsrv.lib           // downloads: RFs, RFile, CFileMan
 LIBRARY           commonui.lib apmime.lib   // the installer: CDocumentHandler, TDataType
-LIBRARY           eikdlg.lib eikctl.lib     // progress note: CEikDialog, CEikProgressInfo
+LIBRARY           eikdlg.lib eikctl.lib     // wait notes: CEikDialog; password field: CEikSecretEditor
 LIBRARY           etel3rdparty.lib          // device name: CTelephony
 LIBRARY           estor.lib                 // account file: RFileReadStream, RFileWriteStream
 // SIS registry. The 9.1 SDK has no ARMV5 dso for it: build.bat copies ..\lib\sisregistryclient.dso
