@@ -21,6 +21,7 @@ namespace
 
     _LIT(KTitle, "Settings");
     _LIT(KInstallTo, "Install to");
+    _LIT(KPlatform, "Show apps for");
 
     // Rows: the same look as on the Categories page
     const TRgb KRowTopColor()        { return KRgbWhite; }
@@ -52,19 +53,29 @@ CWunderlandSettingsPage::CWunderlandSettingsPage()
 void CWunderlandSettingsPage::ConstructL(const CCoeControl& aParent)
     {
     SetContainerWindowL(aParent);
-    iInstallTo = KNullDesC().AllocL();
+    for (TInt i = 0; i < ERowCount; i++)
+        {
+        iValues[i] = KNullDesC().AllocL();
+        }
     }
 
 CWunderlandSettingsPage::~CWunderlandSettingsPage()
     {
-    delete iInstallTo;
+    for (TInt i = 0; i < ERowCount; i++)
+        {
+        delete iValues[i];
+        }
     }
 
-void CWunderlandSettingsPage::SetInstallToL(const TDesC& aValue)
+void CWunderlandSettingsPage::SetValueL(TRow aRow, const TDesC& aValue)
     {
+    if (aRow < 0 || aRow >= ERowCount)
+        {
+        return;
+        }
     HBufC* value = aValue.AllocL();
-    delete iInstallTo;
-    iInstallTo = value;
+    delete iValues[aRow];
+    iValues[aRow] = value;
     DrawDeferred();
     }
 
@@ -209,13 +220,8 @@ void CWunderlandSettingsPage::DrawRow(CWindowGc& aGc, TInt aIndex) const
                       highlighted ? KHiBottomColor() : KRowBottomColor(),
                       KCornerRadius - 1);
 
-    const TDesC* value = &KNullDesC();
-    const TDesC* label = &KNullDesC();
-    if (aIndex == ERowInstallTo)
-        {
-        label = &KInstallTo();
-        value = iInstallTo;
-        }
+    const TDesC* value = iValues[aIndex];
+    const TDesC* label = (aIndex == ERowPlatform) ? &KPlatform() : &KInstallTo();
 
     const CFont* labelFont = LabelFont();
     const CFont* valueFont = ValueFont();

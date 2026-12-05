@@ -57,6 +57,8 @@ namespace
     _LIT(KNoLegalPage, "Can't open this page now. Check the connection and try again from Home.");
     _LIT(KPageParams, "page=%d&per_page=%d");
     const TInt KMaxPageParams = 40;         // KPageParams with two 32-bit numbers
+    _LIT(KPlatformParam, "&platform=");
+    const TInt KMaxPlatformParam = 32;      // KPlatformParam and the longest id
     const TInt KMaxDownloadName = 64;       // characters of a downloaded file's name
 
     _LIT(KNoDownload, "This item has no file to download");
@@ -312,6 +314,12 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     UpdatePage();
 
     SetRect(aRect);   // lays out the children via SizeChanged()
+    // Before the first list request: they all send it
+    RFs& fs = iEikonEnv->FsSession();
+    iPhonePlatform = WunderlandPlatform::Detect(fs);
+    const TInt platform = WunderlandSettings::Platform(fs);
+    iPlatform = (platform == WunderlandSettings::KPlatformAuto)
+        ? iPhonePlatform : static_cast<WunderlandPlatform::TPlatform>(platform);
     LoadAccount();    // before any request: GET /me goes first
     // The first page loads once the app is up; its first entry then gets the
     // highlight, like Ovi Store (FocusFirstRow).
@@ -386,7 +394,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iSearchPage;
     delete iChoicePage;
     delete iSettingsPage;
-    iChoiceDrives.Close();
+    iChoiceValues.Close();
     delete iSignUpPage;
     delete iSignInPage;
     delete iAccountPage;
@@ -489,7 +497,8 @@ void CWunderlandContainer::StartNextLoad()
 // GET /content?category= (the category's own type is implied; sending the
 // type too only risks a 400) or ?type=. Related items: GET
 // /content/{id}/related, one page. Home: links.latest with
-// &page=&per_page= added, as the API asks (never a path of our own); before
+// &page=&per_page= added, as the API asks (never a path of our own). All of
+// them with the platform (PlatformId), unless it's all platforms. Before
 // the first page GET / for the link, after which Home's page is wanted again
 // (ServerInfoLoadedL). Both are answered in ApiResponseL().
 void CWunderlandContainer::StartLoadL(TFeed& aFeed)
@@ -501,11 +510,16 @@ void CWunderlandContainer::StartLoadL(TFeed& aFeed)
         }
     if (&aFeed == &iHomeFeed && iLatestUrl->Length() > 0)
         {
-        HBufC* url = HBufC::NewLC(iLatestUrl->Length() + 1 + KMaxPageParams);
+        HBufC* url = HBufC::NewLC(iLatestUrl->Length() + 1 + KMaxPageParams + KMaxPlatformParam);
         TPtr ptr(url->Des());
         ptr.Copy(*iLatestUrl);
         ptr.Append(ptr.Locate('?') == KErrNotFound ? '?' : '&');
         ptr.AppendFormat(KPageParams, aFeed.iNextPage + 1, KPageSize);   // the API counts pages from 1
+        if (PlatformId().Length() > 0)
+            {
+            ptr.Append(KPlatformParam);
+            ptr.Append(PlatformId());
+            }
         iApi->StartUrlL(*url, EWunderlandApiContentList);
         CleanupStack::PopAndDestroy(url);
         return;
@@ -517,7 +531,7 @@ void CWunderlandContainer::StartLoadL(TFeed& aFeed)
             {
             User::Leave(KErrNotFound);   // the item page was closed
             }
-        iApi->StartRelatedL(id, KNullDesC, KRelatedLimit);
+        iApi->StartRelatedL(id, PlatformId(), KRelatedLimit);
         return;
         }
     TWunderlandContentQuery query;
@@ -545,6 +559,7 @@ void CWunderlandContainer::StartLoadL(TFeed& aFeed)
         // A server without links.latest: the same list, newest first
         query.iSort = TWunderlandContentQuery::ESortCreatedAt;
         }
+    query.iPlatform.Set(PlatformId());
     query.iPage = aFeed.iNextPage + 1;   // the API counts pages from 1
     query.iPerPage = KPageSize;
     iApi->StartContentListL(query);
@@ -719,7 +734,7 @@ void CWunderlandContainer::StartNextRequest()
         {
         const TInt type = iCategoriesWanted;
         iCategoriesWanted = -1;
-        TRAPD(err, iApi->StartCategoriesL(*iContentTypes[type]->iId, KNullDesC));
+        TRAPD(err, iApi->StartCategoriesL(*iContentTypes[type]->iId, PlatformId()));
         if (err == KErrNone)
             {
             iCategoriesLoading = type;
@@ -1075,7 +1090,7 @@ void CWunderlandContainer::HandleBackL()
         case EOverlaySettings:
             if (iChoiceOpen)
                 {
-                CloseDriveChoiceL();
+                CloseChoiceL();
                 }
             else
                 {
@@ -1139,7 +1154,7 @@ void CWunderlandContainer::GoHomeL()
         {
         if (iChoiceOpen)
             {
-            CloseDriveChoiceL();
+            CloseChoiceL();
             }
         CloseSettingsL();
         }
@@ -1438,6 +1453,7 @@ void CWunderlandContainer::CloseSettingsL()
 // A drive that isn't in the phone now (a card taken out) is still shown by
 // its letter: the setting keeps it, and a download asks then.
 _LIT(KAskEveryTime, "Ask every time");
+_LIT(KThisPhone, "This phone");
 
 void CWunderlandContainer::ShowSettingsL()
     {
@@ -1457,53 +1473,99 @@ void CWunderlandContainer::ShowSettingsL()
         {
         WunderlandDrives::NameFromLetter(TChar(drive), name);
         }
-    iSettingsPage->SetInstallToL(name);
+    iSettingsPage->SetValueL(CWunderlandSettingsPage::ERowInstallTo, name);
+    ShowPlatformValueL();
+    }
+
+// "This phone (S60 5th Edition)", or the platform chosen
+void CWunderlandContainer::ShowPlatformValueL()
+    {
+    _LIT(KThisPhoneFormat, "%S (%S)");
+    const TInt setting = WunderlandSettings::Platform(iEikonEnv->FsSession());
+    if (setting == WunderlandSettings::KPlatformAuto)
+        {
+        const TDesC& platform = WunderlandPlatform::Name(iPhonePlatform);
+        HBufC* value = HBufC::NewLC(KThisPhone().Length() + platform.Length() + KThisPhoneFormat().Length());
+        value->Des().Format(KThisPhoneFormat, &KThisPhone(), &platform);
+        iSettingsPage->SetValueL(CWunderlandSettingsPage::ERowPlatform, *value);
+        CleanupStack::PopAndDestroy(value);
+        }
+    else
+        {
+        iSettingsPage->SetValueL(CWunderlandSettingsPage::ERowPlatform,
+            WunderlandPlatform::Name(static_cast<WunderlandPlatform::TPlatform>(setting)));
+        }
     }
 
 void CWunderlandContainer::ChangeSettingL(TInt aRow)
     {
     if (iOverlay != EOverlaySettings || iChoiceOpen
-        || aRow != CWunderlandSettingsPage::ERowInstallTo)
+        || aRow < 0 || aRow >= CWunderlandSettingsPage::ERowCount)
         {
         return;
         }
-    OpenDriveChoiceL();
+    OpenChoiceL(aRow);
     }
 
-// Covers the Settings page: "Ask every time", then the drives in the phone
-// now with their free space. The saved value has the dot and the highlight
-// (none if it's a drive that isn't there now). Softkeys stay Select / Back.
-void CWunderlandContainer::OpenDriveChoiceL()
+// Covers the Settings page. Install to: "Ask every time", then the drives
+// in the phone now with their free space. Show apps for: "This phone" (its
+// platform on the right), each platform, "All platforms". The saved value
+// has the dot and the highlight (none if it's a drive that isn't there
+// now). Softkeys stay Select / Back.
+void CWunderlandContainer::OpenChoiceL(TInt aRow)
     {
-    _LIT(KInstallTo, "Install to");
-    _LIT(KHeading, "Downloads and installs go to");
+    iChoiceValues.Reset();
+    TInt chosen = -1;
     RFs& fs = iEikonEnv->FsSession();
-    const TUint current = WunderlandSettings::InstallDrive(fs);
-    RArray<WunderlandDrives::TDrive> drives;
-    CleanupClosePushL(drives);
-    WunderlandDrives::ListL(fs, drives);
-
-    iChoiceDrives.Reset();
-    iChoicePage->ResetL(KInstallTo, KHeading);
-    iChoicePage->AppendL(KAskEveryTime, KNullDesC);
-    User::LeaveIfError(iChoiceDrives.Append(WunderlandSettings::KAskDrive));
-    TInt chosen = (current == WunderlandSettings::KAskDrive) ? 0 : -1;
-    for (TInt i = 0; i < drives.Count(); i++)
+    if (aRow == CWunderlandSettingsPage::ERowPlatform)
         {
-        TBuf<KWunderlandMaxDriveName> name;
-        WunderlandDrives::Name(drives[i], name);
-        TBuf<KWunderlandMaxDriveName> free;
-        WunderlandDrives::FormatFree(drives[i].iFree, free);
-        iChoicePage->AppendL(name, free);
-        const TUint letter = drives[i].iLetter;
-        User::LeaveIfError(iChoiceDrives.Append(letter));
-        if (letter == current)
+        _LIT(KTitle, "Show apps for");
+        _LIT(KHeading, "Lists show the apps made for");
+        const TInt current = WunderlandSettings::Platform(fs);
+        iChoicePage->ResetL(KTitle, KHeading);
+        iChoicePage->AppendL(KThisPhone, WunderlandPlatform::Name(iPhonePlatform));
+        User::LeaveIfError(iChoiceValues.Append(WunderlandSettings::KPlatformAuto));
+        // The platforms, then all of them (EAll, 0) last
+        for (TInt i = 1; i <= WunderlandPlatform::KCount; i++)
             {
-            chosen = iChoiceDrives.Count() - 1;
+            const WunderlandPlatform::TPlatform platform =
+                static_cast<WunderlandPlatform::TPlatform>(i % WunderlandPlatform::KCount);
+            iChoicePage->AppendL(WunderlandPlatform::Name(platform), KNullDesC);
+            User::LeaveIfError(iChoiceValues.Append(platform));
             }
+        chosen = iChoiceValues.Find(current);
         }
-    CleanupStack::PopAndDestroy(&drives);
+    else
+        {
+        _LIT(KTitle, "Install to");
+        _LIT(KHeading, "Downloads and installs go to");
+        const TUint current = WunderlandSettings::InstallDrive(fs);
+        RArray<WunderlandDrives::TDrive> drives;
+        CleanupClosePushL(drives);
+        WunderlandDrives::ListL(fs, drives);
 
+        iChoicePage->ResetL(KTitle, KHeading);
+        iChoicePage->AppendL(KAskEveryTime, KNullDesC);
+        User::LeaveIfError(iChoiceValues.Append(WunderlandSettings::KAskDrive));
+        chosen = (current == WunderlandSettings::KAskDrive) ? 0 : -1;
+        for (TInt i = 0; i < drives.Count(); i++)
+            {
+            TBuf<KWunderlandMaxDriveName> name;
+            WunderlandDrives::Name(drives[i], name);
+            TBuf<KWunderlandMaxDriveName> free;
+            WunderlandDrives::FormatFree(drives[i].iFree, free);
+            iChoicePage->AppendL(name, free);
+            const TUint letter = drives[i].iLetter;
+            User::LeaveIfError(iChoiceValues.Append(letter));
+            if (letter == current)
+                {
+                chosen = iChoiceValues.Count() - 1;
+                }
+            }
+        CleanupStack::PopAndDestroy(&drives);
+        }
+
+    iChoiceRow = aRow;
     iChoiceOpen = ETrue;
     iSettingsPage->MakeVisible(EFalse);
     iChoicePage->MakeVisible(ETrue);
@@ -1515,7 +1577,7 @@ void CWunderlandContainer::OpenDriveChoiceL()
     DrawDeferred();
     }
 
-void CWunderlandContainer::CloseDriveChoiceL()
+void CWunderlandContainer::CloseChoiceL()
     {
     if (!iChoiceOpen)
         {
@@ -1524,22 +1586,60 @@ void CWunderlandContainer::CloseDriveChoiceL()
     iChoiceOpen = EFalse;
     iChoicePage->MakeVisible(EFalse);
     iChoicePage->SetHighlighted(-1);
-    iChoiceDrives.Reset();
+    iChoiceValues.Reset();
     iSettingsPage->MakeVisible(ETrue);
-    iSettingsPage->SetHighlighted(CWunderlandSettingsPage::ERowInstallTo);
+    iSettingsPage->SetHighlighted(iChoiceRow);
     DrawDeferred();
     }
 
-void CWunderlandContainer::PickDriveL(TInt aIndex)
+void CWunderlandContainer::PickChoiceL(TInt aIndex)
     {
-    if (!iChoiceOpen || aIndex < 0 || aIndex >= iChoiceDrives.Count())
+    if (!iChoiceOpen || aIndex < 0 || aIndex >= iChoiceValues.Count())
         {
         return;
         }
-    RFs& fs = iEikonEnv->FsSession();
-    WunderlandSettings::SetInstallDriveL(fs, iChoiceDrives[aIndex]);
-    CloseDriveChoiceL();
+    const TInt value = iChoiceValues[aIndex];
+    if (iChoiceRow == CWunderlandSettingsPage::ERowPlatform)
+        {
+        SetPlatformL(value);
+        }
+    else
+        {
+        WunderlandSettings::SetInstallDriveL(iEikonEnv->FsSession(), value);
+        }
+    CloseChoiceL();
     ShowSettingsL();
+    }
+
+// Saved, then used from the next request. If the lists change: Home loads
+// again from its first page (under the Settings page), and the categories
+// (counted for the platform) are loaded again when their page opens. The
+// other lists load again whenever they're opened.
+void CWunderlandContainer::SetPlatformL(TInt aSetting)
+    {
+    WunderlandSettings::SetPlatformL(iEikonEnv->FsSession(), aSetting);
+    const WunderlandPlatform::TPlatform platform = (aSetting == WunderlandSettings::KPlatformAuto)
+        ? iPhonePlatform : static_cast<WunderlandPlatform::TPlatform>(aSetting);
+    if (platform == iPlatform)
+        {
+        return;
+        }
+    iPlatform = platform;
+    for (TInt i = 0; i < iContentTypes.Count(); i++)
+        {
+        iContentTypes[i]->iLoadedAt = TTime(0);   // stale: HasFreshCategories
+        }
+    if (iCategoriesLoading >= 0)
+        {
+        iApi->CancelRequest();   // for the old platform; its page isn't open
+        iCategoriesLoading = -1;
+        }
+    ResetFeed(iHomeFeed);   // starts the waiting requests again
+    }
+
+const TDesC& CWunderlandContainer::PlatformId() const
+    {
+    return WunderlandPlatform::Id(iPlatform);
     }
 
 void CWunderlandContainer::HandleSelectL()
@@ -1550,7 +1650,7 @@ void CWunderlandContainer::HandleSelectL()
         }
     if (iChoiceOpen)
         {
-        PickDriveL(iChoicePage->Highlighted());
+        PickChoiceL(iChoicePage->Highlighted());
         }
     else
         {
@@ -2469,7 +2569,7 @@ void CWunderlandContainer::LoadUpdate()
     TInt err = apps.Append(TWunderlandInstalledApp(iItemUid, iItemVersion));
     if (err == KErrNone)
         {
-        TRAP(err, iApi->StartUpdatesL(KNullDesC, apps));   // no platform filter
+        TRAP(err, iApi->StartUpdatesL(PlatformId(), apps));   // empty: no filter
         }
     apps.Close();
     if (err == KErrNone)
@@ -3066,7 +3166,7 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
         }
     else if (aControl == iChoicePage)
         {
-        PickDriveL(iChoicePage->Highlighted());   // a tap on a row picks it
+        PickChoiceL(iChoicePage->Highlighted());   // a tap on a row picks it
         }
     else if (aControl == iSignUpPage)
         {

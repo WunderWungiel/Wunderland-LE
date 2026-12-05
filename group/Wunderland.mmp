@@ -51,6 +51,7 @@ SOURCE            WunderlandDrives.cpp
 SOURCE            WunderlandSettings.cpp
 SOURCE            WunderlandSettingsPage.cpp
 SOURCE            WunderlandChoicePage.cpp
+SOURCE            WunderlandPlatform.cpp
 
 SOURCEPATH        ..\data
 START RESOURCE    WunderlandLE_0xE4F76EAD.rss      // main resource: must come before _reg.rss

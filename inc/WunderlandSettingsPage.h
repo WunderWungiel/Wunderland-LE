@@ -19,14 +19,16 @@ public:
     enum TRow
         {
         ERowInstallTo,
+        ERowPlatform,       // "Show apps for"
         ERowCount
         };
 
     static CWunderlandSettingsPage* NewL(const CCoeControl& aParent);
     ~CWunderlandSettingsPage();
 
-    // The value under "Install to": "Ask every time", "Memory card (F:)"
-    void SetInstallToL(const TDesC& aValue);
+    // The value under a row's name: "Ask every time", "Memory card (F:)",
+    // "This phone (S60 5th Edition)"
+    void SetValueL(TRow aRow, const TDesC& aValue);
 
 public: // from MWunderlandPage
     TInt Count() const;
@@ -52,7 +54,7 @@ private:
     void DrawRow(CWindowGc& aGc, TInt aIndex) const;
 
 private:
-    HBufC* iInstallTo;          // owned; never NULL after construction
+    HBufC* iValues[ERowCount];  // owned; never NULL after construction
     TInt iHighlighted;
     TInt iPressed;              // row the touch went down on; -1: none
     };

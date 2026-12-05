@@ -11,6 +11,7 @@
 #include "WunderlandInstaller.h"
 #include "WunderlandItemPage.h"
 #include "WunderlandPage.h"
+#include "WunderlandPlatform.h"
 #include "WunderlandSearchBar.h"
 
 class CWunderlandTabBar;
@@ -56,7 +57,10 @@ class MWunderlandPage;
 // downloads and installs go to (WunderlandSettings); OK, Select or a tap
 // opens its choices full-screen (CWunderlandChoicePage): "Ask every time"
 // and the drives with their free space; picking one saves it, Back keeps
-// the old one.
+// the old one. "Show apps for", the platform the lists are filtered by:
+// "This phone" (WunderlandPlatform::Detect), a platform, or all of them.
+// Every request that takes it sends the platform (?platform=, and in
+// POST /updates); a new choice reloads Home and drops the categories.
 // A screenshot opened from the item page (OK on its row, or a tap) shows
 // full-screen over it (CWunderlandScreenshotViewer), loaded at screen size;
 // Back returns to the item page with that screenshot framed.
@@ -179,9 +183,13 @@ private:
     void CloseSettingsL();              // back to the Account tab
     void ShowSettingsL();               // the Settings page's values from the settings file
     void ChangeSettingL(TInt aRow);     // a CWunderlandSettingsPage::TRow: opens its choices
-    void OpenDriveChoiceL();            // "Install to"'s choices, over the Settings page
-    void CloseDriveChoiceL();           // back to the Settings page
-    void PickDriveL(TInt aIndex);       // a row of the choice page: saved, then back
+    void OpenChoiceL(TInt aRow);        // a setting's choices, over the Settings page
+    void CloseChoiceL();                // back to the Settings page
+    void PickChoiceL(TInt aIndex);      // a row of the choice page: saved, then back
+    void ShowPlatformValueL();          // "Show apps for"'s value on the Settings page
+    void SetPlatformL(TInt aSetting);   // KPlatformAuto or a TPlatform: saved and used
+    // The ?platform= value; KNullDesC for all platforms
+    const TDesC& PlatformId() const;
     // The web store's legal pages (links of GET /), in the browser
     enum TLegalPage
         {
@@ -282,7 +290,13 @@ private:
     CWunderlandSettingsPage* iSettingsPage;   // owned
     CWunderlandChoicePage* iChoicePage;       // owned; over iSettingsPage while iChoiceOpen
     TBool iChoiceOpen;               // only with EOverlaySettings
-    RArray<TUint> iChoiceDrives;     // parallel to iChoicePage's rows: a drive letter or KAskDrive
+    TInt iChoiceRow;                 // the CWunderlandSettingsPage::TRow iChoicePage is for
+    // Parallel to iChoicePage's rows: a drive letter or KAskDrive (Install
+    // to); KPlatformAuto or a TPlatform (Show apps for)
+    RArray<TInt> iChoiceValues;
+    // The phone's platform (detected once) and the one the lists show
+    WunderlandPlatform::TPlatform iPhonePlatform;
+    WunderlandPlatform::TPlatform iPlatform;
     CWunderlandContentTypePage* iContentTypePage;   // owned
     CWunderlandSearchResultsPage* iResultsPage;     // owned
     CWunderlandContentListPage* iListPage;          // owned

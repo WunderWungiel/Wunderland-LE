@@ -14,6 +14,8 @@ namespace
     const TInt KItemGranularity = 8;
     const TInt KMargin = 10;           // page edges to the rows and the heading
     const TInt KHeadingVPad = 8;       // above/below the heading text
+    const TInt KHeadingLineGap = 2;    // between the heading's lines when it wraps
+    const TInt KTitleLineGranularity = 2;
     const TInt KRowGap = 8;            // between rows
     const TInt KRowVPad = 22;          // above/below the row text: thick rows
     const TInt KMinRowHeight = 60;     // rows double as touch targets
@@ -66,11 +68,15 @@ void CWunderlandCategoryList::ConstructL(const CCoeControl& aParent)
     iItems = new (ELeave) CDesC16ArrayFlat(KItemGranularity);
     iDetails = new (ELeave) CDesC16ArrayFlat(KItemGranularity);
     iTitle = KHeading().AllocL();
+    iTitleWrap = KHeading().AllocL();
+    iTitleLines = new (ELeave) CArrayFixFlat<TPtrC>(KTitleLineGranularity);
     }
 
 CWunderlandCategoryList::~CWunderlandCategoryList()
     {
     delete iStatus;
+    delete iTitleLines;
+    delete iTitleWrap;
     delete iTitle;
     delete iDetails;
     delete iItems;
@@ -124,10 +130,34 @@ const CFont* CWunderlandCategoryList::DetailFont() const
 
 void CWunderlandCategoryList::SetTitleL(const TDesC& aTitle)
     {
-    HBufC* title = aTitle.AllocL();
+    HBufC* title = aTitle.AllocLC();
+    HBufC* wrap = aTitle.AllocL();
+    CleanupStack::Pop(title);
+    iTitleLines->Reset();   // they point into the old iTitleWrap
+    delete iTitleWrap;
+    iTitleWrap = wrap;
     delete iTitle;
     iTitle = title;
+    WrapTitleL();
+    SetScroll(iScrollY);   // the heading's height may have changed
     DrawDeferred();
+    }
+
+// The heading wraps to the rows' width, so a long one ("Lists show the apps
+// made for") fits on a narrow screen. WrapToArrayL() writes into the text it
+// wraps (a _LIT panics KERN-EXEC 3): it gets iTitleWrap, refreshed from
+// iTitle each time, which lives as long as the lines pointing into it.
+void CWunderlandCategoryList::WrapTitleL()
+    {
+    iTitleLines->Reset();
+    const TInt width = Rect().Width() - 2 * Px(KMargin);
+    if (width <= 0)
+        {
+        return;   // no size yet: drawn on one line until SizeChanged()
+        }
+    TPtr text(iTitleWrap->Des());
+    text.Copy(*iTitle);
+    AknTextUtils::WrapToArrayL(text, width, *HeadingFont(), *iTitleLines);
     }
 
 void CWunderlandCategoryList::SetHeader(MWunderlandListHeader* aHeader)
@@ -220,7 +250,9 @@ TInt CWunderlandCategoryList::HeaderHeight() const
 
 TInt CWunderlandCategoryList::HeadingHeight() const
     {
-    return Px(KHeadingVPad) + HeadingFont()->HeightInPixels() + Px(KHeadingVPad);
+    const TInt lines = iTitleLines->Count() > 0 ? iTitleLines->Count() : 1;
+    return Px(KHeadingVPad) + lines * HeadingFont()->HeightInPixels()
+        + (lines - 1) * Px(KHeadingLineGap) + Px(KHeadingVPad);
     }
 
 TInt CWunderlandCategoryList::RowHeight() const
@@ -317,6 +349,11 @@ void CWunderlandCategoryList::EnsureVisible(TInt aIndex)
 
 void CWunderlandCategoryList::SizeChanged()
     {
+    TRAPD(err, WrapTitleL());
+    if (err != KErrNone)
+        {
+        iTitleLines->Reset();   // one line, cut by the screen edge
+        }
     SetScroll(iScrollY);   // re-clamp after rotation / layout change
     if (iHighlighted >= 0)
         {
@@ -417,8 +454,16 @@ void CWunderlandCategoryList::Draw(const TRect& /*aRect*/) const
     gc.SetBrushStyle(CGraphicsContext::ENullBrush);
     gc.SetPenStyle(CGraphicsContext::ESolidPen);
     gc.SetPenColor(KHeadingColor());
-    gc.DrawText(*iTitle,
-                TPoint(left, pageTop + HeaderHeight() + Px(KHeadingVPad) + headingFont->AscentInPixels()));
+    const TInt headingTop = pageTop + HeaderHeight() + Px(KHeadingVPad);
+    if (iTitleLines->Count() == 0)
+        {
+        gc.DrawText(*iTitle, TPoint(left, headingTop + headingFont->AscentInPixels()));
+        }
+    const TInt lineH = headingFont->HeightInPixels() + Px(KHeadingLineGap);
+    for (TInt i = 0; i < iTitleLines->Count(); ++i)
+        {
+        gc.DrawText(iTitleLines->At(i), TPoint(left, headingTop + i * lineH + headingFont->AscentInPixels()));
+        }
     gc.DiscardFont();
 
     const TInt rowH = RowHeight();

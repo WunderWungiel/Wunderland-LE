@@ -78,6 +78,7 @@ private:
     // Content coordinates: y from the top of the unscrolled page
     TInt HeaderHeight() const;    // of iHeader; 0 without one
     TInt HeadingHeight() const;
+    void WrapTitleL();   // iTitleLines for the width now
     TInt RowHeight() const;
     TInt RowTop(TInt aIndex) const;
     TInt ContentHeight() const;
@@ -96,6 +97,8 @@ private:
     TBool iChoice;
     TInt iChosen;
     HBufC* iTitle;              // owned
+    HBufC* iTitleWrap;          // owned; writable copy of iTitle the lines point into (see WrapTitleL)
+    CArrayFixFlat<TPtrC>* iTitleLines;   // owned; iTitle wrapped to the rows' width; empty: not yet
     MWunderlandListHeader* iHeader;   // not owned
     HBufC* iStatus;             // owned; NULL: no status line
     TBool iRetry;

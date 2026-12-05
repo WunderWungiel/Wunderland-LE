@@ -75,8 +75,8 @@ with typed views in `inc/WunderlandApiTypes.h`.
   `CAsyncCallBack`) gives the API's wording ("If an account with that e-mail address exists...").
   The new password is chosen on the web page the e-mail links to; that signs the account out
   everywhere, which reaches the phone as `401 invalid_token`.
-- Settings (Account list): `CWunderlandSettingsPage`, full-screen, a "Settings" header and one row,
-  "Install to" with its value under it; softkeys Select / Back. OK, Select or a tap opens its
+- Settings (Account list): `CWunderlandSettingsPage`, full-screen, a "Settings" header and two rows,
+  "Install to" and "Show apps for", each with its value under it; softkeys Select / Back. OK, Select or a tap opens its
   choices over it (`CWunderlandChoicePage`, full-screen: an "Install to" header, then a
   `CWunderlandCategoryList` in its choice look: no "»", a dot on the saved value, the free space
   right-aligned in each row); picking one saves it and returns, Back keeps the old one. The
@@ -85,6 +85,14 @@ with typed views in `inc/WunderlandApiTypes.h`.
   write-protected drives left out; S60 3rd Ed. has no `DriveInfo`, so `RFs::Drive` attributes).
   Default: the app's own drive (C: if Z:). Kept in `C:\private\E4F76EAD\settings.dat`
   (`WunderlandSettings`, always C:).
+- Platform filter: the store tags an item with every platform it runs on (none: all platforms) and
+  matches exactly, so the app sends only one platform: `?platform=` on the Home list, content lists,
+  search, categories and related items, and `platform` in `POST /updates`. "Show apps for" picks it:
+  "This phone" (the default), S60 3rd Edition, S60 5th Edition, Symbian^3 or All platforms (no
+  filter). This phone is `WunderlandPlatform::Detect`: the highest `Z:\system\install\Series60vX.Y.sis`
+  stub (3.x `s60v3`, 5.0-5.1 `s60v5`, 5.2 and later `symbian3`; none: all platforms); no capability.
+  Kept in `settings.dat` (file version 2; version 1 files still read). A new choice reloads Home and
+  makes the categories load again.
 - Legal pages: `links.terms`, `links.privacy` and `links.copyright` of `GET /` (kept when Home
   reads it at start-up) open in the phone's standalone browser (Web, `0x10008D39`;
   `WunderlandBrowser::OpenUrlL`): a running browser gets "4 <url>" as a `TApaTask::SendMessage`
