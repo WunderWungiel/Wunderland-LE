@@ -54,6 +54,7 @@ namespace
     _LIT(KUpdate, "Update");
     _LIT(KStartingDownload, "Starting download");
     _LIT(KDownloading, "Downloading");
+    _LIT(KInstalling, "Installing");
     _LIT(KCancel, "Cancel");
     _LIT(KMore, ">>");
     _LIT(KReviews, "Reviews");
@@ -407,6 +408,10 @@ void CWunderlandItemPage::SetDownload(TDownload aDownload, TInt aReceived, TInt 
         aReceived = 0;
         aTotal = 0;
         }
+    else if (aDownload == EDownloadInstalling)
+        {
+        aReceived = aTotal = 1;   // a full bar
+        }
     if (aDownload == iDownload)
         {
         const TBool redraw = iState == ELoaded
@@ -429,6 +434,10 @@ void CWunderlandItemPage::SetDownload(TDownload aDownload, TInt aReceived, TInt 
 
 CWunderlandItemPage::TButton CWunderlandItemPage::Button() const
     {
+    if (iDownload == EDownloadInstalling)
+        {
+        return EButtonNone;
+        }
     if (iDownload != EDownloadNone)
         {
         return EButtonCancel;
@@ -461,6 +470,10 @@ const TDesC& CWunderlandItemPage::StateText() const
     if (iDownload == EDownloadRunning)
         {
         return KDownloading;
+        }
+    if (iDownload == EDownloadInstalling)
+        {
+        return KInstalling;
         }
     switch (iInstallState)
         {

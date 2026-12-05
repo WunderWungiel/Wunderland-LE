@@ -302,6 +302,7 @@ private:
     TInt iInstallItem;               // item whose install runs; 0: none
     // Its download, for the item page (also when it's opened again meanwhile)
     TBool iInstallDownloading;       // the file is still coming
+    TBool iInstallInstalling;        // it's being installed
     TBool iInstallAnswered;          // the server answered: "Downloading", not "Starting"
     TInt iInstallReceived;           // bytes
     TInt iInstallTotal;              // bytes; <= 0: unknown

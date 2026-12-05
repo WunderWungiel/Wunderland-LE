@@ -5,6 +5,7 @@
 #include <f32file.h>
 #include <aknserverapp.h>
 #include "WunderlandDownloader.h"
+#include "WunderlandSwInst.h"
 
 class CDocumentHandler;
 
@@ -16,7 +17,7 @@ public:
     // say). Until the first call it is still starting. Called from the HTTP
     // callback: must not start or cancel an install.
     virtual void HandleInstallProgress(TInt aReceived, TInt aTotal) = 0;
-    // The download is complete; the installer opens right after this.
+    // The download is complete; the install starts right after this.
     virtual void HandleInstallDownloaded() = 0;
     // An install that StartL() began is over: the installer closed, or the
     // download failed or was cancelled. What's installed may have changed.
@@ -25,12 +26,15 @@ public:
 
 // Download, then install: fetches a store file into the app's private
 // folder in the background (the observer shows the progress;
-// CancelDownload() stops it), then opens it with the system's handler for
-// it, embedded (CDocumentHandler): the software installer for a SIS, which
-// asks the user its usual questions. The file is deleted once the
-// installer closes. One install at a time.
+// CancelDownload() stops it), then installs it.
+// A SIS is installed silently (RSWInstSilentLauncher, needs TrustedUI): no
+// questions, on the drive the app is on, unsigned packages and their
+// capabilities allowed. If that can't start or fails, or for any other
+// file, it's opened with the system's handler for it, embedded
+// (CDocumentHandler): the software installer, which asks the user its usual
+// questions. The file is deleted once the install is over. One at a time.
 // Errors are shown in notes; the observer is told in every case.
-class CWunderlandInstaller : public CBase,
+class CWunderlandInstaller : public CActive,
                              public MWunderlandDownloadObserver,
                              public MAknServerAppExitObserver
     {
@@ -50,6 +54,11 @@ public:
     // HandleInstallDoneL() before this returns. Nothing once the installer is open.
     void CancelDownload();
 
+private: // from CActive: the silent install
+    void RunL();
+    void DoCancel();
+    TInt RunError(TInt aError);
+
 private: // from MWunderlandDownloadObserver
     void HandleDownloadProgress(TInt aReceived, TInt aTotal);
     void HandleDownloadFinishedL(TInt aError);
@@ -62,6 +71,7 @@ private:
         {
         EIdle,
         EDownloading,
+        ESilent,         // the silent install runs
         EInstalling      // the installer is open
         };
 
@@ -69,6 +79,9 @@ private:
     void ConstructL();
 
     void InstallL();
+    TBool StartSilent();          // EFalse: not a SIS, or the launcher can't start
+    void OpenInstallerL();        // the installer with its questions
+    void CloseLauncher();
     void Finish(TInt aError);     // shows aError, deletes the file, tells the observer
     void ShowErrorL(TInt aError);
     void DeleteFile();
@@ -78,9 +91,14 @@ private:
     TState iState;
     CWunderlandDownloader* iDownloader;   // owned
     CDocumentHandler* iDocHandler;        // owned
+    SwiUI::RSWInstSilentLauncher iLauncher;
+    TBool iLauncherOpen;
+    SwiUI::TInstallOptionsPckg iOptions;  // the silent install's answers
+    TPtrC8 iOptionsSent;                  // the part of iOptions that's sent
     RFs iFs;
     RFile iFile;                          // the file given to the installer
     TBool iFileOpen;
+    TChar iDrive;                         // the app's drive: downloads and installs go there
     TFileName iFolder;                    // where downloads go: <drive>:\private\E4F76EAD\downloads\ (ends with \)
     TFileName iPath;                      // the download's file; empty: none
     };

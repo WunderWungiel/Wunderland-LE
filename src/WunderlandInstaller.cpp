@@ -15,6 +15,18 @@ namespace
     _LIT(KDownloadFailed, "Download failed");
     _LIT(KDownloadNotFound, "The file isn't on the server");
     _LIT(KCantOpen, "The phone can't open this file");
+    _LIT(KSisExtension, ".sis");
+    _LIT(KSisxExtension, ".sisx");
+    // Until silent installs are proven on the test phones: says why the
+    // installer with questions opens instead
+    _LIT(KSilentFailed, "Silent install failed (%d)");
+    const TInt KMaxSilentFailed = 40;
+
+    TBool EndsWith(const TDesC& aText, const TDesC& aEnd)
+        {
+        return aText.Length() >= aEnd.Length()
+            && aText.Right(aEnd.Length()).CompareF(aEnd) == 0;
+        }
     }
 
 CWunderlandInstaller* CWunderlandInstaller::NewL(MWunderlandInstallerObserver& aObserver)
@@ -27,7 +39,7 @@ CWunderlandInstaller* CWunderlandInstaller::NewL(MWunderlandInstallerObserver& a
     }
 
 CWunderlandInstaller::CWunderlandInstaller(MWunderlandInstallerObserver& aObserver)
-    : iObserver(aObserver), iState(EIdle)
+    : CActive(EPriorityStandard), iObserver(aObserver), iState(EIdle)
     {
     }
 
@@ -49,6 +61,7 @@ void CWunderlandInstaller::ConstructL()
         }
     TFileName privatePath;
     User::LeaveIfError(iFs.PrivatePath(privatePath));   // the private folder, from the root
+    iDrive = drive;
     iFolder.Append(drive);
     iFolder.Append(':');
     iFolder.Append(privatePath);
@@ -64,10 +77,34 @@ void CWunderlandInstaller::ConstructL()
     iDownloader = CWunderlandDownloader::NewL(*this);
     iDocHandler = CDocumentHandler::NewL();
     iDocHandler->SetExitObserver(this);
+
+    // The silent install's answers: everything allowed, no online
+    // certificate check (the store's packages are unsigned)
+    SwiUI::TInstallOptions& options = iOptions();
+    options.iUpgrade = SwiUI::EPolicyAllowed;
+    options.iOptionalItems = SwiUI::EPolicyAllowed;
+    options.iOCSP = SwiUI::EPolicyNotAllowed;
+    options.iIgnoreOCSPWarnings = SwiUI::EPolicyAllowed;
+    options.iUntrusted = SwiUI::EPolicyAllowed;
+    options.iPackageInfo = SwiUI::EPolicyAllowed;
+    options.iCapabilities = SwiUI::EPolicyAllowed;
+    options.iKillApp = SwiUI::EPolicyAllowed;
+    options.iOverwrite = SwiUI::EPolicyAllowed;
+    options.iDownload = SwiUI::EPolicyAllowed;
+    options.iDrive = iDrive;
+    options.iLang = ELangNone;
+    options.iUsePhoneLang = ETrue;
+    // Without iUpgradeData (see WunderlandSwInst.h): a server that knows it
+    // keeps its default, one that doesn't isn't sent too much
+    iOptionsSent.Set(iOptions.Ptr(), _FOFF(SwiUI::TInstallOptions, iUpgradeData));
+
+    CActiveScheduler::Add(this);
     }
 
 CWunderlandInstaller::~CWunderlandInstaller()
     {
+    Cancel();                // a silent install: cancelled, then the launcher closed
+    CloseLauncher();
     delete iDownloader;      // cancels a download and deletes its partial file
     delete iDocHandler;      // closes an open installer
     DeleteFile();
@@ -156,6 +193,77 @@ void CWunderlandInstaller::InstallL()
     {
     User::LeaveIfError(iFile.Open(iFs, iPath, EFileRead | EFileShareReadersOnly));
     iFileOpen = ETrue;
+    if (!StartSilent())
+        {
+        OpenInstallerL();
+        }
+    }
+
+TBool CWunderlandInstaller::StartSilent()
+    {
+    if (!EndsWith(iPath, KSisExtension) && !EndsWith(iPath, KSisxExtension))
+        {
+        return EFalse;
+        }
+    const TInt err = iLauncher.Connect();
+    if (err != KErrNone)
+        {
+        TBuf<KMaxSilentFailed> text;
+        text.Format(KSilentFailed, err);
+        CAknInformationNote* note = new CAknInformationNote(EFalse);
+        if (note)
+            {
+            TRAP_IGNORE(note->ExecuteLD(text));
+            }
+        return EFalse;
+        }
+    iLauncherOpen = ETrue;
+    iLauncher.SilentInstall(iStatus, iFile, iOptionsSent);
+    SetActive();
+    iState = ESilent;
+    return ETrue;
+    }
+
+void CWunderlandInstaller::RunL()
+    {
+    CloseLauncher();
+    const TInt result = iStatus.Int();
+    if (result == KErrNone)
+        {
+        Finish(KErrNone);
+        return;
+        }
+    // The installer with its questions says what's wrong, or installs it
+    // after all (a package the silent install refuses)
+    TBuf<KMaxSilentFailed> text;
+    text.Format(KSilentFailed, result);
+    CAknInformationNote* note = new (ELeave) CAknInformationNote(ETrue);
+    note->ExecuteLD(text);
+    OpenInstallerL();
+    }
+
+void CWunderlandInstaller::DoCancel()
+    {
+    iLauncher.CancelAsyncRequest(SwiUI::ERequestSilentInstallHandle);
+    }
+
+TInt CWunderlandInstaller::RunError(TInt aError)
+    {
+    Finish(aError);
+    return KErrNone;
+    }
+
+void CWunderlandInstaller::CloseLauncher()
+    {
+    if (iLauncherOpen)
+        {
+        iLauncher.Close();
+        iLauncherOpen = EFalse;
+        }
+    }
+
+void CWunderlandInstaller::OpenInstallerL()
+    {
     TDataType type;   // empty: recognised from the file
     iState = EInstalling;
     const TInt err = iDocHandler->OpenFileEmbeddedL(iFile, type);

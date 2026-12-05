@@ -23,6 +23,9 @@ set PLATFORM=gcce
 set LIBDIR=%EPOCROOT%epoc32\release\armv5\lib
 if not exist "%LIBDIR%\sisregistryclient.dso" copy /y "%ROOT%lib\sisregistryclient.dso" "%LIBDIR%\sisregistryclient.dso" >nul || goto fail
 if not exist "%LIBDIR%\sisregistryclient{000a0000}.dso" copy /y "%ROOT%lib\sisregistryclient.dso" "%LIBDIR%\sisregistryclient{000a0000}.dso" >nul || goto fail
+:: Nor for the SW installer launcher: ours is made by elf2e32 from lib\swinstcliu.def.
+copy /y "%ROOT%lib\swinstcli.dso" "%LIBDIR%\swinstcli.dso" >nul || goto fail
+copy /y "%ROOT%lib\swinstcli.dso" "%LIBDIR%\swinstcli{000a0000}.dso" >nul || goto fail
 pushd "%ROOT%group"
 call bldmake bldfiles || goto fail
 call .\abld.bat build gcce urel || goto fail

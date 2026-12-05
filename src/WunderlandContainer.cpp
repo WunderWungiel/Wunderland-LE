@@ -2413,9 +2413,14 @@ void CWunderlandContainer::ShowDownload()
         {
         return;   // the item page isn't open
         }
-    if (id != iInstallItem || !iInstallDownloading)
+    if (id != iInstallItem || (!iInstallDownloading && !iInstallInstalling))
         {
         iItemPage->SetDownload(CWunderlandItemPage::EDownloadNone, 0, 0);
+        return;
+        }
+    if (iInstallInstalling)
+        {
+        iItemPage->SetDownload(CWunderlandItemPage::EDownloadInstalling, 0, 0);
         return;
         }
     iItemPage->SetDownload(iInstallAnswered ? CWunderlandItemPage::EDownloadRunning
@@ -2437,7 +2442,8 @@ void CWunderlandContainer::HandleInstallProgress(TInt aReceived, TInt aTotal)
 void CWunderlandContainer::HandleInstallDownloaded()
     {
     iInstallDownloading = EFalse;
-    ShowDownload();   // the item's own state again, under the installer
+    iInstallInstalling = ETrue;
+    ShowDownload();
     }
 
 // The installer closed (or the download didn't make it): what's installed
@@ -2447,6 +2453,7 @@ void CWunderlandContainer::HandleInstallDoneL()
     const TInt id = iInstallItem;
     iInstallItem = 0;
     iInstallDownloading = EFalse;
+    iInstallInstalling = EFalse;
     ShowDownload();
     if (id > 0 && id == ItemId() && id == iDownloadItem)   // still open, with its details
         {

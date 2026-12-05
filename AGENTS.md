@@ -26,9 +26,16 @@ with typed views in `inc/WunderlandApiTypes.h`.
   background (`CWunderlandDownloader`, its own HTTP session attached to the open connection): the
   item page's box shows "Starting download", then "Downloading" with a bar filled in the buttons'
   blue, and the button becomes Cancel; leaving the page doesn't stop it, and the item shows it again
-  when opened. One at a time (another Download gets a note). Then it opens the system installer embedded through `CDocumentHandler` (`CWunderlandInstaller`); when it
-  closes the file is deleted and the install state is read again. No silent install yet: that needs
-  TrustedUI and `RSWInstSilentLauncher`, whose import library isn't in the 9.1 SDK. The description shows five lines; only when it's cut does ">>" show and the description
+  when opened. One at a time (another Download gets a note). Then a SIS is installed silently
+  (`SwiUI::RSWInstSilentLauncher`, TrustedUI; the box says "Installing" with a full bar): no
+  questions, unsigned packages and their capabilities allowed, onto the app's own drive. The
+  9.1 SDK has neither its header nor its import library: `inc/WunderlandSwInst.h` declares what
+  we use, and `lib/swinstcli.dso` is made by `elf2e32` from `lib/swinstcliu.def` (the frozen EABI
+  def from the Symbian Foundation sources); build.bat copies it into the SDK, and the Qt SDK
+  doesn't have it either. If the silent install can't start or fails (a note gives the error
+  for now), or the file isn't a SIS, the system installer opens embedded through
+  `CDocumentHandler` (`CWunderlandInstaller`). Once it's over the file is deleted and the
+  install state is read again. The description shows five lines; only when it's cut does ">>" show and the description
   take the highlight: OK or a tap opens the whole text (`CWunderlandDescriptionPage`, over the item page
   like the screenshot viewer: the item's name as header, a "Description" heading, a white box; line
   breaks kept; Up/Down or a drag scroll it, Back returns).

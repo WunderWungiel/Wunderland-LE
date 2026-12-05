@@ -73,11 +73,13 @@ public:
     // A download of the entry, shown in the box over its install state:
     // EDownloadStarting: "Starting download" and an empty bar; EDownloadRunning:
     // "Downloading" and the bar filled to match. Both with a Cancel button.
+    // EDownloadInstalling: "Installing", a full bar and no button.
     enum TDownload
         {
         EDownloadNone,
         EDownloadStarting,       // until the server answers
-        EDownloadRunning
+        EDownloadRunning,
+        EDownloadInstalling
         };
 
     static CWunderlandItemPage* NewL(const CCoeControl& aParent);

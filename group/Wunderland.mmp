@@ -9,9 +9,10 @@ SECUREID          0xE4F76EAD
 VENDORID          0
 // NetworkServices: the store API over HTTP. ReadDeviceData: the phone's
 // model for the sign-in's device_name (CTelephony::GetPhoneId). SwEvent:
-// handing a URL to a running browser (TApaTask::SendMessage). Not user
-// capabilities: the unsigned SIS needs a phone with a patched installer.
-CAPABILITY        NetworkServices ReadDeviceData SwEvent
+// handing a URL to a running browser (TApaTask::SendMessage). TrustedUI:
+// silent installs (RSWInstSilentLauncher). Not user capabilities: the
+// unsigned SIS needs a phone with a patched installer.
+CAPABILITY        NetworkServices ReadDeviceData SwEvent TrustedUI
 EPOCSTACKSIZE     0x5000             // GUI apps need >= 20 KB
 EPOCHEAPSIZE      0x10000 0x400000   // 64 KB min, 4 MB max
 
@@ -84,3 +85,6 @@ LIBRARY           estor.lib                 // account file: RFileReadStream, RF
 // SIS registry. The 9.1 SDK has no ARMV5 dso for it: build.bat copies ..\lib\sisregistryclient.dso
 // (from the Symbian^3 SDK) into the SDK. Declarations: WunderlandSisRegistry.h.
 LIBRARY           sisregistryclient.lib
+// Silent installs. The 9.1 SDK has no import library for it either: build.bat copies
+// ..\lib\swinstcli.dso (made from ..\lib\swinstcliu.def). Declarations: WunderlandSwInst.h.
+LIBRARY           swinstcli.lib
