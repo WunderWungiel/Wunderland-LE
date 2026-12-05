@@ -54,7 +54,8 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         case EWunderlandCmdSignIn:
             iContainer->SignInL();
             break;
-        case EWunderlandCmdSignUp:   // nothing yet
+        case EWunderlandCmdSignUp:
+            iContainer->SignUpL();
             break;
         default:
             break;

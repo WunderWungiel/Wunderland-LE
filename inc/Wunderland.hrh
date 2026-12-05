@@ -6,7 +6,7 @@ enum TWunderlandCommands
     {
     EWunderlandCmdHome = 0x6001,   // Store menu: back to the Home tab
     EWunderlandCmdSignIn,          // sign-in page's left softkey: POST /auth/token
-    EWunderlandCmdSignUp           // sign-up page's left softkey (does nothing yet)
+    EWunderlandCmdSignUp           // sign-up page's left softkey: POST /auth/register
     };
 
 // Dialog control IDs

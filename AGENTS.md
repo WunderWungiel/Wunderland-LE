@@ -49,8 +49,13 @@ with typed views in `inc/WunderlandApiTypes.h`.
   **username**" and the list ends with "Sign out". At start-up a kept token is checked with
   `GET /me` before any other request; a `401 invalid_token` to any request carrying the token drops it and
   signs out with a note. Sign out forgets the token at once and sends `DELETE /auth/token`
-  (as `POST` + `X-HTTP-Method-Override`) in the background. Not wired up yet:
-  `POST /auth/register`, Forgot your password, and Settings.
+  (as `POST` + `X-HTTP-Method-Override`) in the background. Sign up: the phone checks the store's
+  rules first (username 7+ ASCII letters and digits, password at most 72 bytes in UTF-8), then
+  `POST /auth/register` (`StartRegisterL`, no token) under a "Creating account" wait note; errors by
+  `error.code` with `details.parameter` / `details.field` (`ErrorField()`). On success no one is signed
+  in: the sign-up page closes, the sign-in page gets the e-mail, and a message query (shown from a
+  `CAsyncCallBack`, not inside the API callback) says to open the link in the e-mail within 24 hours.
+  Not wired up yet: Forgot your password (the API has no reset endpoint) and Settings.
 - Legal pages: `links.terms`, `links.privacy` and `links.copyright` of `GET /` (kept when Home
   reads it at start-up) open in the phone's browser, always embedded (`CWunderlandBrowser`, no
   capabilities): a redirect page (`\private\E4F76EAD\link.html`) opened through

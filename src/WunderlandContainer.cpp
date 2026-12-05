@@ -8,6 +8,8 @@
 #include <gdi.h>
 #include <aknnotewrappers.h>
 #include <aknwaitdialog.h>
+#include <aknmessagequerydialog.h>
+#include <aknpopupheadingpane.h>
 #include "WunderlandAccountPage.h"
 #include "WunderlandAccountStore.h"
 #include "WunderlandDeviceName.h"
@@ -67,6 +69,28 @@ namespace
     _LIT(KCodeInvalidCredentials, "invalid_credentials");   // error.code of POST /auth/token
     _LIT(KCodeEmailNotConfirmed, "email_not_confirmed");
     _LIT(KCodeInvalidParameter, "invalid_parameter");
+
+    // Signing up (POST /auth/register)
+    _LIT(KCreatingAccount, "Creating account");
+    _LIT(KEnterSignUpFields, "Enter a username, e-mail address and password");
+    _LIT(KBadUsername, "A username has 7 or more letters (A-Z) and digits, and nothing else");
+    _LIT(KPasswordTooLong, "The password is too long");
+    _LIT(KCheckUsername, "Check your username");
+    _LIT(KCheckEmail, "Check your e-mail address");
+    _LIT(KCheckPassword, "Check your password");
+    _LIT(KCheckSignUpFields, "Check your username, e-mail address and password");
+    _LIT(KEmailTaken, "There's already an account with this e-mail address");
+    _LIT(KUsernameTaken, "This username is taken. Choose another one.");
+    _LIT(KMailUnavailable, "Can't send the confirmation e-mail now. No account was created. Try again later.");
+    _LIT(KSignUpFailed, "Can't create the account now. Try again later.");
+    _LIT(KAccountCreatedTitle, "Account created");
+    _LIT(KAccountCreated, "We sent a link to %S. Open it within 24 hours to confirm your account, then sign in.");
+    _LIT(KCodeConflict, "conflict");
+    _LIT(KCodeMailUnavailable, "mail_unavailable");
+    _LIT(KFieldUsername, "username");
+    _LIT(KFieldEmail, "email");
+    _LIT(KFieldPassword, "password");
+    const TInt KMinUsername = 7;   // the store's rule
     _LIT(KItemFileName, "item%d");          // when the URL gives no usable name
 
     // The last segment of a URL ("handynotes.sis" of .../files/handynotes.sis),
@@ -104,6 +128,24 @@ namespace
             {
             aName.Zero();   // no name, only an extension (or "..")
             }
+        }
+
+    // The store's username rule: 7 or more ASCII letters and digits.
+    TBool IsValidUsername(const TDesC& aName)
+        {
+        if (aName.Length() < KMinUsername)
+            {
+            return EFalse;
+            }
+        for (TInt i = 0; i < aName.Length(); ++i)
+            {
+            const TUint c = aName[i];
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')))
+                {
+                return EFalse;
+                }
+            }
+        return ETrue;
         }
 
     // aText's length in UTF-8, as the store counts a password's.
@@ -220,6 +262,8 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iTooltip = CWunderlandTooltip::NewL(*this);
     iTooltip->MakeVisible(EFalse);
     iTooltipTimer = CPeriodic::NewL(CActive::EPriorityStandard);
+    iAccountCreated = new (ELeave) CAsyncCallBack(
+        TCallBack(CWunderlandContainer::AccountCreatedCallBack, this), CActive::EPriorityStandard);
     iApi = CWunderlandApiClient::NewL(*this);
     iInstaller = CWunderlandInstaller::NewL(*this);
     iBrowser = CWunderlandBrowser::NewL();
@@ -274,6 +318,8 @@ CWunderlandContainer::~CWunderlandContainer()
     {
     delete iWaitNote;    // NULLs iWaitNote; no callback after this
     WipeLogin();
+    delete iAccountCreated;   // cancels it
+    delete iCreatedEmail;
     delete iDeviceName;
     if (iToken)
         {
@@ -783,6 +829,17 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             if (err != KErrNone)
                 {
                 ShowSignInFailedL(err, aResponse.HttpStatus(), aResponse.ErrorCode());
+                }
+            break;
+            }
+        case EWunderlandApiRegister:
+            {
+            iRegisterLoading = EFalse;
+            CloseWaitNote();
+            TRAPD(err, RegisterLoadedL(aResponse));
+            if (err != KErrNone)
+                {
+                ShowSignUpFailedL(err, &aResponse);
                 }
             break;
             }
@@ -1411,6 +1468,21 @@ void CWunderlandContainer::StartAccountRequest()
             TRAP_IGNORE(ShowSignInFailedL(err, 0, KNullDesC));
             }
         }
+    if (!iApi->IsBusy() && iRegisterWanted)
+        {
+        iRegisterWanted = EFalse;
+        TRAPD(err, iApi->StartRegisterL(*iRegisterUsername, *iLoginEmail, *iLoginPassword));
+        WipeLogin();
+        if (err == KErrNone)
+            {
+            iRegisterLoading = ETrue;
+            }
+        else
+            {
+            CloseWaitNote();
+            TRAP_IGNORE(ShowSignUpFailedL(err, NULL));
+            }
+        }
     if (!iApi->IsBusy() && iLogoutToken)
         {
         TRAP_IGNORE(iApi->StartLogoutL(*iLogoutToken));   // a failure leaves the token to expire
@@ -1434,7 +1506,8 @@ void CWunderlandContainer::StartAccountRequest()
 // without asking. The wait note stays until the answer.
 void CWunderlandContainer::SignInL()
     {
-    if (iOverlay != EOverlaySignIn || iLoginWanted || iLoginLoading || iToken)
+    if (iOverlay != EOverlaySignIn || iLoginWanted || iLoginLoading
+        || iRegisterWanted || iRegisterLoading || iToken)
         {
         return;
         }
@@ -1471,6 +1544,167 @@ void CWunderlandContainer::SignInL()
         User::Leave(err);
         }
     StartNextRequest();
+    }
+
+// The "Sign up" softkey of the sign-up page. The store's rules for the
+// username and the password's length are checked here, so the usual
+// mistakes get a note at once; the server checks the e-mail address and
+// whether the names are free. The wait note stays until the answer.
+void CWunderlandContainer::SignUpL()
+    {
+    if (iOverlay != EOverlaySignUp || iLoginWanted || iLoginLoading
+        || iRegisterWanted || iRegisterLoading || iToken)
+        {
+        return;
+        }
+    TBuf<KWunderlandMaxUsername> username;
+    TBuf<KWunderlandMaxEmail> email;
+    TBuf<KWunderlandMaxPassword> password;
+    iSignUpPage->GetFieldText(CWunderlandFormPage::ESignUpUsername, username);
+    iSignUpPage->GetFieldText(CWunderlandFormPage::ESignUpEmail, email);
+    iSignUpPage->GetFieldText(CWunderlandFormPage::ESignUpPassword, password);
+    username.Trim();
+    email.Trim();   // the server trims it too
+    const TDesC* problem = NULL;
+    if (username.Length() == 0 || email.Length() == 0 || password.Length() == 0)
+        {
+        problem = &KEnterSignUpFields();
+        }
+    else if (!IsValidUsername(username))
+        {
+        problem = &KBadUsername();
+        }
+    else if (Utf8Length(password) > KWunderlandMaxPasswordBytes)
+        {
+        problem = &KPasswordTooLong();
+        }
+    if (problem)
+        {
+        password.FillZ();
+        ShowNoteL(*problem, EFalse);
+        return;
+        }
+    HBufC* usernameCopy = username.AllocLC();
+    HBufC* emailCopy = email.AllocLC();
+    HBufC* passwordCopy = password.AllocL();
+    password.FillZ();
+    CleanupStack::Pop(2, usernameCopy);
+    WipeLogin();
+    iRegisterUsername = usernameCopy;
+    iLoginEmail = emailCopy;
+    iLoginPassword = passwordCopy;
+    iRegisterWanted = ETrue;
+    TRAPD(err, ShowWaitNoteL(KCreatingAccount));
+    if (err != KErrNone)
+        {
+        WipeLogin();
+        iRegisterWanted = EFalse;
+        User::Leave(err);
+        }
+    StartNextRequest();
+    }
+
+// Created, not signed in: there's no token until the user confirms the
+// account from the e-mail. Back to the sign-in page with the address filled
+// in; the message saying so waits for OK, so it's shown once this callback
+// has returned.
+void CWunderlandContainer::RegisterLoadedL(const CWunderlandApiResponse& aResponse)
+    {
+    User::LeaveIfError(aResponse.Error());
+    TBuf<KWunderlandMaxEmail> email;
+    iSignUpPage->GetFieldText(CWunderlandFormPage::ESignUpEmail, email);
+    email.Trim();
+    HBufC* created = email.AllocL();
+    delete iCreatedEmail;
+    iCreatedEmail = created;
+    if (iOverlay == EOverlaySignUp)
+        {
+        CloseSignUpL();
+        }
+    TRAP_IGNORE(iSignInPage->SetFieldTextL(CWunderlandFormPage::ESignInEmail, email));
+    iAccountCreated->CallBack();
+    }
+
+TInt CWunderlandContainer::AccountCreatedCallBack(TAny* aSelf)
+    {
+    TRAP_IGNORE(static_cast<CWunderlandContainer*>(aSelf)->ShowAccountCreatedL());
+    return 0;
+    }
+
+void CWunderlandContainer::ShowAccountCreatedL()
+    {
+    if (!iCreatedEmail)
+        {
+        return;
+        }
+    HBufC* text = HBufC::NewLC(KAccountCreated().Length() + iCreatedEmail->Length());
+    text->Des().Format(KAccountCreated, iCreatedEmail);
+    delete iCreatedEmail;
+    iCreatedEmail = NULL;
+    CAknMessageQueryDialog* dialog = CAknMessageQueryDialog::NewL(*text);
+    dialog->PrepareLC(R_AVKON_MESSAGE_QUERY_DIALOG);
+    dialog->ButtonGroupContainer().MakeCommandVisible(EAknSoftkeyCancel, EFalse);
+    dialog->QueryHeading()->SetTextL(KAccountCreatedTitle());   // takes a TPtrC
+    dialog->RunLD();
+    CleanupStack::PopAndDestroy(text);
+    if (iOverlay == EOverlaySignIn)
+        {
+        iSignInPage->SetHighlighted(CWunderlandFormPage::ESignInPassword);
+        }
+    }
+
+// The fields stay as they are, for another try. aResponse is NULL when the
+// request couldn't be started.
+void CWunderlandContainer::ShowSignUpFailedL(TInt aError, const CWunderlandApiResponse* aResponse)
+    {
+    if (aError == KErrCancel)
+        {
+        return;   // the user cancelled the access point prompt
+        }
+    const TDesC& code = aResponse ? aResponse->ErrorCode() : KNullDesC();
+    const TInt status = aResponse ? aResponse->HttpStatus() : 0;
+    const TDesC* text = &KSignUpFailed();
+    if (code == KCodeInvalidParameter)
+        {
+        const TDesC& parameter = aResponse->ErrorParameter();
+        if (parameter == KFieldUsername)
+            {
+            text = &KCheckUsername();
+            }
+        else if (parameter == KFieldEmail)
+            {
+            text = &KCheckEmail();
+            }
+        else if (parameter == KFieldPassword)
+            {
+            text = &KCheckPassword();
+            }
+        else
+            {
+            text = &KCheckSignUpFields();
+            }
+        }
+    else if (code == KCodeConflict)
+        {
+        const TDesC& field = aResponse->ErrorField();
+        if (field == KFieldUsername)
+            {
+            text = &KUsernameTaken();
+            }
+        else if (field == KFieldEmail)
+            {
+            text = &KEmailTaken();
+            }
+        }
+    else if (code == KCodeMailUnavailable)
+        {
+        text = &KMailUnavailable();
+        }
+    else if (status == 0 && aError != KErrNoMemory)
+        {
+        text = &KSignInNoConnection();   // no answer at all
+        }
+    ShowNoteL(*text, ETrue);
     }
 
 // Signed in: the client sends the token from now on, the file keeps it for
@@ -1584,6 +1818,8 @@ void CWunderlandContainer::WipeLogin()
         }
     delete iLoginEmail;
     iLoginEmail = NULL;
+    delete iRegisterUsername;
+    iRegisterUsername = NULL;
     }
 
 void CWunderlandContainer::ShowWaitNoteL(const TDesC& aText)
@@ -1613,7 +1849,7 @@ void CWunderlandContainer::CloseWaitNote()
         }
     }
 
-// Cancel on the wait note: the login is dropped, whether it waits for the
+// Cancel on the wait note: the login or sign-up is dropped, whether it waits for the
 // client or is already on the way.
 void CWunderlandContainer::DialogDismissedL(TInt aButtonId)
     {
@@ -1630,6 +1866,17 @@ void CWunderlandContainer::DialogDismissedL(TInt aButtonId)
         {
         iLoginLoading = EFalse;
         iApi->CancelRequest();   // the running request is the login
+        StartNextRequest();
+        }
+    if (iRegisterWanted)
+        {
+        iRegisterWanted = EFalse;
+        WipeLogin();
+        }
+    if (iRegisterLoading)
+        {
+        iRegisterLoading = EFalse;
+        iApi->CancelRequest();   // the running request is the sign-up
         StartNextRequest();
         }
     }

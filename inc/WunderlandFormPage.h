@@ -79,6 +79,9 @@ public:
     // The text of field row aRow (a TSignInRow or TSignUpRow), cut to
     // aText's MaxLength(); empty for a row that isn't a field.
     void GetFieldText(TInt aRow, TDes& aText) const;
+    // Puts aText into the username or e-mail field row aRow (cut to the
+    // field's limit); does nothing for any other row.
+    void SetFieldTextL(TInt aRow, const TDesC& aText);
 
 public: // from MWunderlandPage
     TInt Count() const;

@@ -28,6 +28,7 @@ enum TWunderlandApiRequest
     EWunderlandApiLegacy,         // GET /legacy/{prefix}/{old_id}
     EWunderlandApiUpdates,        // POST /updates
     EWunderlandApiLogin,          // POST /auth/token
+    EWunderlandApiRegister,       // POST /auth/register
     EWunderlandApiLogout,         // DELETE /auth/token (sent as POST + X-HTTP-Method-Override)
     EWunderlandApiMe,             // GET /me
     EWunderlandApiUrl,            // GET of a URL taken from a response (links.self, ...)
@@ -84,6 +85,8 @@ public:
     // never on the message.
     const TDesC& ErrorCode() const;
     const TDesC& ErrorParameter() const;
+    // error.details.field of a 409 conflict ("email" or "username").
+    const TDesC& ErrorField() const;
 
     // The response's "data": an object or an array depending on the request.
     // NULL on error. List items can be read with the views of
@@ -186,6 +189,10 @@ public:
     // Sign in. Sent without a token, as the API asks. aDeviceName (for the
     // account's device list) is cut to 64 characters; empty: not sent.
     void StartLoginL(const TDesC& aEmail, const TDesC& aPassword, const TDesC& aDeviceName);
+    // Create an account (POST /auth/register). Sent without a token. The
+    // answer carries no token: the user confirms the account from the
+    // e-mail, then signs in.
+    void StartRegisterL(const TDesC& aUsername, const TDesC& aEmail, const TDesC& aPassword);
     // Sign out: revokes aToken (ASCII), which needn't be the client's own any
     // more, so the caller can forget the token at once.
     void StartLogoutL(const TDesC8& aToken);

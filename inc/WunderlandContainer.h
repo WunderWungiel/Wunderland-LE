@@ -99,6 +99,8 @@ public:
     void GoHomeL();
     // The sign-in page's "Sign in" softkey: signs in with its fields.
     void SignInL();
+    // The sign-up page's "Sign up" softkey: creates an account with its fields.
+    void SignUpL();
 
 public: // from CCoeControl
     TKeyResponse OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType);
@@ -177,10 +179,14 @@ private:
     void SetSignedInL(const TDesC& aToken, const TDesC& aUsername);
     void LoginLoadedL(const CWunderlandApiResponse& aResponse);
     void ShowSignInFailedL(TInt aError, TInt aHttpStatus, const TDesC& aCode);
+    void RegisterLoadedL(const CWunderlandApiResponse& aResponse);
+    void ShowSignUpFailedL(TInt aError, const CWunderlandApiResponse* aResponse);
+    static TInt AccountCreatedCallBack(TAny* aSelf);
+    void ShowAccountCreatedL();         // the "check your e-mail" message, once
     void MeLoadedL(const CWunderlandApiResponse& aResponse);
     void SignOutL();                    // the Account tab's "Sign out" row
     void ForgetAccount();               // signed out here: token, file, Account tab
-    void WipeLogin();                   // the password kept for a waiting login
+    void WipeLogin();                   // the fields kept for a waiting login or sign-up
     void ShowWaitNoteL(const TDesC& aText);
     void CloseWaitNote();
     static void ShowNoteL(const TDesC& aText, TBool aError);   // not waiting
@@ -341,6 +347,14 @@ private:
     TBool iLoginLoading;                // the running request is the login
     HBufC* iLoginEmail;                 // owned; while iLoginWanted
     HBufC* iLoginPassword;              // owned; while iLoginWanted, wiped after
+    // A sign-up waits for the client with iLoginEmail, iLoginPassword and this
+    TBool iRegisterWanted;
+    TBool iRegisterLoading;             // the running request is the sign-up
+    HBufC* iRegisterUsername;           // owned; while iRegisterWanted
+    // After a sign-up: the message naming the address, shown once the API
+    // callback has returned (it waits for OK)
+    CAsyncCallBack* iAccountCreated;    // owned
+    HBufC* iCreatedEmail;               // owned; the address for that message
     TBool iMeWanted;                    // GET /me waits for the client
     HBufC8* iLogoutToken;               // owned; a token to revoke once the client is idle
     CWunderlandIconLoader* iHomeIcons;      // owned; icons of the Home list

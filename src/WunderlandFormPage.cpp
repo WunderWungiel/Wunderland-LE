@@ -329,6 +329,23 @@ void CWunderlandFormPage::GetFieldText(TInt aRow, TDes& aText) const
         }
     }
 
+void CWunderlandFormPage::SetFieldTextL(TInt aRow, const TDesC& aText)
+    {
+    if (aRow < 0 || aRow >= Count())
+        {
+        return;
+        }
+    CEikEdwin* edwin = RowItem(aRow).iEdwin;
+    if (!edwin)
+        {
+        return;
+        }
+    TPtrC text(aText.Left(edwin->MaxLength()));
+    edwin->SetTextL(&text);
+    edwin->SetCursorPosL(text.Length(), EFalse);
+    DrawDeferred();
+    }
+
 TInt CWunderlandFormPage::Count() const
     {
     return iRows.Count();

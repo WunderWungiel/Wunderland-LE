@@ -27,6 +27,7 @@ namespace
     _LIT8(KPathLegacy, "/legacy/");
     _LIT8(KPathUpdates, "/updates");
     _LIT8(KPathAuthToken, "/auth/token");
+    _LIT8(KPathAuthRegister, "/auth/register");
     _LIT8(KPathMe, "/me");
     _LIT8(KSlash, "/");
 
@@ -60,6 +61,7 @@ namespace
     _LIT8(KKeyCode, "code");
     _LIT8(KKeyDetails, "details");
     _LIT8(KKeyParameter, "parameter");
+    _LIT8(KKeyField, "field");
 
     // POST /updates body
     _LIT8(KUpdatesBegin, "{\"installed\":[");
@@ -77,6 +79,11 @@ namespace
     _LIT8(KLoginEmailFirst, "{\"email\":\"");
     _LIT8(KLoginPassword, "\",\"password\":\"");
     _LIT8(KLoginEnd, "\"}");
+    // POST /auth/register body: {"email":"...","username":"...","password":"..."}
+    _LIT8(KRegisterEmail, "{\"email\":\"");
+    _LIT8(KRegisterUsername, "\",\"username\":\"");
+    _LIT8(KRegisterPassword, "\",\"password\":\"");
+    _LIT8(KRegisterEnd, "\"}");
     _LIT8(KEmptyObject, "{}");   // DELETE /auth/token has no body; the POST carrying it sends an empty object
 
     // Account token and method override
@@ -228,6 +235,13 @@ const TDesC& CWunderlandApiResponse::ErrorParameter() const
     const CWunderlandJsonValue* error = iRoot ? iRoot->Member(KKeyError) : NULL;
     const CWunderlandJsonValue* details = error ? error->Member(KKeyDetails) : NULL;
     return details ? details->MemberString(KKeyParameter) : KNullDesC();
+    }
+
+const TDesC& CWunderlandApiResponse::ErrorField() const
+    {
+    const CWunderlandJsonValue* error = iRoot ? iRoot->Member(KKeyError) : NULL;
+    const CWunderlandJsonValue* details = error ? error->Member(KKeyDetails) : NULL;
+    return details ? details->MemberString(KKeyField) : KNullDesC();
     }
 
 TBool CWunderlandApiResponse::TokenRejected() const
@@ -615,6 +629,38 @@ void CWunderlandApiClient::StartLoginL(const TDesC& aEmail, const TDesC& aPasswo
     AppendJsonStringL(iRequestBody, *password);
     CleanupStack::PopAndDestroy();   // wipes and deletes the password copy
     AppendToL(iRequestBody, KLoginEnd);
+    SendL();
+    CleanupStack::Pop();   // the body's wipe: the request runs
+    }
+
+void CWunderlandApiClient::StartRegisterL(const TDesC& aUsername, const TDesC& aEmail,
+                                          const TDesC& aPassword)
+    {
+    BeginRequestL(EWunderlandApiRegister, KPathAuthRegister);
+    // If anything below leaves, no part of the body (the password) stays
+    CleanupStack::PushL(TCleanupItem(WipeRequestCleanup, this));
+    SetRequestTokenL(KNullDesC8);   // the API wants none here
+    iPost = ETrue;
+
+    AppendToL(iRequestBody, KRegisterEmail);
+    HBufC8* email = CnvUtfConverter::ConvertFromUnicodeToUtf8L(aEmail);
+    CleanupStack::PushL(email);
+    AppendJsonStringL(iRequestBody, *email);
+    CleanupStack::PopAndDestroy(email);
+    AppendToL(iRequestBody, KRegisterUsername);
+    HBufC8* username = CnvUtfConverter::ConvertFromUnicodeToUtf8L(aUsername);
+    CleanupStack::PushL(username);
+    AppendJsonStringL(iRequestBody, *username);
+    CleanupStack::PopAndDestroy(username);
+    AppendToL(iRequestBody, KRegisterPassword);
+    HBufC8* password = CnvUtfConverter::ConvertFromUnicodeToUtf8L(aPassword);
+    CleanupStack::PushL(TCleanupItem(WipeAndDelete, password));
+    // Room for the rest first (each byte escapes to at most 6), so growing
+    // the body never frees a buffer that holds the password.
+    GrowL(iRequestBody, password->Length() * 6 + KRegisterEnd().Length());
+    AppendJsonStringL(iRequestBody, *password);
+    CleanupStack::PopAndDestroy();   // wipes and deletes the password copy
+    AppendToL(iRequestBody, KRegisterEnd);
     SendL();
     CleanupStack::Pop();   // the body's wipe: the request runs
     }
