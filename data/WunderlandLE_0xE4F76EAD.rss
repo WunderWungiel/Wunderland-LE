@@ -109,6 +109,24 @@ RESOURCE DIALOG r_wunderland_confirm_query
         };
     }
 
+// "Install to": the drives (WunderlandDrives::ChooseL sets the items)
+RESOURCE AVKON_LIST_QUERY r_wunderland_list_query
+    {
+    softkeys = R_AVKON_SOFTKEYS_SELECT_CANCEL;
+    items =
+        {
+        AVKON_LIST_QUERY_DLG_LINE
+            {
+            control = AVKON_LIST_QUERY_CONTROL
+                {
+                listtype = EAknCtSinglePopupMenuListBox;
+                listbox = AVKON_LIST_QUERY_LIST { };
+                heading = "Install to";
+                };
+            }
+        };
+    }
+
 RESOURCE LOCALISABLE_APP_INFO r_wunderland_localisable_app_info
     {
     short_caption = "Wunderland";

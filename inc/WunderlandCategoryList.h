@@ -32,6 +32,9 @@ public:
 // rows; a tap on a retry status goes to the retry observer.
 // The heading text can be changed (SetTitleL), and an MWunderlandListHeader
 // can add content above it.
+// A row can carry a detail ("1.2 GB free"), drawn right-aligned in a
+// smaller grey font. As a choice list (SetChoiceMode) the rows have no "»";
+// the chosen row has a dot on the right instead.
 class CWunderlandCategoryList : public CCoeControl, public MWunderlandPage
     {
 public:
@@ -40,6 +43,9 @@ public:
 
     void Reset();   // removes all rows, highlight and scroll (not the status)
     void AppendL(const TDesC& aName);
+    void AppendL(const TDesC& aName, const TDesC& aDetail);
+    void SetChoiceMode(TBool aChoice);   // EFalse (rows with "»") by default
+    void SetChosen(TInt aIndex);         // the dotted row; -1: none
     void SetTitleL(const TDesC& aTitle);              // the heading; "Categories" by default
     void SetHeader(MWunderlandListHeader* aHeader);   // not owned; NULL: none
     void ScrollToTop();
@@ -68,6 +74,7 @@ private:
 
     const CFont* HeadingFont() const;
     const CFont* RowFont() const;
+    const CFont* DetailFont() const;
     // Content coordinates: y from the top of the unscrolled page
     TInt HeaderHeight() const;    // of iHeader; 0 without one
     TInt HeadingHeight() const;
@@ -85,6 +92,9 @@ private:
 
 private:
     CDesC16ArrayFlat* iItems;   // owned
+    CDesC16ArrayFlat* iDetails; // owned; parallel to iItems, empty: none
+    TBool iChoice;
+    TInt iChosen;
     HBufC* iTitle;              // owned
     MWunderlandListHeader* iHeader;   // not owned
     HBufC* iStatus;             // owned; NULL: no status line

@@ -4,7 +4,9 @@
 #include <avkon.hrh>
 #include <documenthandler.h>
 #include <eikenv.h>
+#include "WunderlandDrives.h"
 #include "WunderlandInstaller.h"
+#include "WunderlandSettings.h"
 #include "WunderlandLE_0xE4F76EAD.rsg"
 
 namespace
@@ -15,6 +17,7 @@ namespace
     _LIT(KDownloadFailed, "Download failed");
     _LIT(KDownloadNotFound, "The file isn't on the server");
     _LIT(KCantOpen, "The phone can't open this file");
+    _LIT(KNoSpaceQuery, "Not enough space on %S. Choose another memory?");
     _LIT(KSisExtension, ".sis");
     _LIT(KSisxExtension, ".sisx");
 
@@ -46,29 +49,7 @@ void CWunderlandInstaller::ConstructL()
     // from a protected file server session.
     User::LeaveIfError(iFs.ShareProtected());
 
-    // The folder for downloads, on the drive the app is installed on (C:
-    // when that's a ROM drive, as on the emulator)
-    TFileName exe(RProcess().FileName());
-    TChar drive = exe.Length() > 0 ? TChar(exe[0]) : TChar('C');
-    drive.UpperCase();
-    if (drive == 'Z')
-        {
-        drive = 'C';
-        }
-    TFileName privatePath;
-    User::LeaveIfError(iFs.PrivatePath(privatePath));   // the private folder, from the root
-    iDrive = drive;
-    iFolder.Append(drive);
-    iFolder.Append(':');
-    iFolder.Append(privatePath);
-    iFolder.Append(KDownloadFolder);
-
-    // Leftovers from a run that ended mid-install
-    CFileMan* fileMan = CFileMan::NewL(iFs);
-    TFileName all(iFolder);
-    all.Append(KAllFiles);
-    fileMan->Delete(all);   // nothing there is fine
-    delete fileMan;
+    TRAP_IGNORE(DeleteLeftoversL());   // a drive that can't be read keeps its files
 
     iDownloader = CWunderlandDownloader::NewL(*this);
     iDocHandler = CDocumentHandler::NewL();
@@ -87,7 +68,7 @@ void CWunderlandInstaller::ConstructL()
     options.iKillApp = SwiUI::EPolicyAllowed;
     options.iOverwrite = SwiUI::EPolicyAllowed;
     options.iDownload = SwiUI::EPolicyAllowed;
-    options.iDrive = iDrive;
+    options.iDrive = WunderlandDrives::AppDrive();   // StartL() sets the chosen one
     options.iLang = ELangNone;
     options.iUsePhoneLang = ETrue;
     // Without iUpgradeData (see WunderlandSwInst.h): a server that knows it
@@ -112,7 +93,81 @@ TBool CWunderlandInstaller::IsBusy() const
     return iState != EIdle;
     }
 
-TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, TBool aExternal)
+// Leftovers from a run that ended mid-install, on every drive a download
+// may have gone to
+void CWunderlandInstaller::DeleteLeftoversL()
+    {
+    TFileName privatePath;
+    User::LeaveIfError(iFs.PrivatePath(privatePath));   // the private folder, from the root
+    RArray<WunderlandDrives::TDrive> drives;
+    CleanupClosePushL(drives);
+    WunderlandDrives::ListL(iFs, drives);
+    CFileMan* fileMan = CFileMan::NewL(iFs);
+    CleanupStack::PushL(fileMan);
+    for (TInt i = 0; i < drives.Count(); i++)
+        {
+        TFileName all;
+        all.Append(drives[i].iLetter);
+        all.Append(':');
+        all.Append(privatePath);
+        all.Append(KDownloadFolder);
+        all.Append(KAllFiles);
+        fileMan->Delete(all);   // nothing there is fine
+        }
+    CleanupStack::PopAndDestroy(fileMan);
+    CleanupStack::PopAndDestroy(&drives);
+    }
+
+// The setting's drive if it's in the phone now; otherwise ("Ask every
+// time", or the card is out) the user chooses. Then, for a known size, a
+// drive with less than twice that free (the file, then the installed
+// files) offers another choice; that one isn't checked again.
+TBool CWunderlandInstaller::ChooseDriveL(TInt aSize, TChar& aDrive)
+    {
+    TUint letter = WunderlandSettings::InstallDrive(iFs);
+    WunderlandDrives::TDrive drive;
+    if (letter == WunderlandSettings::KAskDrive || !WunderlandDrives::Find(iFs, TChar(letter), drive))
+        {
+        if (letter != WunderlandSettings::KAskDrive)
+            {
+            letter = WunderlandDrives::AppDrive();   // preselected instead of the missing one
+            }
+        if (!WunderlandDrives::ChooseL(iFs, letter))
+            {
+            return EFalse;
+            }
+        if (!WunderlandDrives::Find(iFs, TChar(letter), drive))
+            {
+            User::Leave(KErrNotReady);   // gone while the list was open
+            }
+        }
+    if (aSize > 0 && drive.iFree < TInt64(aSize) * 2)
+        {
+        TBuf<KWunderlandMaxDriveName> name;
+        WunderlandDrives::Name(drive, name);
+        TBuf<KWunderlandMaxDriveName + 64> prompt;
+        prompt.Format(KNoSpaceQuery, &name);
+        CAknQueryDialog* query = CAknQueryDialog::NewL();
+        if (!query->ExecuteLD(R_WUNDERLAND_CONFIRM_QUERY, prompt))
+            {
+            return EFalse;
+            }
+        letter = drive.iLetter;
+        if (!WunderlandDrives::ChooseL(iFs, letter))
+            {
+            return EFalse;
+            }
+        if (!WunderlandDrives::Find(iFs, TChar(letter), drive))
+            {
+            User::Leave(KErrNotReady);
+            }
+        }
+    aDrive = drive.iLetter;
+    return ETrue;
+    }
+
+TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, TBool aExternal,
+                                   TInt aSize)
     {
     if (IsBusy())
         {
@@ -126,6 +181,21 @@ TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, TB
             return EFalse;
             }
         }
+    // An external file's size isn't known (the store doesn't host it)
+    TChar drive;
+    if (!ChooseDriveL(aExternal ? KErrNotFound : aSize, drive))
+        {
+        return EFalse;
+        }
+
+    TFileName privatePath;
+    User::LeaveIfError(iFs.PrivatePath(privatePath));   // the private folder, from the root
+    iFolder.Zero();
+    iFolder.Append(drive);
+    iFolder.Append(':');
+    iFolder.Append(privatePath);
+    iFolder.Append(KDownloadFolder);
+    iOptions().iDrive = drive;
 
     TFileName path(iFolder);
     if (aFileName.Length() == 0 || path.Length() + aFileName.Length() > path.MaxLength())

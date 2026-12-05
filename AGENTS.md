@@ -22,14 +22,18 @@ with typed views in `inc/WunderlandApiTypes.h`.
   scrolls sideways (d-pad Left/Right with a frame, or touch drag); OK or a tap opens the screenshot
   full-screen (`CWunderlandScreenshotViewer`, loaded at screen size by its own icon loader;
   Left/Right or a swipe for the others, Back returns). Download and Update fetch `download.url`
-  (`GET /content/{id}/download`, redirect followed) into `\private\E4F76EAD\downloads\` in the
-  background (`CWunderlandDownloader`, its own HTTP session attached to the open connection): the
+  (`GET /content/{id}/download`, redirect followed) into `<drive>:\private\E4F76EAD\downloads\` in the
+  background (the drive: the "Install to" setting; "Ask every time" or a drive that isn't in the
+  phone now gets a native list query of the drives with free space, `WunderlandDrives::ChooseL`; with a
+  known `download.size` and less than twice that free, a query offers another drive; external
+  files aren't checked; leftovers in `downloads\` are deleted on every drive at start-up;
+  `CWunderlandDownloader`, its own HTTP session attached to the open connection): the
   item page's box shows "Starting download", then "Downloading" with a bar filled in the buttons'
   blue, and the button becomes Cancel; leaving the page doesn't stop it, and the item shows it again
   when opened. One at a time (another Download gets a note). Then a SIS is installed silently
   (`SwiUI::RSWInstSilentLauncher`, TrustedUI; the box says "Installing", its bar full of light stripes moving
   right, redrawn alone on a timer): no
-  questions, unsigned packages and their capabilities allowed, onto the app's own drive. The
+  questions, unsigned packages and their capabilities allowed, onto the same drive. The
   9.1 SDK has neither its header nor its import library: `inc/WunderlandSwInst.h` declares what
   we use, and `lib/swinstcli.dso` is made by `elf2e32` from `lib/swinstcliu.def` (the frozen EABI
   def from the Symbian Foundation sources); build.bat copies it into the SDK, and the Qt SDK
@@ -70,7 +74,17 @@ with typed views in `inc/WunderlandApiTypes.h`.
   answer is the same whether or not the address has an account, so a message query (again from a
   `CAsyncCallBack`) gives the API's wording ("If an account with that e-mail address exists...").
   The new password is chosen on the web page the e-mail links to; that signs the account out
-  everywhere, which reaches the phone as `401 invalid_token`. Not wired up yet: Settings.
+  everywhere, which reaches the phone as `401 invalid_token`.
+- Settings (Account list): `CWunderlandSettingsPage`, full-screen, a "Settings" header and one row,
+  "Install to" with its value under it; softkeys Select / Back. OK, Select or a tap opens its
+  choices over it (`CWunderlandChoicePage`, full-screen: an "Install to" header, then a
+  `CWunderlandCategoryList` in its choice look: no "»", a dot on the saved value, the free space
+  right-aligned in each row); picking one saves it and returns, Back keeps the old one. The
+  choices: "Ask every time", then the drives (`WunderlandDrives`: Phone memory C:, Mass memory
+  for internal non-removable drives, Memory card for removable ones; ROM, RAM disks, locked and
+  write-protected drives left out; S60 3rd Ed. has no `DriveInfo`, so `RFs::Drive` attributes).
+  Default: the app's own drive (C: if Z:). Kept in `C:\private\E4F76EAD\settings.dat`
+  (`WunderlandSettings`, always C:).
 - Legal pages: `links.terms`, `links.privacy` and `links.copyright` of `GET /` (kept when Home
   reads it at start-up) open in the phone's standalone browser (Web, `0x10008D39`;
   `WunderlandBrowser::OpenUrlL`): a running browser gets "4 <url>" as a `TApaTask::SendMessage`

@@ -23,6 +23,8 @@ namespace
     const TInt KMinThumbHeight = 8;
     const TInt KDragThreshold = 8;     // pixels before a tap becomes a drag
     const TInt KMaxDrawnText = 64;
+    const TInt KDetailGap = 10;        // between the name and its detail
+    const TInt KDotSize = 10;          // the chosen row's dot
 
     _LIT(KHeading, "Categories");
     _LIT(KChevron, "\x00BB");          // »
@@ -38,6 +40,8 @@ namespace
     const TRgb KHiBottomColor()      { return TRgb(0x3E, 0x42, 0x48); }
     const TRgb KHiBorderColor()      { return TRgb(0x33, 0x36, 0x3A); }
     const TRgb KHiTextColor()        { return KRgbWhite; }
+    const TRgb KDetailColor()        { return TRgb(0x80, 0x84, 0x8A); }
+    const TRgb KHiDetailColor()      { return TRgb(0xDD, 0xDF, 0xE2); }
     const TRgb KTrackColor()         { return TRgb(0xE8, 0xE8, 0xE8); }
     const TRgb KThumbColor()         { return TRgb(0x8A, 0x8A, 0x8A); }
     }
@@ -52,7 +56,7 @@ CWunderlandCategoryList* CWunderlandCategoryList::NewL(const CCoeControl& aParen
     }
 
 CWunderlandCategoryList::CWunderlandCategoryList()
-    : iHighlighted(-1)
+    : iChosen(-1), iHighlighted(-1)
     {
     }
 
@@ -60,6 +64,7 @@ void CWunderlandCategoryList::ConstructL(const CCoeControl& aParent)
     {
     SetContainerWindowL(aParent);
     iItems = new (ELeave) CDesC16ArrayFlat(KItemGranularity);
+    iDetails = new (ELeave) CDesC16ArrayFlat(KItemGranularity);
     iTitle = KHeading().AllocL();
     }
 
@@ -67,12 +72,15 @@ CWunderlandCategoryList::~CWunderlandCategoryList()
     {
     delete iStatus;
     delete iTitle;
+    delete iDetails;
     delete iItems;
     }
 
 void CWunderlandCategoryList::Reset()
     {
     iItems->Reset();
+    iDetails->Reset();
+    iChosen = -1;
     iHighlighted = -1;
     iScrollY = 0;
     iDragged = EFalse;
@@ -81,8 +89,37 @@ void CWunderlandCategoryList::Reset()
 
 void CWunderlandCategoryList::AppendL(const TDesC& aName)
     {
+    AppendL(aName, KNullDesC);
+    }
+
+// Both arrays or neither
+void CWunderlandCategoryList::AppendL(const TDesC& aName, const TDesC& aDetail)
+    {
     iItems->AppendL(aName);
+    TRAPD(err, iDetails->AppendL(aDetail));
+    if (err != KErrNone)
+        {
+        iItems->Delete(iItems->Count() - 1);
+        User::Leave(err);
+        }
     DrawDeferred();
+    }
+
+void CWunderlandCategoryList::SetChoiceMode(TBool aChoice)
+    {
+    iChoice = aChoice;
+    DrawDeferred();
+    }
+
+void CWunderlandCategoryList::SetChosen(TInt aIndex)
+    {
+    iChosen = aIndex;
+    DrawDeferred();
+    }
+
+const CFont* CWunderlandCategoryList::DetailFont() const
+    {
+    return AknLayoutUtils::FontFromId(EAknLogicalFontSecondaryFont);
     }
 
 void CWunderlandCategoryList::SetTitleL(const TDesC& aTitle)
@@ -433,13 +470,48 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
     const TInt baseline = aRow.iTl.iY
         + (aRow.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
 
-    // "»" stuck to the right, the name in the space left of it
-    const TInt chevronW = font->TextWidthInPixels(KChevron);
-    const TInt chevronX = aRow.iBr.iX - Px(KRowTextPad) - chevronW;
-    aGc.DrawText(KChevron, TPoint(chevronX, baseline));
+    // On the right: "»", or in a choice list the chosen row's dot (the
+    // space is kept on the other rows, so the details line up)
+    TInt rightX;
+    if (iChoice)
+        {
+        const TInt dot = Px(KDotSize);
+        rightX = aRow.iBr.iX - Px(KRowTextPad) - dot;
+        if (aIndex == iChosen)
+            {
+            const TInt dotTop = aRow.iTl.iY + (aRow.Height() - dot) / 2;
+            aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+            aGc.SetBrushColor(highlighted ? KHiTextColor() : KRowTextColor());
+            aGc.SetPenColor(highlighted ? KHiTextColor() : KRowTextColor());
+            aGc.DrawEllipse(TRect(TPoint(rightX, dotTop), TSize(dot, dot)));
+            aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
+            }
+        }
+    else
+        {
+        const TInt chevronW = font->TextWidthInPixels(KChevron);
+        rightX = aRow.iBr.iX - Px(KRowTextPad) - chevronW;
+        aGc.DrawText(KChevron, TPoint(rightX, baseline));
+        }
+
+    // The detail left of that, whole; the name gets the space that's left
+    const TPtrC detail(aIndex < iDetails->Count() ? iDetails->MdcaPoint(aIndex) : KNullDesC());
+    if (detail.Length() > 0)
+        {
+        const CFont* detailFont = DetailFont();
+        const TInt detailW = detailFont->TextWidthInPixels(detail);
+        rightX -= Px(KDetailGap) + detailW;   // the detail's left edge
+        aGc.DiscardFont();
+        aGc.UseFont(detailFont);
+        aGc.SetPenColor(highlighted ? KHiDetailColor() : KDetailColor());
+        aGc.DrawText(detail, TPoint(rightX, baseline));
+        aGc.DiscardFont();
+        aGc.UseFont(font);
+        aGc.SetPenColor(highlighted ? KHiTextColor() : KRowTextColor());
+        }
 
     const TInt textLeft = aRow.iTl.iX + Px(KRowTextPad);
-    const TInt textWidth = chevronX - Px(KRowTextPad) - textLeft;
+    const TInt textWidth = rightX - Px(KRowTextPad) - textLeft;
     if (textWidth > 0)
         {
         TBuf<KMaxDrawnText> text(iItems->MdcaPoint(aIndex).Left(KMaxDrawnText));

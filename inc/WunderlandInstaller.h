@@ -25,10 +25,14 @@ public:
     };
 
 // Download, then install: fetches a store file into the app's private
-// folder in the background (the observer shows the progress;
-// CancelDownload() stops it), then installs it.
+// folder on the chosen drive in the background (the observer shows the
+// progress; CancelDownload() stops it), then installs it.
+// The drive is the "Install to" setting (WunderlandSettings); when that's
+// "Ask every time" or the drive isn't in the phone now, a list of the
+// drives asks. When the file's size is known and the drive has less than
+// twice that free, the user is asked to choose another drive.
 // A SIS is installed silently (RSWInstSilentLauncher, needs TrustedUI): no
-// questions, on the drive the app is on, unsigned packages and their
+// questions, onto that drive, unsigned packages and their
 // capabilities allowed. If that can't start or fails, or for any other
 // file, it's opened with the system's handler for it, embedded
 // (CDocumentHandler): the software installer, which asks the user its usual
@@ -45,10 +49,11 @@ public:
     // aUrl: the file (redirects are followed). aFileName: the name to save
     // it under, without a path; its extension helps the phone recognise it.
     // aExternal: hosted on another site, so the user is asked first (it
-    // may need a TLS the phone doesn't have).
-    // Returns EFalse if the user said no to that question (nothing started,
+    // may need a TLS the phone doesn't have). aSize: the file's size in
+    // bytes (download.size), KErrNotFound if unknown: no space check then.
+    // Returns EFalse if the user said no to any question (nothing started,
     // the observer isn't called). Leaves KErrInUse while an install runs.
-    TBool StartL(const TDesC& aUrl, const TDesC& aFileName, TBool aExternal);
+    TBool StartL(const TDesC& aUrl, const TDesC& aFileName, TBool aExternal, TInt aSize);
     TBool IsBusy() const;
     // Stops a running download and deletes its file; the observer gets
     // HandleInstallDoneL() before this returns. Nothing once the installer is open.
@@ -78,6 +83,10 @@ private:
     CWunderlandInstaller(MWunderlandInstallerObserver& aObserver);
     void ConstructL();
 
+    // The drive for this download: the setting, or asked. EFalse: cancelled.
+    TBool ChooseDriveL(TInt aSize, TChar& aDrive);
+    void DeleteLeftoversL();      // in downloads\ on every drive
+
     void InstallL();
     TBool StartSilent();          // EFalse: not a SIS, or the launcher can't start
     void OpenInstallerL();        // the installer with its questions
@@ -98,8 +107,7 @@ private:
     RFs iFs;
     RFile iFile;                          // the file given to the installer
     TBool iFileOpen;
-    TChar iDrive;                         // the app's drive: downloads and installs go there
-    TFileName iFolder;                    // where downloads go: <drive>:\private\E4F76EAD\downloads\ (ends with \)
+    TFileName iFolder;                    // the download's folder: <drive>:\private\E4F76EAD\downloads\ (ends with \)
     TFileName iPath;                      // the download's file; empty: none
     };
 

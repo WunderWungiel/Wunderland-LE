@@ -28,6 +28,10 @@
 #include "WunderlandSearchPage.h"
 #include "WunderlandSearchResultsPage.h"
 #include "WunderlandFormPage.h"
+#include "WunderlandDrives.h"
+#include "WunderlandSettings.h"
+#include "WunderlandSettingsPage.h"
+#include "WunderlandChoicePage.h"
 #include "WunderlandTabBar.h"
 #include "WunderlandTooltip.h"
 
@@ -248,6 +252,12 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iSignUpPage = CWunderlandFormPage::NewL(*this, CWunderlandFormPage::EFormSignUp);
     iSignUpPage->MakeVisible(EFalse);
     iSignUpPage->SetObserver(this);
+    iSettingsPage = CWunderlandSettingsPage::NewL(*this);
+    iSettingsPage->MakeVisible(EFalse);
+    iSettingsPage->SetObserver(this);
+    iChoicePage = CWunderlandChoicePage::NewL(*this);
+    iChoicePage->MakeVisible(EFalse);
+    iChoicePage->SetObserver(this);
     iContentTypePage = CWunderlandContentTypePage::NewL(*this);
     iContentTypePage->SetObserver(this);
     iContentTypePage->SetRetryObserver(this);
@@ -316,6 +326,8 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iAccountPage->ActivateL();
     iSignInPage->ActivateL();
     iSignUpPage->ActivateL();
+    iSettingsPage->ActivateL();
+    iChoicePage->ActivateL();
     iContentTypePage->ActivateL();
     iResultsPage->ActivateL();
     iListPage->ActivateL();
@@ -372,6 +384,9 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iResultsPage;
     delete iContentTypePage;
     delete iSearchPage;
+    delete iChoicePage;
+    delete iSettingsPage;
+    iChoiceDrives.Close();
     delete iSignUpPage;
     delete iSignInPage;
     delete iAccountPage;
@@ -1057,6 +1072,16 @@ void CWunderlandContainer::HandleBackL()
         case EOverlaySignUp:
             CloseSignUpL();
             break;
+        case EOverlaySettings:
+            if (iChoiceOpen)
+                {
+                CloseDriveChoiceL();
+                }
+            else
+                {
+                CloseSettingsL();
+                }
+            break;
         default:
             break;
         }
@@ -1109,6 +1134,14 @@ void CWunderlandContainer::GoHomeL()
     if (iOverlay == EOverlaySignIn)
         {
         CloseSignInL();
+        }
+    if (iOverlay == EOverlaySettings)
+        {
+        if (iChoiceOpen)
+            {
+            CloseDriveChoiceL();
+            }
+        CloseSettingsL();
         }
     iTabBar->SwitchTabL(CWunderlandTabBar::ETabHome - iTabBar->Active());
     iTabBar->SetBarFocused(EFalse);
@@ -1370,6 +1403,161 @@ void CWunderlandContainer::CloseSignUpL()
     DrawDeferred();
     }
 
+// Covers the tab bar and the tab pages; the Account tab stays active
+// underneath with Settings highlighted, ready for Back.
+void CWunderlandContainer::OpenSettingsL()
+    {
+    if (iOverlay != EOverlayNone)
+        {
+        return;
+        }
+    ShowSettingsL();
+    SetSoftkeysL(R_AVKON_SOFTKEYS_SELECT_BACK);
+    iOverlay = EOverlaySettings;
+    HideTooltip();
+    iSettingsPage->MakeVisible(ETrue);
+    iSettingsPage->SetHighlighted(CWunderlandSettingsPage::ERowInstallTo);
+    DrawDeferred();
+    }
+
+void CWunderlandContainer::CloseSettingsL()
+    {
+    if (iOverlay != EOverlaySettings)
+        {
+        return;
+        }
+    SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_EXIT);
+    iSettingsPage->MakeVisible(EFalse);
+    iSettingsPage->SetHighlighted(-1);
+    iOverlay = EOverlayNone;
+    iTabBar->SetBarFocused(EFalse);
+    iAccountPage->SetHighlighted(CWunderlandAccountPage::ERowSettings);
+    DrawDeferred();
+    }
+
+// A drive that isn't in the phone now (a card taken out) is still shown by
+// its letter: the setting keeps it, and a download asks then.
+_LIT(KAskEveryTime, "Ask every time");
+
+void CWunderlandContainer::ShowSettingsL()
+    {
+    RFs& fs = iEikonEnv->FsSession();
+    const TUint drive = WunderlandSettings::InstallDrive(fs);
+    TBuf<KWunderlandMaxDriveName> name;
+    WunderlandDrives::TDrive info;
+    if (drive == WunderlandSettings::KAskDrive)
+        {
+        name.Copy(KAskEveryTime);
+        }
+    else if (WunderlandDrives::Find(fs, TChar(drive), info))
+        {
+        WunderlandDrives::Name(info, name);
+        }
+    else
+        {
+        WunderlandDrives::NameFromLetter(TChar(drive), name);
+        }
+    iSettingsPage->SetInstallToL(name);
+    }
+
+void CWunderlandContainer::ChangeSettingL(TInt aRow)
+    {
+    if (iOverlay != EOverlaySettings || iChoiceOpen
+        || aRow != CWunderlandSettingsPage::ERowInstallTo)
+        {
+        return;
+        }
+    OpenDriveChoiceL();
+    }
+
+// Covers the Settings page: "Ask every time", then the drives in the phone
+// now with their free space. The saved value has the dot and the highlight
+// (none if it's a drive that isn't there now). Softkeys stay Select / Back.
+void CWunderlandContainer::OpenDriveChoiceL()
+    {
+    _LIT(KInstallTo, "Install to");
+    _LIT(KHeading, "Downloads and installs go to");
+    RFs& fs = iEikonEnv->FsSession();
+    const TUint current = WunderlandSettings::InstallDrive(fs);
+    RArray<WunderlandDrives::TDrive> drives;
+    CleanupClosePushL(drives);
+    WunderlandDrives::ListL(fs, drives);
+
+    iChoiceDrives.Reset();
+    iChoicePage->ResetL(KInstallTo, KHeading);
+    iChoicePage->AppendL(KAskEveryTime, KNullDesC);
+    User::LeaveIfError(iChoiceDrives.Append(WunderlandSettings::KAskDrive));
+    TInt chosen = (current == WunderlandSettings::KAskDrive) ? 0 : -1;
+    for (TInt i = 0; i < drives.Count(); i++)
+        {
+        TBuf<KWunderlandMaxDriveName> name;
+        WunderlandDrives::Name(drives[i], name);
+        TBuf<KWunderlandMaxDriveName> free;
+        WunderlandDrives::FormatFree(drives[i].iFree, free);
+        iChoicePage->AppendL(name, free);
+        const TUint letter = drives[i].iLetter;
+        User::LeaveIfError(iChoiceDrives.Append(letter));
+        if (letter == current)
+            {
+            chosen = iChoiceDrives.Count() - 1;
+            }
+        }
+    CleanupStack::PopAndDestroy(&drives);
+
+    iChoiceOpen = ETrue;
+    iSettingsPage->MakeVisible(EFalse);
+    iChoicePage->MakeVisible(ETrue);
+    iChoicePage->SetChosen(chosen);
+    if (chosen < 0)
+        {
+        iChoicePage->SetHighlighted(0);
+        }
+    DrawDeferred();
+    }
+
+void CWunderlandContainer::CloseDriveChoiceL()
+    {
+    if (!iChoiceOpen)
+        {
+        return;
+        }
+    iChoiceOpen = EFalse;
+    iChoicePage->MakeVisible(EFalse);
+    iChoicePage->SetHighlighted(-1);
+    iChoiceDrives.Reset();
+    iSettingsPage->MakeVisible(ETrue);
+    iSettingsPage->SetHighlighted(CWunderlandSettingsPage::ERowInstallTo);
+    DrawDeferred();
+    }
+
+void CWunderlandContainer::PickDriveL(TInt aIndex)
+    {
+    if (!iChoiceOpen || aIndex < 0 || aIndex >= iChoiceDrives.Count())
+        {
+        return;
+        }
+    RFs& fs = iEikonEnv->FsSession();
+    WunderlandSettings::SetInstallDriveL(fs, iChoiceDrives[aIndex]);
+    CloseDriveChoiceL();
+    ShowSettingsL();
+    }
+
+void CWunderlandContainer::HandleSelectL()
+    {
+    if (iOverlay != EOverlaySettings)
+        {
+        return;
+        }
+    if (iChoiceOpen)
+        {
+        PickDriveL(iChoicePage->Highlighted());
+        }
+    else
+        {
+        ChangeSettingL(iSettingsPage->Highlighted());
+        }
+    }
+
 // The link comes from GET /, which Home asks for at start-up. Without it
 // (that request failed, or the server has no such link) a note says so;
 // Home's retry asks GET / again. No browser: the error's own note.
@@ -1397,13 +1585,15 @@ void CWunderlandContainer::OpenLegalPageL(TLegalPage aPage)
         }
     }
 
-// Settings opens nothing yet.
 void CWunderlandContainer::OpenAccountRowL(TInt aRow)
     {
     switch (aRow)
         {
         case CWunderlandAccountPage::ERowSignIn:
             OpenSignInL();
+            break;
+        case CWunderlandAccountPage::ERowSettings:
+            OpenSettingsL();
             break;
         case CWunderlandAccountPage::ERowTerms:
             OpenLegalPageL(ELegalTerms);
@@ -2395,7 +2585,7 @@ void CWunderlandContainer::StartInstallL()
         note->ExecuteLD(KNoDownload);
         return;
         }
-    if (iInstaller->StartL(*iDownloadUrl, *iDownloadName, iDownloadExternal))
+    if (iInstaller->StartL(*iDownloadUrl, *iDownloadName, iDownloadExternal, iDownloadSize))
         {
         iInstallItem = id;
         iInstallDownloading = ETrue;
@@ -2731,6 +2921,8 @@ void CWunderlandContainer::SizeChanged()
     iAccountPage->SetRect(ContentRect());
     iSignInPage->SetRect(rect);
     iSignUpPage->SetRect(rect);
+    iSettingsPage->SetRect(rect);
+    iChoicePage->SetRect(rect);
     iContentTypePage->SetRect(rect);   // no tab bar over them
     iResultsPage->SetRect(rect);
     iListPage->SetRect(rect);
@@ -2783,6 +2975,8 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
                 return iSignInPage;
             case EOverlaySignUp:
                 return iSignUpPage;
+            case EOverlaySettings:
+                return iChoiceOpen ? static_cast<CCoeControl*>(iChoicePage) : iSettingsPage;
             default:
                 return iResultsPage;
             }
@@ -2865,6 +3059,14 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
             {
             ForgotPasswordL();
             }
+        }
+    else if (aControl == iSettingsPage)
+        {
+        ChangeSettingL(iSettingsPage->Highlighted());   // a tap on a row opens its choices
+        }
+    else if (aControl == iChoicePage)
+        {
+        PickDriveL(iChoicePage->Highlighted());   // a tap on a row picks it
         }
     else if (aControl == iSignUpPage)
         {
@@ -3065,6 +3267,33 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                     }
                 return EKeyWasConsumed;
                 }
+            default:
+                return EKeyWasNotConsumed;
+            }
+        }
+    if (iOverlay == EOverlaySettings)
+        {
+        // Settings page, or the choices of one of its rows: up/down, OK
+        // opens / picks the row (like Select); Back is the right softkey.
+        MWunderlandPage& page = iChoiceOpen
+            ? static_cast<MWunderlandPage&>(*iChoicePage) : static_cast<MWunderlandPage&>(*iSettingsPage);
+        switch (aKeyEvent.iCode)
+            {
+            case EKeyOK:
+            case EKeyEnter:
+                HandleSelectL();
+                return EKeyWasConsumed;
+            case EKeyDownArrow:
+            case EKeyUpArrow:
+                if (page.Highlighted() < 0)
+                    {
+                    page.SetHighlighted(0);
+                    }
+                else
+                    {
+                    page.MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);   // no wrapping
+                    }
+                return EKeyWasConsumed;
             default:
                 return EKeyWasNotConsumed;
             }

@@ -19,6 +19,8 @@ class CWunderlandCategoryList;
 class CWunderlandSearchPage;
 class CWunderlandAccountPage;
 class CWunderlandFormPage;
+class CWunderlandSettingsPage;
+class CWunderlandChoicePage;
 class CWunderlandContentTypePage;
 class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
@@ -49,6 +51,12 @@ class MWunderlandPage;
 // Download and Update fetch the entry's file (GET /content/{id}/download)
 // with a progress note and open the phone's installer on it
 // (CWunderlandInstaller); when that closes, the install state is read again.
+// The Account tab's Settings row opens the Settings page full-screen
+// (CWunderlandSettingsPage, "Select" / "Back"): "Install to", the drive
+// downloads and installs go to (WunderlandSettings); OK, Select or a tap
+// opens its choices full-screen (CWunderlandChoicePage): "Ask every time"
+// and the drives with their free space; picking one saves it, Back keeps
+// the old one.
 // A screenshot opened from the item page (OK on its row, or a tap) shows
 // full-screen over it (CWunderlandScreenshotViewer), loaded at screen size;
 // Back returns to the item page with that screenshot framed.
@@ -100,6 +108,8 @@ public:
     void SignInL();
     // The sign-up page's "Sign up" softkey: creates an account with its fields.
     void SignUpL();
+    // The "Select" softkey (Settings page): changes the highlighted setting.
+    void HandleSelectL();
 
 public: // from CCoeControl
     TKeyResponse OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType);
@@ -165,6 +175,13 @@ private:
     void CloseSignInL();                // back to the Account tab
     void OpenSignUpL();                 // from the sign-in page's "Create" button
     void CloseSignUpL();                // back to the sign-in page
+    void OpenSettingsL();               // from the Account tab's Settings row
+    void CloseSettingsL();              // back to the Account tab
+    void ShowSettingsL();               // the Settings page's values from the settings file
+    void ChangeSettingL(TInt aRow);     // a CWunderlandSettingsPage::TRow: opens its choices
+    void OpenDriveChoiceL();            // "Install to"'s choices, over the Settings page
+    void CloseDriveChoiceL();           // back to the Settings page
+    void PickDriveL(TInt aIndex);       // a row of the choice page: saved, then back
     // The web store's legal pages (links of GET /), in the browser
     enum TLegalPage
         {
@@ -262,6 +279,10 @@ private:
     CWunderlandAccountPage* iAccountPage;     // owned
     CWunderlandFormPage* iSignInPage;         // owned
     CWunderlandFormPage* iSignUpPage;         // owned
+    CWunderlandSettingsPage* iSettingsPage;   // owned
+    CWunderlandChoicePage* iChoicePage;       // owned; over iSettingsPage while iChoiceOpen
+    TBool iChoiceOpen;               // only with EOverlaySettings
+    RArray<TUint> iChoiceDrives;     // parallel to iChoicePage's rows: a drive letter or KAskDrive
     CWunderlandContentTypePage* iContentTypePage;   // owned
     CWunderlandSearchResultsPage* iResultsPage;     // owned
     CWunderlandContentListPage* iListPage;          // owned
@@ -278,7 +299,8 @@ private:
         EOverlaySearchResults,
         EOverlayItem,
         EOverlaySignIn,
-        EOverlaySignUp                   // over the sign-in page
+        EOverlaySignUp,                  // over the sign-in page
+        EOverlaySettings
         };
     TOverlay iOverlay;               // full-screen page over the tabs, if any
     // Item pages opened, oldest first; the last one is shown. Back drops it.

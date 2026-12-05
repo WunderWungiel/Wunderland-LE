@@ -48,6 +48,9 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         case EAknSoftkeyCancel:   // sign-in and sign-up pages
             iContainer->HandleBackL();
             break;
+        case EAknSoftkeySelect:   // Settings page
+            iContainer->HandleSelectL();
+            break;
         case EWunderlandCmdHome:
             iContainer->GoHomeL();
             break;
