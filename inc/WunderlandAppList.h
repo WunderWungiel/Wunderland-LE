@@ -89,6 +89,7 @@ public:
     // coordinates; the top wins if they don't fit).
     void ScrollToShow(TInt aTop, TInt aBottom);
     void ScrollToTop();
+    TInt ScrollY() const;          // pixels the content is scrolled up
 
     // The rows' small rating stars, for a header to draw the same ones
     TInt StarsWidth() const;

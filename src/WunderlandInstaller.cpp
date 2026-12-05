@@ -17,10 +17,6 @@ namespace
     _LIT(KCantOpen, "The phone can't open this file");
     _LIT(KSisExtension, ".sis");
     _LIT(KSisxExtension, ".sisx");
-    // Until silent installs are proven on the test phones: says why the
-    // installer with questions opens instead
-    _LIT(KSilentFailed, "Silent install failed (%d)");
-    const TInt KMaxSilentFailed = 40;
 
     TBool EndsWith(const TDesC& aText, const TDesC& aEnd)
         {
@@ -205,17 +201,9 @@ TBool CWunderlandInstaller::StartSilent()
         {
         return EFalse;
         }
-    const TInt err = iLauncher.Connect();
-    if (err != KErrNone)
+    if (iLauncher.Connect() != KErrNone)
         {
-        TBuf<KMaxSilentFailed> text;
-        text.Format(KSilentFailed, err);
-        CAknInformationNote* note = new CAknInformationNote(EFalse);
-        if (note)
-            {
-            TRAP_IGNORE(note->ExecuteLD(text));
-            }
-        return EFalse;
+        return EFalse;   // e.g. no TrustedUI: the installer with questions
         }
     iLauncherOpen = ETrue;
     iLauncher.SilentInstall(iStatus, iFile, iOptionsSent);
@@ -235,10 +223,6 @@ void CWunderlandInstaller::RunL()
         }
     // The installer with its questions says what's wrong, or installs it
     // after all (a package the silent install refuses)
-    TBuf<KMaxSilentFailed> text;
-    text.Format(KSilentFailed, result);
-    CAknInformationNote* note = new (ELeave) CAknInformationNote(ETrue);
-    note->ExecuteLD(text);
     OpenInstallerL();
     }
 

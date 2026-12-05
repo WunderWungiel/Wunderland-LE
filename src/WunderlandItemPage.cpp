@@ -25,7 +25,9 @@ namespace
     const TInt KButtonHPad = 16;       // "Download" to the button's left/right edge
     const TInt KButtonVPad = 8;
     const TInt KStackGap = 8;          // between the install state and the button under it
-    const TInt KBarHeight = 8;         // the download's bar, under the state and button
+    const TInt KBarHeight = 14;        // the download's bar, under the state and button
+    const TInt KStripeTick = 80000;    // microseconds between moves of the installing stripes
+    const TInt KStripeStep = 2;        // pixels per move
     const TInt KMoreGap = 6;           // between the description and ">>"
     const TInt KStarsGap = 8;          // between "Reviews (n)" and the stars
     const TInt KShotHeight = 120;      // screenshot thumbnails
@@ -90,6 +92,8 @@ namespace
 
     // The download's bar: an empty track, filled with the buttons' blue
     const TRgb KBarTrackColor()       { return TRgb(0xE6, 0xE6, 0xE6); }
+    // The installing stripes: light ones over the blue
+    const TRgb KStripeColor()         { return TRgb(0x7A, 0xB4, 0xF5); }
 
     TBool IsSpace(TChar aChar)
         {
@@ -138,10 +142,12 @@ void CWunderlandItemPage::ConstructL(const CCoeControl& aParent)
     iList->SetObserver(this);
     iList->SetTitle(KRelatedTitle);
     iList->SetHeader(this);
+    iStripeTimer = CPeriodic::NewL(CActive::EPriorityLow);   // after input and drawing
     }
 
 CWunderlandItemPage::~CWunderlandItemPage()
     {
+    delete iStripeTimer;   // cancels it
     delete iList;
     ClearImages();
     for (TInt i = 0; i < EInfoLines; ++i)
@@ -221,6 +227,7 @@ void CWunderlandItemPage::ResetL(const TDesC& aTitle)
     iDownload = EDownloadNone;
     iDownReceived = 0;
     iDownTotal = 0;
+    UpdateStripes();
     iList->SetHighlighted(-1);
     Layout();
     iList->HeaderChanged();
@@ -422,6 +429,7 @@ void CWunderlandItemPage::SetDownload(TDownload aDownload, TInt aReceived, TInt 
             {
             iList->DrawDeferred();
             }
+        UpdateStripes();   // the details may have come meanwhile
         return;
         }
     // Another text, another button and the bar coming or going: laid out
@@ -430,6 +438,68 @@ void CWunderlandItemPage::SetDownload(TDownload aDownload, TInt aReceived, TInt 
     iDownReceived = aReceived;
     iDownTotal = aTotal;
     SetInstallState(iInstallState, iCanOpen);
+    UpdateStripes();
+    }
+
+void CWunderlandItemPage::UpdateStripes()
+    {
+    if (iDownload == EDownloadInstalling && iState == ELoaded)
+        {
+        if (!iStripeTimer->IsActive())
+            {
+            iStripeTimer->Start(KStripeTick, KStripeTick, TCallBack(StripeTick, this));
+            }
+        }
+    else
+        {
+        iStripeTimer->Cancel();
+        iStripeOffset = 0;
+        }
+    }
+
+TInt CWunderlandItemPage::StripeTick(TAny* aSelf)
+    {
+    CWunderlandItemPage* self = static_cast<CWunderlandItemPage*>(aSelf);
+    const TInt period = 2 * (Px(KBarHeight) - 2 * KBorder);   // a stripe and a gap
+    self->iStripeOffset += Px(KStripeStep);
+    if (period > 0)
+        {
+        self->iStripeOffset %= period;
+        }
+    self->DrawBarNow();
+    return ETrue;   // CPeriodic ignores it
+    }
+
+// Redraws only the bar on each tick, not the whole page. Nothing while the
+// page is hidden (an overlay covers it, or another page is shown).
+void CWunderlandItemPage::DrawBarNow()
+    {
+    if (!IsVisible() || !iList->IsVisible() || iState != ELoaded)
+        {
+        return;
+        }
+    const TRect list(iList->Rect());
+    TRect bar(BarRect());
+    if (bar.IsEmpty())
+        {
+        return;
+        }
+    bar.Move(list.iTl.iX, list.iTl.iY - iList->ScrollY());   // header to window coordinates
+    TRect clip(bar);
+    clip.Intersection(list);   // scrolled partly or fully out of the list
+    if (clip.IsEmpty())
+        {
+        return;
+        }
+    ActivateGc();
+    CWindowGc& gc = SystemGc();
+    RWindow& window = Window();
+    window.Invalidate(clip);
+    window.BeginRedraw(clip);
+    gc.SetClippingRect(clip);
+    DrawBar(gc, bar);
+    window.EndRedraw();
+    DeactivateGc();
     }
 
 CWunderlandItemPage::TButton CWunderlandItemPage::Button() const
@@ -1362,7 +1432,42 @@ void CWunderlandItemPage::DrawBar(CWindowGc& aGc, const TRect& aBar) const
         filled.Shrink(KBorder, KBorder);
         filled.iBr.iX = filled.iTl.iX + fill;
         FillGradient(aGc, filled, KButtonTopColor(), KButtonBottomColor());
+        if (iDownload == EDownloadInstalling)
+            {
+            DrawStripes(aGc, filled);
+            }
         }
+    }
+
+// Light stripes leaning right, a stripe and a gap as wide as the bar is
+// high, shifted right by iStripeOffset. Clipped to aInner within the list
+// (the bar may be scrolled partly out of it); the list's own clipping
+// rectangle is set again afterwards, as its Draw() set it.
+void CWunderlandItemPage::DrawStripes(CWindowGc& aGc, const TRect& aInner) const
+    {
+    const TInt h = aInner.Height();
+    TRect clip(aInner);
+    clip.Intersection(iList->Rect());
+    if (h <= 0 || clip.IsEmpty())
+        {
+        return;
+        }
+    const TInt period = 2 * h;
+    aGc.SetClippingRect(clip);
+    aGc.SetPenStyle(CGraphicsContext::ENullPen);
+    aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+    aGc.SetBrushColor(KStripeColor());
+    // From far enough left that the first stripe's top reaches aInner
+    for (TInt x = aInner.iTl.iX - period - h + iStripeOffset; x < aInner.iBr.iX; x += period)
+        {
+        TPoint corners[4];
+        corners[0] = TPoint(x, aInner.iBr.iY);           // bottom left
+        corners[1] = TPoint(x + h, aInner.iTl.iY);       // top left
+        corners[2] = TPoint(x + 2 * h, aInner.iTl.iY);   // top right
+        corners[3] = TPoint(x + h, aInner.iBr.iY);       // bottom right
+        aGc.DrawPolygon(corners, 4);
+        }
+    aGc.SetClippingRect(iList->Rect());
     }
 
 void CWunderlandItemPage::DrawButton(CWindowGc& aGc, const TRect& aButton) const

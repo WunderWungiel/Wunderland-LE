@@ -73,7 +73,8 @@ public:
     // A download of the entry, shown in the box over its install state:
     // EDownloadStarting: "Starting download" and an empty bar; EDownloadRunning:
     // "Downloading" and the bar filled to match. Both with a Cancel button.
-    // EDownloadInstalling: "Installing", a full bar and no button.
+    // EDownloadInstalling: "Installing", no button, and the bar full of
+    // diagonal stripes that move slowly to the right (while it's shown).
     enum TDownload
         {
         EDownloadNone,
@@ -225,6 +226,10 @@ private:
     void DrawState(CWindowGc& aGc, const TPoint& aOrigin) const;
     void DrawButton(CWindowGc& aGc, const TRect& aButton) const;
     void DrawBar(CWindowGc& aGc, const TRect& aBar) const;
+    void DrawStripes(CWindowGc& aGc, const TRect& aInner) const;
+    void UpdateStripes();            // the timer runs only while the stripes are shown
+    static TInt StripeTick(TAny* aSelf);
+    void DrawBarNow();               // only the bar, straight to the window
     void DrawDescription(CWindowGc& aGc, const TRect& aSection) const;
     void DrawReviews(CWindowGc& aGc, const TRect& aSection) const;
     void DrawScreenshots(CWindowGc& aGc, const TRect& aSection) const;
@@ -241,6 +246,8 @@ private:
     TDownload iDownload;
     TInt iDownReceived;
     TInt iDownTotal;                 // <= 0: unknown
+    CPeriodic* iStripeTimer;         // owned; moves the installing stripes
+    TInt iStripeOffset;              // pixels the stripes have moved, < one period
     HBufC* iTitle;                   // owned; never NULL after ConstructL
     HBufC* iInfo[EInfoLines];        // owned; NULL: line not shown
     // The description on one line (line breaks and runs of white space made

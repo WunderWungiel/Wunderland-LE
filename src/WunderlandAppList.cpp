@@ -242,6 +242,11 @@ void CWunderlandAppList::ScrollToTop()
     SetScroll(0);
     }
 
+TInt CWunderlandAppList::ScrollY() const
+    {
+    return iScrollY;
+    }
+
 TInt CWunderlandAppList::FirstVisible() const
     {
     const TInt first = (iScrollY - RowsTop()) / RowHeight();
