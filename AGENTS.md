@@ -68,8 +68,15 @@ with typed views in `inc/WunderlandApiTypes.h`.
   sections (`AppendHeadingL`): "My stuff", then "My account". My stuff is every installed package
   the store has (`CWunderlandMyStuff`): the SIS registry's `InstalledUidsL` (ordinal 74, declared
   in `WunderlandSisRegistry.h`; needs ReadUserData) with each version, sent to `POST /updates` in batches of 100 with
-  the platform; entries with `content` are kept. Loaded the first time the Account tab is shown, and
-  again after an install and a new "Show apps for"; a reload keeps the old rows until it's done.
+  the platform; entries with `content` are kept. Loaded in the background once Home's first page
+  is in (an idle `CAsyncCallBack`, after its redraw; or when the Account tab is opened first; opening
+  the tab after a failure retries), and again after an install and a new "Show apps for"; a reload
+  keeps the old rows until it's done. The registry is read 8 packages per step of a `CIdle` (idle
+  priority, so keys, redraws and the network go first); the batches take the shared client only
+  after everything else (list pages, categories, icons), unless the Account tab or the My stuff page
+  is showing. The last list is kept in `C:\private\E4F76EAD\mystuff.dat`
+  with its platform ID (`CWunderlandMyStuff::SaveL`/`Load`) and shown at start-up until the load
+  replaces it.
   Order: Wunderland Store itself first if it has an update, then updates (`numeric`), then
   "Other version" (`string` comparison), then the rest, by title. The tab shows the first three
   updates, or with none the first three apps (fewer if there are fewer), without "»", "Update" /

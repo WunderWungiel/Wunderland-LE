@@ -309,6 +309,11 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
         TCallBack(CWunderlandContainer::AccountCreatedCallBack, this), CActive::EPriorityStandard);
     iResetSent = new (ELeave) CAsyncCallBack(
         TCallBack(CWunderlandContainer::ResetSentCallBack, this), CActive::EPriorityStandard);
+    // Idle: after the redraw of Home's first page, since the registry is read
+    // on this thread
+    iStuffStart = new (ELeave) CAsyncCallBack(
+        TCallBack(CWunderlandContainer::StuffStartCallBack, this), CActive::EPriorityIdle);
+    iStuffScan = CIdle::NewL(CActive::EPriorityIdle);   // after input, redraws and the network
     iApi = CWunderlandApiClient::NewL(*this);
     iInstaller = CWunderlandInstaller::NewL(*this);
     iDeviceName = CWunderlandDeviceName::NewL();
@@ -367,6 +372,13 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iViewer->ActivateL();
     iDescPage->ActivateL();
     iRatePage->ActivateL();
+    // The list kept from the last run, until the load after Home's first
+    // page checks it again
+    if (iMyStuff->Load(fs, PlatformId()))
+        {
+        iStuffShown = ETrue;
+        TRAP_IGNORE(ShowMyStuffL());   // only leaves on OOM: the Loading row stays
+        }
     }
 
 CWunderlandContainer::~CWunderlandContainer()
@@ -375,6 +387,8 @@ CWunderlandContainer::~CWunderlandContainer()
     WipeLogin();
     delete iAccountCreated;   // cancels it
     delete iResetSent;        // cancels it
+    delete iStuffStart;       // cancels it
+    delete iStuffScan;        // cancels it; before iMyStuff
     delete iCreatedEmail;
     delete iDeviceName;
     if (iToken)
@@ -647,6 +661,10 @@ void CWunderlandContainer::ContentPageLoadedL(TFeed& aFeed, const CWunderlandApi
         {
         FocusFirstRow(aFeed);
         }
+    if (first && &aFeed == &iHomeFeed && iStuffLoad == EStuffNone && !iStuffStart->IsActive())
+        {
+        iStuffStart->CallBack();   // My stuff is ready before the Account tab is opened
+        }
     }
 
 // The first entry takes the highlight when the first page arrives, unless
@@ -764,7 +782,10 @@ void CWunderlandContainer::StartNextRequest()
     LoadItem();
     LoadUpdate();
     LoadMine();
-    LoadStuffBatch();
+    if (StuffInView())
+        {
+        LoadStuffBatch();   // the user waits for it
+        }
     if (iCategoriesWanted >= iContentTypes.Count())
         {
         iCategoriesWanted = -1;   // the content types were reloaded meanwhile
@@ -800,8 +821,18 @@ void CWunderlandContainer::StartNextRequest()
     StartNextLoad();   // a list's page if the client is still idle
     if (!iApi->IsBusy())
         {
-        TRAP_IGNORE(StartNextIconL());   // last: icons wait for everything else
+        TRAP_IGNORE(StartNextIconL());   // icons wait for everything else
         }
+    LoadStuffBatch();   // in the background: last (no-op if the client is busy)
+    }
+
+TBool CWunderlandContainer::StuffInView() const
+    {
+    if (iOverlay == EOverlayMyStuff)
+        {
+        return ETrue;
+        }
+    return iOverlay == EOverlayNone && iTabBar->Active() == CWunderlandTabBar::ETabAccount;
     }
 
 void CWunderlandContainer::HandleIconLoaderReady()
@@ -1576,30 +1607,53 @@ void CWunderlandContainer::CloseMyStuffL()
 // ---------------------------------------------------------------------------
 // My stuff
 //
-// The registry is read at once (synchronous, quick); the batches go through
+// Loaded in the background once Home's first page is in (or when the
+// Account tab is opened first); the list kept from the last run shows until
+// then. The registry is read at once (synchronous); the batches go through
 // the shared client after the item page's requests (StartNextRequest). A
 // reload asked for while one runs follows it.
 
 void CWunderlandContainer::LoadMyStuff()
     {
-    if (iStuffLoad == EStuffWanted || iStuffLoad == EStuffLoading)
+    if (iStuffLoad == EStuffScanning || iStuffLoad == EStuffWanted || iStuffLoad == EStuffLoading)
         {
         iStuffAgain = ETrue;   // the registry may have changed since this one read it
         return;
         }
     iStuffAgain = EFalse;
-    TRAPD(err, iMyStuff->ScanL());
+    TRAPD(err, iMyStuff->StartScanL());
     if (err != KErrNone)
         {
         StuffFailed();
         return;
         }
-    iStuffLoad = EStuffWanted;
+    iStuffLoad = EStuffScanning;
     if (!iStuffShown)
         {
         TRAP_IGNORE(iAccountPage->SetStuffStatusL(CWunderlandAccountPage::EStuffLoading));
         }
-    StartNextRequest();
+    iStuffScan->Start(TCallBack(CWunderlandContainer::StuffScanCallBack, this));
+    }
+
+// A few packages per call, so keys, redraws and the network get their turn
+// in between. Returns non-zero to be called again.
+TInt CWunderlandContainer::StuffScanCallBack(TAny* aSelf)
+    {
+    CWunderlandContainer* self = static_cast<CWunderlandContainer*>(aSelf);
+    TBool more = EFalse;
+    TRAPD(err, more = self->iMyStuff->ScanStepL());
+    if (err != KErrNone)
+        {
+        self->StuffFailed();
+        return 0;
+        }
+    if (more)
+        {
+        return 1;
+        }
+    self->iStuffLoad = EStuffWanted;
+    self->StartNextRequest();   // the first batch, once the client is free
+    return 0;
     }
 
 void CWunderlandContainer::LoadStuffBatch()
@@ -1630,12 +1684,23 @@ void CWunderlandContainer::LoadStuffBatch()
         }
     }
 
+TInt CWunderlandContainer::StuffStartCallBack(TAny* aSelf)
+    {
+    CWunderlandContainer* self = static_cast<CWunderlandContainer*>(aSelf);
+    if (self->iStuffLoad == EStuffNone)   // not started by the Account tab meanwhile
+        {
+        self->LoadMyStuff();
+        }
+    return 0;
+    }
+
 void CWunderlandContainer::StuffFinished()
     {
     iMyStuff->Finish();
     iStuffLoad = EStuffDone;
     iStuffShown = ETrue;
     TRAP_IGNORE(ShowMyStuffL());   // only leaves on OOM: the old rows stay
+    TRAP_IGNORE(iMyStuff->SaveL(iEikonEnv->FsSession(), PlatformId()));   // for the next start
     if (iStuffAgain)
         {
         LoadMyStuff();
@@ -1911,9 +1976,9 @@ void CWunderlandContainer::SetPlatformL(TInt aSetting)
         iApi->CancelRequest();   // for the old platform; its page isn't open
         iCategoriesLoading = -1;
         }
-    if (iStuffLoad != EStuffNone)
+    if (iStuffLoad != EStuffNone || iStuffShown)
         {
-        LoadMyStuff();   // POST /updates matches by platform
+        LoadMyStuff();   // POST /updates matches by platform; the kept list too
         }
     ResetFeed(iHomeFeed);   // starts the waiting requests again
     }
@@ -3454,9 +3519,10 @@ void CWunderlandContainer::UpdatePage()
         {
         LoadContentTypes();   // coming back to the tab retries
         }
-    if (active == CWunderlandTabBar::ETabAccount && iStuffLoad == EStuffNone)
+    if (active == CWunderlandTabBar::ETabAccount
+        && (iStuffLoad == EStuffNone || iStuffLoad == EStuffFailed))
         {
-        LoadMyStuff();   // the first visit
+        LoadMyStuff();   // not started yet (Home hasn't loaded), or coming back retries
         }
     DrawDeferred();
     }

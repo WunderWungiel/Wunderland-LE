@@ -244,6 +244,9 @@ private:
     void PasswordResetLoadedL(const CWunderlandApiResponse& aResponse);
     void ShowResetFailedL(TInt aError, const CWunderlandApiResponse* aResponse);
     static TInt ResetSentCallBack(TAny* aSelf);
+    static TInt StuffStartCallBack(TAny* aSelf);   // the load in the background
+    static TInt StuffScanCallBack(TAny* aSelf);    // one registry step
+    TBool StuffInView() const;          // the Account tab or the My stuff page shows
     void ShowResetSentL();              // the "we've sent a link" message
     TBool AccountRequestPending() const;   // a login, sign-up or reset waits or runs
     void MeLoadedL(const CWunderlandApiResponse& aResponse);
@@ -348,6 +351,7 @@ private:
     enum TStuffLoad
         {
         EStuffNone,       // never asked for
+        EStuffScanning,   // the registry is read, a step at a time (iStuffScan)
         EStuffWanted,     // a batch waits for the client
         EStuffLoading,    // a batch is on the way
         EStuffDone,
@@ -355,7 +359,10 @@ private:
         };
     TStuffLoad iStuffLoad;
     TBool iStuffAgain;               // load again once the running load is over
-    TBool iStuffShown;               // a load has finished once: its rows stay during a reload
+    TBool iStuffShown;               // rows to show (a finished load, or the kept list): they stay during a reload
+    // Starts My stuff once Home's first page has been drawn
+    CAsyncCallBack* iStuffStart;     // owned
+    CIdle* iStuffScan;               // owned; the registry steps of a load
     CWunderlandItemPage* iItemPage;                 // owned
     CWunderlandScreenshotViewer* iViewer;           // owned; over iItemPage while iViewerOpen
     TBool iViewerOpen;               // only with EOverlayItem

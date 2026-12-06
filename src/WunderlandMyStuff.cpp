@@ -1,3 +1,5 @@
+#include <f32file.h>
+#include <s32file.h>
 #include "WunderlandApiClient.h"
 #include "WunderlandApplication.h"
 #include "WunderlandInstalled.h"
@@ -7,6 +9,63 @@ namespace
     {
     const TInt KVersionGranularity = 32;
     const TInt KMaxBatch = 100;   // POST /updates takes at most 100 entries
+    const TInt KScanStep = 8;     // packages read per ScanStepL()
+
+    // The kept list: always C:, like the account and settings files
+    _LIT(KFileName, "mystuff.dat");
+    _LIT(KTempSuffix, ".tmp");
+    const TUint8 KFileVersion = 1;
+    // Limits for reading a damaged file
+    const TInt KMaxEntries = 4096;
+    const TInt KMaxPlatformLength = 32;
+    const TInt KMaxTextLength = 256;
+    const TInt KMaxUrlLength = 1024;
+
+    void FilePathL(RFs& aFs, TDes& aPath)
+        {
+        TFileName privatePath;
+        User::LeaveIfError(aFs.PrivatePath(privatePath));   // from the root
+        aPath.Zero();
+        aPath.Append('C');
+        aPath.Append(':');
+        aPath.Append(privatePath);
+        aPath.Append(KFileName);
+        }
+
+    // Through a TDesC&: operator<< picks the descriptor externalizer only
+    // for the base class
+    void WriteTextL(RWriteStream& aStream, const TDesC& aText, TInt aMaxLength)
+        {
+        const TPtrC text(aText.Left(aMaxLength));
+        const TDesC& des = text;
+        aStream << des;
+        }
+
+    void WriteFileL(RFs& aFs, const TDesC& aPath, const TDesC& aPlatform,
+        const RPointerArray<CWunderlandMyStuff::CEntry>& aEntries)
+        {
+        RFileWriteStream stream;
+        User::LeaveIfError(stream.Replace(aFs, aPath, EFileWrite));
+        CleanupClosePushL(stream);
+        const TInt count = Min(aEntries.Count(), KMaxEntries);
+        stream.WriteUint8L(KFileVersion);
+        WriteTextL(stream, aPlatform, KMaxPlatformLength);
+        stream.WriteInt32L(count);
+        for (TInt i = 0; i < count; ++i)
+            {
+            const CWunderlandMyStuff::CEntry& entry = *aEntries[i];
+            stream.WriteInt32L(entry.iId);
+            WriteTextL(stream, *entry.iTitle, KMaxTextLength);
+            WriteTextL(stream, *entry.iCategory, KMaxTextLength);
+            WriteTextL(stream, *entry.iVersion, KMaxTextLength);
+            WriteTextL(stream, *entry.iIconUrl, KMaxUrlLength);
+            stream.WriteInt8L(entry.iRating);
+            stream.WriteInt8L(entry.iUpdate);
+            stream.WriteInt8L(entry.iSelf ? 1 : 0);
+            }
+        stream.CommitL();
+        CleanupStack::PopAndDestroy(&stream);
+        }
     }
 
 CWunderlandMyStuff::CEntry::~CEntry()
@@ -41,19 +100,73 @@ CWunderlandMyStuff::~CWunderlandMyStuff()
     iLists[1].ResetAndDestroy();
     delete iVersions;
     iUids.Close();
+    iInstalled.Close();
+    if (iRegistryOpen)
+        {
+        iRegistry.Close();
+        }
     }
 
-void CWunderlandMyStuff::ScanL()
+void CWunderlandMyStuff::StartScanL()
     {
     Pending().ResetAndDestroy();
     iNext = 0;
-    TRAPD(err, WunderlandInstalled::ListL(iUids, *iVersions));
+    iUids.Reset();
+    iVersions->Reset();
+    iInstalled.Reset();
+    iScanNext = 0;
+    if (!iRegistryOpen)
+        {
+        User::LeaveIfError(iRegistry.Connect());
+        iRegistryOpen = ETrue;
+        }
+    TRAPD(err, iRegistry.InstalledUidsL(iInstalled));
     if (err != KErrNone)
         {
-        iUids.Reset();
-        iVersions->Reset();
+        iInstalled.Reset();
+        iRegistry.Close();
+        iRegistryOpen = EFalse;
         User::Leave(err);
         }
+    }
+
+TBool CWunderlandMyStuff::ScanStepL()
+    {
+    const TInt count = iInstalled.Count();
+    const TInt end = Min(iScanNext + KScanStep, count);
+    TBuf<KMaxVersionText> text;
+    for (; iScanNext < end; ++iScanNext)
+        {
+        const TUid uid(iInstalled[iScanNext]);
+        Swi::RSisRegistryEntry entry;
+        if (entry.Open(iRegistry, uid) != KErrNone)
+            {
+            continue;   // removed meanwhile
+            }
+        TVersion version;
+        TRAPD(err, version = entry.VersionL());
+        entry.Close();
+        if (err != KErrNone)
+            {
+            continue;
+            }
+        WunderlandInstalled::FormatVersion(version, text);
+        iVersions->AppendL(text);
+        const TInt appended = iUids.Append(uid.iUid);
+        if (appended != KErrNone)
+            {
+            iVersions->Delete(iVersions->Count() - 1);   // keeps the two in step
+            User::Leave(appended);
+            }
+        }
+    if (iScanNext < count)
+        {
+        return ETrue;
+        }
+    iInstalled.Reset();
+    iRegistry.Close();
+    iRegistryOpen = EFalse;
+    return EFalse;
     }
 
 TBool CWunderlandMyStuff::NextBatchL(RArray<TWunderlandInstalledApp>& aBatch)
@@ -132,6 +245,91 @@ void CWunderlandMyStuff::Finish()
     Pending().Sort(TLinearOrder<CEntry>(CWunderlandMyStuff::Compare));
     iLists[iShown].ResetAndDestroy();
     iShown = 1 - iShown;   // the results are the list; the old one's array collects the next
+    }
+
+TBool CWunderlandMyStuff::Load(RFs& aFs, const TDesC& aPlatform)
+    {
+    Pending().ResetAndDestroy();
+    TRAPD(err, ReadL(aFs, aPlatform));
+    if (err != KErrNone)
+        {
+        Pending().ResetAndDestroy();   // missing, damaged or for another platform
+        return EFalse;
+        }
+    Finish();   // saved sorted; sorting again costs little
+    return ETrue;
+    }
+
+// The file: version (uint8), platform ID, count (int32), then each entry:
+// id (int32), title, category, version, icon URL, rating, update and self
+// (int8 each).
+void CWunderlandMyStuff::ReadL(RFs& aFs, const TDesC& aPlatform)
+    {
+    TFileName path;
+    FilePathL(aFs, path);
+    RFileReadStream stream;
+    User::LeaveIfError(stream.Open(aFs, path, EFileRead | EFileShareReadersOnly));
+    CleanupClosePushL(stream);
+    if (stream.ReadUint8L() != KFileVersion)
+        {
+        User::Leave(KErrCorrupt);
+        }
+    HBufC* platform = HBufC::NewLC(stream, KMaxPlatformLength);
+    if (*platform != aPlatform)
+        {
+        User::Leave(KErrNotFound);   // "Show apps for" has changed since
+        }
+    CleanupStack::PopAndDestroy(platform);
+    const TInt count = stream.ReadInt32L();
+    if (count < 0 || count > KMaxEntries)
+        {
+        User::Leave(KErrCorrupt);
+        }
+    for (TInt i = 0; i < count; ++i)
+        {
+        CEntry* entry = new (ELeave) CEntry;
+        CleanupStack::PushL(entry);
+        entry->iId = stream.ReadInt32L();
+        entry->iTitle = HBufC::NewL(stream, KMaxTextLength);
+        entry->iCategory = HBufC::NewL(stream, KMaxTextLength);
+        entry->iVersion = HBufC::NewL(stream, KMaxTextLength);
+        entry->iIconUrl = HBufC::NewL(stream, KMaxUrlLength);
+        entry->iRating = stream.ReadInt8L();
+        const TInt update = stream.ReadInt8L();
+        if (update != EUpdateNone && update != EUpdateNewer && update != EUpdateDifferent)
+            {
+            User::Leave(KErrCorrupt);
+            }
+        entry->iUpdate = static_cast<TUpdate>(update);
+        entry->iSelf = (stream.ReadInt8L() != 0);
+        Pending().AppendL(entry);
+        CleanupStack::Pop(entry);
+        }
+    CleanupStack::PopAndDestroy(&stream);
+    }
+
+// Written to a temporary file first, so a failure never leaves half a file
+void CWunderlandMyStuff::SaveL(RFs& aFs, const TDesC& aPlatform) const
+    {
+    TInt err = aFs.CreatePrivatePath(EDriveC);
+    if (err != KErrNone && err != KErrAlreadyExists)
+        {
+        User::Leave(err);
+        }
+    TFileName path;
+    FilePathL(aFs, path);
+    TFileName temp(path);
+    temp.Append(KTempSuffix);
+    TRAP(err, WriteFileL(aFs, temp, aPlatform, Entries()));
+    if (err == KErrNone)
+        {
+        err = aFs.Replace(temp, path);
+        }
+    if (err != KErrNone)
+        {
+        aFs.Delete(temp);
+        User::Leave(err);
+        }
     }
 
 RPointerArray<CWunderlandMyStuff::CEntry>& CWunderlandMyStuff::Pending()

@@ -8,8 +8,8 @@
 const TInt KMaxVersionText = 16;
 
 // What's installed on the phone: the SIS registry (by package UID) and the
-// application list (by app UID). Synchronous; only ListL() needs a
-// capability (ReadUserData).
+// application list (by app UID). Synchronous; no capability needed.
+// (The list of every package is read by CWunderlandMyStuff, step by step.)
 namespace WunderlandInstalled
     {
     // KErrNone if a package with this UID is installed, with aVersion set to its
@@ -18,11 +18,8 @@ namespace WunderlandInstalled
     // returned. Never leaves. aVersion: at least KMaxVersionText long.
     TInt Find(TUint32 aUid, TDes& aVersion);
 
-    // Every installed package: its UID into aUids and its version, written as
-    // Find() writes it, into aVersions at the same index. Both are emptied
-    // first. A package whose version can't be read is left out. Leaves if
-    // the registry can't be read.
-    void ListL(RArray<TUint32>& aUids, CDesCArray& aVersions);
+    // A package version as Find() writes it; aText: at least KMaxVersionText long.
+    void FormatVersion(const TVersion& aVersion, TDes& aText);
 
     // ETrue if an application is registered under this UID. EFalse on any error.
     TBool CanOpen(TUint32 aUid);
