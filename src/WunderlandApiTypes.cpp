@@ -38,6 +38,8 @@ namespace
     _LIT8(KKeyPublisher, "publisher");
     _LIT8(KKeyRating, "rating");
     _LIT8(KKeyRelated, "related");
+    _LIT8(KKeyReportUrl, "report_url");
+    _LIT8(KKeyReviews, "reviews");
     _LIT8(KKeyRounded, "rounded");
     _LIT8(KKeyScreenshots, "screenshots");
     _LIT8(KKeySelf, "self");
@@ -262,6 +264,16 @@ TInt TWunderlandRating::Distribution(TInt aStars) const
 
 // ---------------------------------------------------------------------------
 
+TWunderlandReview::TWunderlandReview(const CWunderlandJsonValue* aJson) : iJson(aJson) {}
+TInt TWunderlandReview::Id() const                 { return Int(iJson, KKeyId); }
+const TDesC& TWunderlandReview::Username() const   { return Str(iJson, KKeyUsername); }
+TInt TWunderlandReview::Rating() const             { return Int(iJson, KKeyRating); }
+const TDesC& TWunderlandReview::Text() const       { return Str(iJson, KKeyText); }
+TInt TWunderlandReview::UpdatedAt(TTime& aTime) const { return Timestamp(iJson, KKeyUpdatedAt, aTime); }
+const TDesC& TWunderlandReview::ReportUrl() const   { return Str(iJson, KKeyReportUrl); }
+
+// ---------------------------------------------------------------------------
+
 TWunderlandDownload::TWunderlandDownload(const CWunderlandJsonValue* aJson) : iJson(aJson) {}
 const TDesC& TWunderlandDownload::Url() const       { return Str(iJson, KKeyUrl); }
 const TDesC& TWunderlandDownload::DirectUrl() const { return Str(iJson, KKeyDirectUrl); }
@@ -342,6 +354,7 @@ const TDesC& TWunderlandContent::AddonText() const  { return Str(Get(iJson, KKey
 const TDesC& TWunderlandContent::AddonUrl() const   { return Str(Get(iJson, KKeyAddon), KKeyUrl); }
 const TDesC& TWunderlandContent::RelatedUrl() const { return Str(Get(iJson, KKeyLinks), KKeyRelated); }
 const TDesC& TWunderlandContent::RatingUrl() const  { return Str(Get(iJson, KKeyLinks), KKeyRating); }
+const TDesC& TWunderlandContent::ReviewsUrl() const { return Str(Get(iJson, KKeyLinks), KKeyReviews); }
 
 // ---------------------------------------------------------------------------
 

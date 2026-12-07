@@ -34,7 +34,8 @@ enum TWunderlandApiRequest
     EWunderlandApiLogout,         // DELETE /auth/token (sent as POST + X-HTTP-Method-Override)
     EWunderlandApiMe,             // GET /me
     EWunderlandApiUrl,            // GET of a URL taken from a response (links.self, ...)
-    EWunderlandApiFile            // GET of a non-JSON file (icon_url, ...): raw body
+    EWunderlandApiFile,           // GET of a non-JSON file (icon_url, ...): raw body
+    EWunderlandApiReviews         // GET /content/{id}/reviews
     };
 
 // Filters, sorting and paging for GET /content. Empty strings and 0 mean
@@ -96,7 +97,7 @@ public:
     const CWunderlandJsonValue* Data() const;
     TInt Count() const;                         // items in a "data" array, else 0
     const CWunderlandJsonValue* ItemAt(TInt aIndex) const;   // NULL if out of range
-    TWunderlandPageMeta Meta() const;           // /content, /news, /related
+    TWunderlandPageMeta Meta() const;           // /content, /news, /related, /reviews
 
     // Takes the whole parsed body (envelope included); Data() and every view
     // made from it then belong to the caller's copy. NULL if there is none.
@@ -181,6 +182,9 @@ public:
     void StartContentL(TInt aId);
     void StartRelatedL(TInt aId, const TDesC& aPlatform, TInt aLimit = 0);
     void StartRatingL(TInt aId);
+    // Published written reviews, newest text edit first. The response's
+    // Meta().Total() is the number of published reviews for the item.
+    void StartReviewsL(TInt aId, TInt aPage = 0, TInt aPerPage = 0);
     // Rate an item 1-5 stars (else KErrArgument), or change the user's
     // rating; KErrNotReady without a token. The answer is the item's rating
     // as GET /content/{id}/rating gives it, the new one included.

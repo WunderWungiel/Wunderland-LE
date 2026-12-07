@@ -24,7 +24,7 @@ namespace WunderlandApi
     TInt ParseTimestamp(const TDesC& aText, TTime& aTime);
     }
 
-// Pagination info of /content and /news ("meta").
+// Pagination info for lists such as /content, /news and /reviews ("meta").
 class TWunderlandPageMeta
     {
 public:
@@ -136,6 +136,21 @@ private:
     const CWunderlandJsonValue* iJson;
     };
 
+// Published written review (GET /content/{id}/reviews).
+class TWunderlandReview
+    {
+public:
+    TWunderlandReview(const CWunderlandJsonValue* aJson);
+    TInt Id() const;
+    const TDesC& Username() const;
+    TInt Rating() const;              // 1-5 stars
+    const TDesC& Text() const;         // plain text, '\n' line breaks
+    TInt UpdatedAt(TTime& aTime) const; // last text edit, UTC
+    const TDesC& ReportUrl() const;    // mailto:
+private:
+    const CWunderlandJsonValue* iJson;
+    };
+
 // Download info of a content item.
 class TWunderlandDownload
     {
@@ -187,6 +202,7 @@ public:
     const TDesC& AddonUrl() const;
     const TDesC& RelatedUrl() const;
     const TDesC& RatingUrl() const;
+    const TDesC& ReviewsUrl() const;
 
 private:
     const CWunderlandJsonValue* iJson;

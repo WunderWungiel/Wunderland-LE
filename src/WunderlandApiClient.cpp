@@ -21,6 +21,7 @@ namespace
     _LIT8(KPathContentItem, "/content/");
     _LIT8(KPathRelated, "/related");
     _LIT8(KPathRating, "/rating");
+    _LIT8(KPathReviews, "/reviews");
     _LIT8(KPathNews, "/news");
     _LIT8(KPathNewsItem, "/news/");
     _LIT8(KPathClients, "/clients");
@@ -501,6 +502,16 @@ void CWunderlandApiClient::StartRatingL(TInt aId)
     BeginRequestL(EWunderlandApiRating, KPathContentItem);
     AppendIntL(aId);
     AppendL(KPathRating);
+    SendL();
+    }
+
+void CWunderlandApiClient::StartReviewsL(TInt aId, TInt aPage, TInt aPerPage)
+    {
+    BeginRequestL(EWunderlandApiReviews, KPathContentItem);
+    AppendIntL(aId);
+    AppendL(KPathReviews);
+    AppendIntParamL(KParamPage, aPage);
+    AppendIntParamL(KParamPerPage, aPerPage);
     SendL();
     }
 
