@@ -3442,7 +3442,7 @@ void CWunderlandContainer::MineLoaded(TInt aId, const CWunderlandApiResponse& aR
         return;
         }
     const TWunderlandRating rating(aResponse.Data());
-    iItemPage->SetRating(rating.Rounded());
+    iItemPage->SetRating(rating);
     TRAP_IGNORE(iReviewsPage->ShowMineL(rating.Mine(), rating.MyReviewText()));
     iReviewsPage->DrawDeferred();
     }
@@ -3455,7 +3455,7 @@ void CWunderlandContainer::RateLoadedL(const CWunderlandApiResponse& aResponse)
         User::Leave(KErrCorrupt);
         }
     const TWunderlandRating rating(aResponse.Data());
-    iItemPage->SetRating(rating.Rounded());
+    iItemPage->SetRating(rating);
     TRAP_IGNORE(iReviewsPage->ReviewSavedL(rating.Mine(), rating.MyReviewText()));
     iReviewsPage->ReloadReviews();
     iNextReviewsPage = 1;

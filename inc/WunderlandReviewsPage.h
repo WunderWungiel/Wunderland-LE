@@ -79,7 +79,7 @@ private:
     TRow iPressedRow;
     TInt iStars;
     TBool iStarsChosen;
-    TInt iTotal;                       // -1 until the first page arrives
+    TInt iTotal;                       // published written reviews; -1 before the first page
     TInt iReviewsHeight;
     TLoadState iLoadState;
     TInt iScrollY;

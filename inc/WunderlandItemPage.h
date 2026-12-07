@@ -9,6 +9,7 @@
 
 class CFbsBitmap;
 class TWunderlandContent;
+class TWunderlandRating;
 class MWunderlandItemPageObserver;   // defined after the page
 
 // Full-screen page of one store entry (GET /content/{id}), shown instead of
@@ -19,8 +20,8 @@ class MWunderlandItemPageObserver;   // defined after the page
 // - a white box with the install state and a big button to match (see
 //   SetInstallState()) or a download's progress (SetDownload()), the description cut to a few lines (">>" after
 //   them if it goes on; it then opens the whole one), the
-//   reviews (number of ratings and the stars, ">>" at the bottom right:
-//   they open the rate page) and a row of screenshots that scrolls
+//   reviews (rating count and stars, ">>" opens the reviews page)
+//   and a row of screenshots that scrolls
 //   sideways when they don't all fit,
 // - "Related items" (GET /content/{id}/related) in the same list as the
 //   Home tab (a CWunderlandAppList; the owner fills it through List()).
@@ -110,7 +111,8 @@ public:
     TBool DescriptionHighlighted() const;
     TBool ReviewsHighlighted() const;
     TInt Rating() const;             // the item's aggregate, 0-5 whole stars
-    void SetRating(TInt aRounded);
+    TInt RatingCount() const;
+    void SetRating(const TWunderlandRating& aRating);
 
     // aCanOpen: an app is registered under the entry's UID (only matters for
     // EInstallInstalled). Re-lays out the box; a highlighted button or
@@ -267,6 +269,7 @@ private:
     HBufC* iDescWrap;                // owned
     CArrayFixFlat<TPtrC>* iDescLines;   // owned
     TInt iRating;                    // 0-5 whole stars
+    TInt iRatingCount;
     TInt iScreenshotCount;
     TInt iShotFocus;                 // the framed screenshot
     TInt iShotScroll;                // pixels the row is scrolled to the left

@@ -59,7 +59,7 @@ namespace
     _LIT(KInstalling, "Installing");
     _LIT(KCancel, "Cancel");
     _LIT(KMore, ">>");
-    _LIT(KReviews, "Reviews");
+    _LIT(KReviewsCount, "Reviews (%d)");
     _LIT(KRelatedTitle, "Related items");
     _LIT(KByFormat, "By %S");
     _LIT(KCategoryFormat, "%S > %S");
@@ -214,6 +214,7 @@ void CWunderlandItemPage::ResetL(const TDesC& aTitle)
     iDescCut = EFalse;
     iDescMore = EFalse;
     iRating = 0;
+    iRatingCount = 0;
     iScreenshotCount = 0;
     iShotFocus = 0;
     iShotScroll = 0;
@@ -357,8 +358,7 @@ void CWunderlandItemPage::SetContentL(const TWunderlandContent& aContent)
     delete iFullDescription;
     iFullDescription = fullDescription;
     iDescCut = cut;
-    const TWunderlandRating rating(aContent.Rating());
-    iRating = rating.Rounded();
+    SetRating(aContent.Rating());
     iScreenshotCount = aContent.ScreenshotCount();
     if (iScreenshotCount > KMaxScreenshots)
         {
@@ -628,9 +628,15 @@ TInt CWunderlandItemPage::Rating() const
     return iRating;
     }
 
-void CWunderlandItemPage::SetRating(TInt aRounded)
+TInt CWunderlandItemPage::RatingCount() const
     {
-    iRating = aRounded;
+    return iRatingCount;
+    }
+
+void CWunderlandItemPage::SetRating(const TWunderlandRating& aRating)
+    {
+    iRating = aRating.Rounded();
+    iRatingCount = aRating.Count();
     iList->DrawDeferred();   // the header is drawn by the list
     }
 
@@ -1562,7 +1568,7 @@ void CWunderlandItemPage::DrawDescription(CWindowGc& aGc, const TRect& aSection)
                  TPoint(right - moreW, y + font->HeightInPixels() - bold->HeightInPixels()), moreW);
     }
 
-// "Reviews" and the stars, centred vertically; ">>" at the right,
+// "Reviews (N)" and the stars, centred vertically; ">>" at the right,
 // on the same line. Highlighted like the description.
 void CWunderlandItemPage::DrawReviews(CWindowGc& aGc, const TRect& aSection) const
     {
@@ -1578,8 +1584,10 @@ void CWunderlandItemPage::DrawReviews(CWindowGc& aGc, const TRect& aSection) con
     const TInt moreLeft = aSection.iBr.iX - Px(KPad) - moreW;
     const TInt right = moreLeft - Px(KMoreGap);
     const TInt boldTop = centre - bold->HeightInPixels() / 2;
-    DrawTextLine(aGc, *bold, KReviews, focused ? KHiTextColor() : KTextColor(), TPoint(x, boldTop), right - x);
-    const TInt starX = x + bold->TextWidthInPixels(KReviews) + Px(KStarsGap);
+    TBuf<24> text;
+    text.Format(KReviewsCount, iRatingCount);
+    DrawTextLine(aGc, *bold, text, focused ? KHiTextColor() : KTextColor(), TPoint(x, boldTop), right - x);
+    const TInt starX = x + bold->TextWidthInPixels(text) + Px(KStarsGap);
     if (starX + iList->StarsWidth() <= right)
         {
         iList->DrawStars(aGc, iRating, TPoint(starX, centre - iList->StarsHeight() / 2));

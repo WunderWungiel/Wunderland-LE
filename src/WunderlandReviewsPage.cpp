@@ -34,7 +34,6 @@ namespace
     const TInt KStarY[KStarPoints] = { -1000, -309, -309, 118, 809, 382, 809, 118, -309, -309 };
 
     _LIT(KPageTitle, "Reviews of ");
-    _LIT(KReviews, "Reviews");
     _LIT(KReviewsCount, "Reviews (%d)");
     _LIT(KBy, "By ");
     _LIT(KLoading, "Loading...");
@@ -765,11 +764,8 @@ void CWunderlandReviewsPage::DrawHeading(CWindowGc& aGc, const TRect& aContent, 
     {
     const CFont* font = WunderlandDraw::HeadingFont();
     const CWunderlandAppList& stars = iItem.List();
-    TBuf<32> text(KReviews);
-    if (iTotal >= 0)
-        {
-        text.Format(KReviewsCount, iTotal);
-        }
+    TBuf<24> text;
+    text.Format(KReviewsCount, iItem.RatingCount());
     const TInt left = aContent.iTl.iX + Px(KMargin);
     const TInt top = aTop + Px(KMargin);
     const TInt height = Max(font->HeightInPixels(), stars.StarsHeight());
