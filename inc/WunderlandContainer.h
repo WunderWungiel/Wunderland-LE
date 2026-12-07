@@ -27,6 +27,7 @@ class CWunderlandContentListPage;
 class CWunderlandSearchResultsPage;
 class CWunderlandScreenshotViewer;
 class CWunderlandDescriptionPage;
+class CWunderlandReviewsPage;
 class CWunderlandRatePage;
 class CWunderlandMyStuff;
 class CWunderlandDeviceName;
@@ -66,8 +67,9 @@ class MWunderlandPage;
 // A screenshot opened from the item page (OK on its row, or a tap) shows
 // full-screen over it (CWunderlandScreenshotViewer), loaded at screen size;
 // Back returns to the item page with that screenshot framed.
-// The item page's reviews row (OK or a tap) opens the rate page over it
-// (CWunderlandRatePage): five stars and a Rate button. Signed in, the
+// The item page's reviews row (OK or a tap) opens the written reviews list
+// over it, with more reviews loaded as the user scrolls. Its Store menu
+// opens the rate page (CWunderlandRatePage): five stars and a Rate button. Signed in, the
 // user's own rating (GET /content/{id}/rating) is shown chosen; Rate sends
 // PUT /content/{id}/rating under a wait note, then the item page shows the
 // new numbers. Signed out, Rate says to sign in.
@@ -132,6 +134,8 @@ public:
     // be saved (it has one and no download runs), it has a web page.
     TBool CanSaveItem() const;
     TBool HasItemWebPage() const;
+    TBool CanRateItem() const;
+    void OpenRateL();                   // from the item page's Store menu
     // Downloads the open item's file into download\ (C:\Data\download\, E:\download\), not installed.
     void SaveItemL();
     // Opens the open item's web page (links.web) in the browser.
@@ -280,8 +284,12 @@ private:
     void CloseScreenshot();             // back to the item page
     void OpenDescriptionL();            // the open item page's whole description
     void CloseDescription();            // back to the item page
+    void OpenReviewsL();
+    void CloseReviews();
+    void QueueReviews(TBool aRetry);
+    void LoadReviews();                  // when the shared client is idle
+    void ReviewsLoadedL(const CWunderlandApiResponse& aResponse);
     // Rating the open item
-    void OpenRateL();                   // over the open item page
     void CloseRate();                   // back to the item page
     void RateL();                       // the Rate button: sends the chosen stars
     void LoadMine();                    // GET /content/{id}/rating for the rate page, when the client is idle
@@ -368,6 +376,11 @@ private:
     TBool iViewerOpen;               // only with EOverlayItem
     CWunderlandDescriptionPage* iDescPage;          // owned; over iItemPage while iDescOpen
     TBool iDescOpen;                 // only with EOverlayItem; never with iViewerOpen
+    CWunderlandReviewsPage* iReviewsPage;           // owned; over iItemPage while iReviewsOpen
+    TBool iReviewsOpen;
+    TBool iReviewsWanted;
+    TBool iReviewsLoading;
+    TInt iNextReviewsPage;
     CWunderlandRatePage* iRatePage;  // owned; over iItemPage while iRateOpen
     TBool iRateOpen;                 // only with EOverlayItem; never with iViewerOpen or iDescOpen
     TInt iRateItem;                  // the item iRatePage is for (and a sent rating's); 0: none

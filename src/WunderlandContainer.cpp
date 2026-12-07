@@ -25,6 +25,7 @@
 #include "WunderlandLE_0xE4F76EAD.rsg"
 #include "WunderlandScreenshotViewer.h"
 #include "WunderlandDescriptionPage.h"
+#include "WunderlandReviewsPage.h"
 #include "WunderlandRatePage.h"
 #include "WunderlandSearchPage.h"
 #include "WunderlandSearchResultsPage.h"
@@ -298,6 +299,9 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iViewer->MakeVisible(EFalse);
     iDescPage = CWunderlandDescriptionPage::NewL(*this);
     iDescPage->MakeVisible(EFalse);
+    iReviewsPage = CWunderlandReviewsPage::NewL(*this, *iItemPage);
+    iReviewsPage->MakeVisible(EFalse);
+    iReviewsPage->SetObserver(this);
     iRatePage = CWunderlandRatePage::NewL(*this);
     iRatePage->MakeVisible(EFalse);
     iRatePage->SetObserver(this);
@@ -371,6 +375,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iItemPage->ActivateL();
     iViewer->ActivateL();
     iDescPage->ActivateL();
+    iReviewsPage->ActivateL();
     iRatePage->ActivateL();
     // The list kept from the last run, until the load after Home's first
     // page checks it again
@@ -429,6 +434,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iItemTitles;
     delete iViewer;         // uses the item page
     delete iDescPage;
+    delete iReviewsPage;   // uses the item page's star images
     delete iRatePage;
     delete iItemPage;
     delete iListPage;
@@ -780,6 +786,7 @@ void CWunderlandContainer::StartNextRequest()
     {
     StartAccountRequest();   // first: the user waits on a note for a login
     LoadItem();
+    LoadReviews();
     LoadUpdate();
     LoadMine();
     if (StuffInView())
@@ -980,6 +987,19 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
                 }
             break;
             }
+        case EWunderlandApiReviews:
+            {
+            iReviewsLoading = EFalse;
+            if (iReviewsOpen)
+                {
+                TRAPD(err, ReviewsLoadedL(aResponse));
+                if (err != KErrNone)
+                    {
+                    iReviewsPage->SetLoadFailed();
+                    }
+                }
+            break;
+            }
         case EWunderlandApiRating:
             {
             const TInt id = iMineLoading;
@@ -1172,6 +1192,11 @@ void CWunderlandContainer::HandleBackL()
         CloseDescription();
         return;
         }
+    if (iReviewsOpen)
+        {
+        CloseReviews();
+        return;
+        }
     if (iRateOpen)
         {
         CloseRate();
@@ -1232,6 +1257,10 @@ void CWunderlandContainer::GoHomeL()
     if (iDescOpen)
         {
         CloseDescription();
+        }
+    if (iReviewsOpen)
+        {
+        CloseReviews();
         }
     if (iRateOpen)
         {
@@ -3288,7 +3317,83 @@ void CWunderlandContainer::CloseDescription()
 
 void CWunderlandContainer::HandleItemReviewsL()
     {
-    OpenRateL();
+    OpenReviewsL();
+    }
+
+void CWunderlandContainer::OpenReviewsL()
+    {
+    if (ItemId() <= 0 || !iItemPage->IsVisible() || !iItemPage->HasDetails())
+        {
+        return;
+        }
+    iReviewsPage->SetItemL();
+    iNextReviewsPage = 1;
+    iReviewsOpen = ETrue;
+    iItemPage->MakeVisible(EFalse);
+    iReviewsPage->MakeVisible(ETrue);
+    QueueReviews(EFalse);
+    DrawDeferred();
+    }
+
+void CWunderlandContainer::CloseReviews()
+    {
+    iReviewsOpen = EFalse;
+    iReviewsWanted = EFalse;
+    if (iReviewsLoading)
+        {
+        iApi->CancelRequest();
+        iReviewsLoading = EFalse;
+        }
+    iReviewsPage->MakeVisible(EFalse);
+    iReviewsPage->Reset();
+    iItemPage->MakeVisible(ETrue);
+    StartNextRequest();
+    DrawDeferred();
+    }
+
+void CWunderlandContainer::QueueReviews(TBool aRetry)
+    {
+    if (iReviewsOpen && iReviewsPage->RequestMore(aRetry))
+        {
+        iReviewsWanted = ETrue;
+        StartNextRequest();
+        }
+    }
+
+void CWunderlandContainer::LoadReviews()
+    {
+    if (!iReviewsWanted || iApi->IsBusy())
+        {
+        return;
+        }
+    iReviewsWanted = EFalse;
+    TRAPD(err, iApi->StartReviewsL(ItemId(), iNextReviewsPage));
+    if (err == KErrNone)
+        {
+        iReviewsLoading = ETrue;
+        }
+    else
+        {
+        iReviewsPage->SetLoadFailed();
+        }
+    }
+
+void CWunderlandContainer::ReviewsLoadedL(const CWunderlandApiResponse& aResponse)
+    {
+    User::LeaveIfError(aResponse.Error());
+    if (aResponse.Meta().Page() != iNextReviewsPage)
+        {
+        User::Leave(KErrCorrupt);
+        }
+    iReviewsPage->AppendPageL(aResponse);
+    ++iNextReviewsPage;
+    iReviewsWanted = iReviewsPage->RequestMore(EFalse);
+    }
+
+TBool CWunderlandContainer::CanRateItem() const
+    {
+    return ItemId() > 0 && iItemPage->HasDetails() &&
+           !iViewerOpen && !iDescOpen && !iReviewsOpen && !iRateOpen;
     }
 
 // Covers the item page, like the description; its softkeys ("Store menu" /
@@ -3296,11 +3401,11 @@ void CWunderlandContainer::HandleItemReviewsL()
 // chosen.
 void CWunderlandContainer::OpenRateL()
     {
-    const TInt id = ItemId();
-    if (id <= 0 || iViewerOpen || iDescOpen || iRateOpen || AccountRequestPending())
+    if (!CanRateItem() || AccountRequestPending())
         {
         return;
         }
+    const TInt id = ItemId();
     const TDesC& name = iItemPage->Title();
     HBufC* title = HBufC::NewLC(KRateTitle().Length() + name.Length());
     title->Des().Format(KRateTitle, &name);
@@ -3391,7 +3496,11 @@ void CWunderlandContainer::MineLoaded(TInt aId, const CWunderlandApiResponse& aR
     const TWunderlandRating rating(aResponse.Data());
     if (aId == ItemId())
         {
-        iItemPage->SetRating(rating.Rounded(), rating.Count());
+        iItemPage->SetRating(rating.Rounded());
+        if (iReviewsOpen)
+            {
+            iReviewsPage->DrawDeferred();
+            }
         }
     if (iRateOpen && aId == iRateItem)
         {
@@ -3411,7 +3520,7 @@ void CWunderlandContainer::RateLoadedL(const CWunderlandApiResponse& aResponse)
     const TWunderlandRating rating(aResponse.Data());
     if (iRateItem > 0 && iRateItem == ItemId())
         {
-        iItemPage->SetRating(rating.Rounded(), rating.Count());
+        iItemPage->SetRating(rating.Rounded());
         }
     CloseRate();
     ShowNoteL(KRated, EFalse);
@@ -3637,7 +3746,9 @@ void CWunderlandContainer::SizeChanged()
     iItemPage->SetRect(rect);
     iViewer->SetRect(rect);
     iDescPage->SetRect(rect);
+    iReviewsPage->SetRect(rect);
     iRatePage->SetRect(rect);
+    QueueReviews(EFalse);
     TRAP_IGNORE(UpdateTooltipL(EFalse));   // only leaves on OOM; the old tooltip stays
     }
 
@@ -3682,6 +3793,10 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
                 if (iDescOpen)
                     {
                     return iDescPage;
+                    }
+                if (iReviewsOpen)
+                    {
+                    return iReviewsPage;
                     }
                 return iRateOpen ? static_cast<CCoeControl*>(iRatePage) : iItemPage;
             case EOverlaySignIn:
@@ -3758,6 +3873,10 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
     else if (aControl == iResultsPage)
         {
         OpenItemL(iResultsPage->List(), iResultsPage->List().Highlighted());
+        }
+    else if (aControl == iReviewsPage)
+        {
+        QueueReviews(ETrue);
         }
     else if (aControl == iRatePage)
         {
@@ -3960,6 +4079,26 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                 return EKeyWasNotConsumed;
             }
         }
+    if (iOverlay == EOverlayItem && iReviewsOpen)
+        {
+        switch (aKeyEvent.iCode)
+            {
+            case EKeyDownArrow:
+            case EKeyUpArrow:
+                {
+                const TBool down = aKeyEvent.iCode == EKeyDownArrow;
+                iReviewsPage->Scroll(down ? 1 : -1);
+                QueueReviews(down);
+                return EKeyWasConsumed;
+                }
+            case EKeyOK:
+            case EKeyEnter:
+                QueueReviews(ETrue);
+                return EKeyWasConsumed;
+            default:
+                return EKeyWasNotConsumed;
+            }
+        }
     if (iOverlay == EOverlayItem && iRateOpen)
         {
         // The rate page: left/right (or 1-5) choose the stars, up/down move
@@ -3996,7 +4135,7 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
         // Item page: up/down through the install button, the description
         // (if it's cut), the reviews, the screenshots and the related items;
         // left/right through the screenshots. OK presses the button, opens
-        // the whole description, opens the rate page, opens the framed
+        // the whole description, opens the reviews list, opens the framed
         // screenshot full-screen or opens a related item. Back is the right
         // softkey.
         switch (aKeyEvent.iCode)
@@ -4020,7 +4159,7 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                     }
                 else if (iItemPage->ReviewsHighlighted())
                     {
-                    OpenRateL();
+                    OpenReviewsL();
                     }
                 else if (iItemPage->ShotsHighlighted())
                     {

@@ -99,6 +99,7 @@ public:
     // as EInstallNoUid.
     void SetContentL(const TWunderlandContent& aContent);
     void SetLoadFailedL();
+    TBool HasDetails() const;
     TBool CanRetry() const;          // the details failed to load
     TInt ScreenshotCount() const;    // shown, at most KMaxScreenshots
     const TDesC& Title() const;      // the entry's name, as in the page header
@@ -108,9 +109,8 @@ public:
     TBool DescriptionCut() const;
     TBool DescriptionHighlighted() const;
     TBool ReviewsHighlighted() const;
-    // The reviews row's numbers, e.g. after the user rated the item:
-    // aRounded 0-5 whole stars, aCount ratings.
-    void SetRating(TInt aRounded, TInt aCount);
+    TInt Rating() const;             // the item's aggregate, 0-5 whole stars
+    void SetRating(TInt aRounded);
 
     // aCanOpen: an app is registered under the entry's UID (only matters for
     // EInstallInstalled). Re-lays out the box; a highlighted button or
@@ -175,7 +175,7 @@ private:
         {
         ESpotButton,
         ESpotMore,       // the description and its ">>"
-        ESpotReviews,    // "Reviews (n)", the stars and ">>"
+        ESpotReviews,    // "Reviews", the stars and ">>"
         ESpotShots,      // the screenshot row
         ESpotNone = -1
         };
@@ -267,7 +267,6 @@ private:
     HBufC* iDescWrap;                // owned
     CArrayFixFlat<TPtrC>* iDescLines;   // owned
     TInt iRating;                    // 0-5 whole stars
-    TInt iRatingCount;
     TInt iScreenshotCount;
     TInt iShotFocus;                 // the framed screenshot
     TInt iShotScroll;                // pixels the row is scrolled to the left

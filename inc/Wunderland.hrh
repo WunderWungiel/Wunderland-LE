@@ -8,7 +8,8 @@ enum TWunderlandCommands
     EWunderlandCmdSignIn,          // sign-in page's left softkey: POST /auth/token
     EWunderlandCmdSignUp,          // sign-up page's left softkey: POST /auth/register
     EWunderlandCmdSaveItem,        // Store menu on an item page: its file into Downloads
-    EWunderlandCmdItemWebPage      // Store menu on an item page: links.web in the browser
+    EWunderlandCmdItemWebPage,     // Store menu on an item page: links.web in the browser
+    EWunderlandCmdRateItem         // Store menu on an item page: open the rating page
     };
 
 // Dialog control IDs

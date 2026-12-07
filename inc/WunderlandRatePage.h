@@ -4,7 +4,7 @@
 #include <coecntrl.h>
 #include "WunderlandDrawUtils.h"
 
-// Rating an item, opened from the item page's reviews row (over the item
+// Rating an item, opened from the item page's Store menu (over the item
 // page, with its "Store menu" / "Back" softkeys): the page header ("Rate
 // <name>"), then a white box with five big stars and a blue "Rate" button
 // under them.
