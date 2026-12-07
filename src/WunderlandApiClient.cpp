@@ -91,6 +91,8 @@ namespace
     _LIT8(KResetEnd, "\"}");
     // PUT /content/{id}/rating body: {"rating":4}
     _LIT8(KRateBegin, "{\"rating\":");
+    _LIT8(KRateText, ",\"review_text\":\"");
+    _LIT8(KRateTextEnd, "\"");
     _LIT8(KRateEnd, "}");
     const TInt KMaxStars = 5;
     _LIT8(KEmptyObject, "{}");   // DELETE /auth/token has no body; the POST carrying it sends an empty object
@@ -515,7 +517,7 @@ void CWunderlandApiClient::StartReviewsL(TInt aId, TInt aPage, TInt aPerPage)
     SendL();
     }
 
-void CWunderlandApiClient::StartRateL(TInt aId, TInt aStars)
+void CWunderlandApiClient::StartRateL(TInt aId, TInt aStars, const TDesC* aReviewText)
     {
     if (aStars < 1 || aStars > KMaxStars)
         {
@@ -534,6 +536,15 @@ void CWunderlandApiClient::StartRateL(TInt aId, TInt aStars)
     TBuf8<1> stars;
     stars.Append(TChar('0' + aStars));
     AppendToL(iRequestBody, stars);
+    if (aReviewText)
+        {
+        HBufC8* text = CnvUtfConverter::ConvertFromUnicodeToUtf8L(*aReviewText);
+        CleanupStack::PushL(text);
+        AppendToL(iRequestBody, KRateText);
+        AppendJsonStringL(iRequestBody, *text);
+        AppendToL(iRequestBody, KRateTextEnd);
+        CleanupStack::PopAndDestroy(text);
+        }
     AppendToL(iRequestBody, KRateEnd);
     SendL();
     }

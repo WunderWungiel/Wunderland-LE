@@ -6,9 +6,9 @@
 
 class CWunderlandApiResponse;
 class CWunderlandItemPage;
+class CEikEdwin;
 
-// Full-screen list of published reviews. The item page supplies the rating
-// and star images, and the container fetches more reviews when asked.
+// Rating and optional written review above the published reviews.
 class CWunderlandReviewsPage : public CCoeControl
     {
 public:
@@ -16,14 +16,25 @@ public:
                                          const CWunderlandItemPage& aItem);
     ~CWunderlandReviewsPage();
 
+    void ActivateL();
+    void MakeVisible(TBool aVisible);
     void SetItemL();
     void Reset();
+    void ReloadReviews();
     void AppendPageL(const CWunderlandApiResponse& aResponse);
     void SetLoadFailed();
     TBool RequestMore(TBool aRetry);  // near the end, or at the failed footer
-    void Scroll(TInt aDirection);
+    TInt Stars() const;
+    TBool SubmitHighlighted() const;
+    void FocusStars();
+    void ShowMineL(TInt aStars, const TDesC& aText);
+    void ReviewSavedL(TInt aStars, const TDesC& aText);
+    HBufC* ChangedTextL() const; // owned; NULL preserves the existing review
+    TKeyResponse OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType);
 
 private: // from CCoeControl
+    TInt CountComponentControls() const;
+    CCoeControl* ComponentControl(TInt aIndex) const;
     void Draw(const TRect& aRect) const;
     void SizeChanged();
     void HandlePointerEventL(const TPointerEvent& aEvent);
@@ -31,10 +42,19 @@ private: // from CCoeControl
 private:
     class CReview;
     enum TLoadState { EMore, ELoading, EFailed, EDone };
+    enum TRow { EStars, EText, ESubmit, EList };
 
     CWunderlandReviewsPage(const CWunderlandItemPage& aItem);
     TRect HeaderRect() const;
     TRect ContentRect() const;
+    TRect ComposerRow(TRow aRow) const;
+    TRect StarStrip() const;
+    TInt StarAt(TInt aX) const;
+    void ChooseStars(TInt aStars);
+    void SetHighlighted(TRow aRow);
+    void LayoutEditor();
+    void SetReviewTextL(const TDesC& aText);
+    void DrawComposer(CWindowGc& aGc) const;
     TInt BoxTop() const;
     TInt TextWidth() const;
     TInt TextLineHeight() const;
@@ -52,7 +72,13 @@ private:
     const CWunderlandItemPage& iItem;  // not owned
     RPointerArray<CReview> iReviews;
     HBufC* iTitle;
+    CEikEdwin* iEditor;
+    HBufC* iOriginalText;
     RWunderlandFont iTextFont;
+    TRow iRow;
+    TRow iPressedRow;
+    TInt iStars;
+    TBool iStarsChosen;
     TInt iTotal;                       // -1 until the first page arrives
     TInt iReviewsHeight;
     TLoadState iLoadState;

@@ -27,6 +27,7 @@ namespace
     _LIT8(KKeyInstalledVersion, "installed_version");
     _LIT8(KKeyLinks, "links");
     _LIT8(KKeyMine, "mine");
+    _LIT8(KKeyMyReview, "my_review");
     _LIT8(KKeyName, "name");
     _LIT8(KKeyPage, "page");
     _LIT8(KKeyParentId, "parent_id");
@@ -249,6 +250,11 @@ TInt TWunderlandRating::Mine() const
     {
     const TInt mine = Int(iJson, KKeyMine);   // null: 0
     return (mine >= 1 && mine <= 5) ? mine : 0;
+    }
+
+const TDesC& TWunderlandRating::MyReviewText() const
+    {
+    return Str(Get(iJson, KKeyMyReview), KKeyText);
     }
 
 TInt TWunderlandRating::Distribution(TInt aStars) const

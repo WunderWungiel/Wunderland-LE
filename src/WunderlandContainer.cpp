@@ -26,7 +26,6 @@
 #include "WunderlandScreenshotViewer.h"
 #include "WunderlandDescriptionPage.h"
 #include "WunderlandReviewsPage.h"
-#include "WunderlandRatePage.h"
 #include "WunderlandSearchPage.h"
 #include "WunderlandSearchResultsPage.h"
 #include "WunderlandFormPage.h"
@@ -112,13 +111,14 @@ namespace
     _LIT(KItemFileName, "item%d");          // when the URL gives no usable name
 
     // Rating an item (PUT /content/{id}/rating)
-    _LIT(KRateTitle, "Rate %S");
-    _LIT(KSendingRating, "Sending rating");
+    _LIT(KSendingRating, "Submitting review");
     _LIT(KChooseStars, "Choose 1 to 5 stars");
     _LIT(KSignInToRate, "Sign in to rate. You can sign in on the Account tab.");
-    _LIT(KRated, "Thank you for rating");
+    _LIT(KRated, "Thanks for your feedback");
+    _LIT(KReviewTextParameter, "review_text");
+    _LIT(KInvalidReview, "Use valid review text up to 2,000 characters.");
     _LIT(KRateGone, "This item is no longer in the store");
-    _LIT(KRateFailed, "Can't send the rating now. Try again later.");
+    _LIT(KRateFailed, "Can't submit now. Try again later.");
     _LIT(KCodeUnauthorized, "unauthorized");
     _LIT(KCodeNotFound, "not_found");
 
@@ -302,9 +302,6 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iReviewsPage = CWunderlandReviewsPage::NewL(*this, *iItemPage);
     iReviewsPage->MakeVisible(EFalse);
     iReviewsPage->SetObserver(this);
-    iRatePage = CWunderlandRatePage::NewL(*this);
-    iRatePage->MakeVisible(EFalse);
-    iRatePage->SetObserver(this);
     iItemTitles = new (ELeave) CDesCArrayFlat(KItemTitleGranularity);
     iTooltip = CWunderlandTooltip::NewL(*this);
     iTooltip->MakeVisible(EFalse);
@@ -376,7 +373,6 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iViewer->ActivateL();
     iDescPage->ActivateL();
     iReviewsPage->ActivateL();
-    iRatePage->ActivateL();
     // The list kept from the last run, until the load after Home's first
     // page checks it again
     if (iMyStuff->Load(fs, PlatformId()))
@@ -435,7 +431,6 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iViewer;         // uses the item page
     delete iDescPage;
     delete iReviewsPage;   // uses the item page's star images
-    delete iRatePage;
     delete iItemPage;
     delete iListPage;
     delete iMyStuffPage;
@@ -1197,11 +1192,6 @@ void CWunderlandContainer::HandleBackL()
         CloseReviews();
         return;
         }
-    if (iRateOpen)
-        {
-        CloseRate();
-        return;
-        }
     switch (iOverlay)
         {
         case EOverlayContentType:
@@ -1261,10 +1251,6 @@ void CWunderlandContainer::GoHomeL()
     if (iReviewsOpen)
         {
         CloseReviews();
-        }
-    if (iRateOpen)
-        {
-        CloseRate();
         }
     if (iOverlay == EOverlayItem)
         {
@@ -2209,7 +2195,12 @@ void CWunderlandContainer::StartAccountRequest()
         {
         const TInt stars = iRateWanted;
         iRateWanted = 0;
-        TRAPD(err, iApi->StartRateL(iRateItem, stars));
+        TRAPD(err,
+            HBufC* text = iReviewsPage->ChangedTextL();
+            CleanupStack::PushL(text);
+            iApi->StartRateL(ItemId(), stars, text);
+            CleanupStack::PopAndDestroy(text);
+        );
         if (err == KErrNone)
             {
             iRateLoading = ETrue;
@@ -2719,7 +2710,7 @@ void CWunderlandContainer::DialogDismissedL(TInt aButtonId)
     iRateWanted = 0;
     if (iRateLoading)
         {
-        // The server may still have taken it; the rate page stays for another try
+        // The server may still have taken it; keep the draft for another try
         iRateLoading = EFalse;
         iApi->CancelRequest();   // the running request is the rating
         StartNextRequest();
@@ -3331,6 +3322,7 @@ void CWunderlandContainer::OpenReviewsL()
     iReviewsOpen = ETrue;
     iItemPage->MakeVisible(EFalse);
     iReviewsPage->MakeVisible(ETrue);
+    iMineWanted = iToken ? ItemId() : 0;
     QueueReviews(EFalse);
     DrawDeferred();
     }
@@ -3339,10 +3331,15 @@ void CWunderlandContainer::CloseReviews()
     {
     iReviewsOpen = EFalse;
     iReviewsWanted = EFalse;
-    if (iReviewsLoading)
+    iMineWanted = 0;
+    iRateWanted = 0;
+    if (iReviewsLoading || iMineLoading || iRateLoading)
         {
         iApi->CancelRequest();
         iReviewsLoading = EFalse;
+        iMineLoading = 0;
+        iRateLoading = EFalse;
+        CloseWaitNote();
         }
     iReviewsPage->MakeVisible(EFalse);
     iReviewsPage->Reset();
@@ -3390,62 +3387,16 @@ void CWunderlandContainer::ReviewsLoadedL(const CWunderlandApiResponse& aRespons
     iReviewsWanted = iReviewsPage->RequestMore(EFalse);
     }
 
-TBool CWunderlandContainer::CanRateItem() const
-    {
-    return ItemId() > 0 && iItemPage->HasDetails() &&
-           !iViewerOpen && !iDescOpen && !iReviewsOpen && !iRateOpen;
-    }
-
-// Covers the item page, like the description; its softkeys ("Store menu" /
-// "Back") stay. Signed in, the user's own rating is asked for, to show it
-// chosen.
-void CWunderlandContainer::OpenRateL()
-    {
-    if (!CanRateItem() || AccountRequestPending())
-        {
-        return;
-        }
-    const TInt id = ItemId();
-    const TDesC& name = iItemPage->Title();
-    HBufC* title = HBufC::NewLC(KRateTitle().Length() + name.Length());
-    title->Des().Format(KRateTitle, &name);
-    iRatePage->SetItemL(*title);
-    CleanupStack::PopAndDestroy(title);
-    iRateItem = id;
-    iRateOpen = ETrue;
-    iItemPage->MakeVisible(EFalse);
-    iRatePage->MakeVisible(ETrue);
-    iMineWanted = iToken ? id : 0;
-    StartNextRequest();
-    DrawDeferred();
-    }
-
-// The item page again, the reviews still highlighted. A rating on its way
-// for the page is dropped when it comes.
-void CWunderlandContainer::CloseRate()
-    {
-    if (!iRateOpen)
-        {
-        return;
-        }
-    iRateOpen = EFalse;
-    iMineWanted = 0;
-    iRatePage->MakeVisible(EFalse);
-    iItemPage->MakeVisible(ETrue);
-    DrawDeferred();
-    }
-
-// The Rate button: the chosen stars to the store under a wait note.
 void CWunderlandContainer::RateL()
     {
-    if (!iRateOpen || AccountRequestPending())
+    if (!iReviewsOpen || AccountRequestPending())
         {
         return;
         }
-    const TInt stars = iRatePage->Stars();
+    const TInt stars = iReviewsPage->Stars();
     if (stars <= 0)
         {
-        iRatePage->SetHighlighted(CWunderlandRatePage::ERowStars);
+        iReviewsPage->FocusStars();
         ShowNoteL(KChooseStars, EFalse);
         return;
         }
@@ -3464,8 +3415,7 @@ void CWunderlandContainer::RateL()
     StartNextRequest();
     }
 
-// Starts GET /content/{id}/rating for the rate page if it waits and the
-// client is idle. A failure only leaves no stars chosen.
+// Load the signed-in user's stars and written review when the client is idle.
 void CWunderlandContainer::LoadMine()
     {
     if (iMineWanted <= 0 || iApi->IsBusy())
@@ -3474,7 +3424,7 @@ void CWunderlandContainer::LoadMine()
         }
     const TInt id = iMineWanted;
     iMineWanted = 0;
-    if (!iRateOpen || id != iRateItem || !iToken)
+    if (!iReviewsOpen || id != ItemId() || !iToken)
         {
         return;
         }
@@ -3485,31 +3435,18 @@ void CWunderlandContainer::LoadMine()
         }
     }
 
-// The user's own rating, chosen on the rate page unless the user has chosen
-// meanwhile. The item page gets the numbers too, as they are now.
 void CWunderlandContainer::MineLoaded(TInt aId, const CWunderlandApiResponse& aResponse)
     {
-    if (aId <= 0 || aResponse.Error() != KErrNone || !aResponse.Data())
+    if (!iReviewsOpen || aId != ItemId() || aResponse.Error() != KErrNone || !aResponse.Data())
         {
         return;
         }
     const TWunderlandRating rating(aResponse.Data());
-    if (aId == ItemId())
-        {
-        iItemPage->SetRating(rating.Rounded());
-        if (iReviewsOpen)
-            {
-            iReviewsPage->DrawDeferred();
-            }
-        }
-    if (iRateOpen && aId == iRateItem)
-        {
-        iRatePage->ShowMine(rating.Mine());
-        }
+    iItemPage->SetRating(rating.Rounded());
+    TRAP_IGNORE(iReviewsPage->ShowMineL(rating.Mine(), rating.MyReviewText()));
+    iReviewsPage->DrawDeferred();
     }
 
-// The answer is the item's rating with the new one in it: the item page
-// shows it, and the rate page closes onto it.
 void CWunderlandContainer::RateLoadedL(const CWunderlandApiResponse& aResponse)
     {
     User::LeaveIfError(aResponse.Error());
@@ -3518,15 +3455,15 @@ void CWunderlandContainer::RateLoadedL(const CWunderlandApiResponse& aResponse)
         User::Leave(KErrCorrupt);
         }
     const TWunderlandRating rating(aResponse.Data());
-    if (iRateItem > 0 && iRateItem == ItemId())
-        {
-        iItemPage->SetRating(rating.Rounded());
-        }
-    CloseRate();
+    iItemPage->SetRating(rating.Rounded());
+    TRAP_IGNORE(iReviewsPage->ReviewSavedL(rating.Mine(), rating.MyReviewText()));
+    iReviewsPage->ReloadReviews();
+    iNextReviewsPage = 1;
+    iReviewsWanted = iReviewsPage->RequestMore(EFalse);
     ShowNoteL(KRated, EFalse);
     }
 
-// The rate page stays as it is, for another try. aResponse is NULL when the
+// Keep the draft for another try. aResponse is NULL when the
 // request couldn't be started. A refused token has its own note already.
 void CWunderlandContainer::ShowRateFailedL(TInt aError, const CWunderlandApiResponse* aResponse)
     {
@@ -3544,6 +3481,10 @@ void CWunderlandContainer::ShowRateFailedL(TInt aError, const CWunderlandApiResp
     else if (code == KCodeNotFound)
         {
         text = &KRateGone();
+        }
+    else if (aResponse && code == KCodeInvalidParameter && aResponse->ErrorParameter() == KReviewTextParameter)
+        {
+        text = &KInvalidReview();
         }
     else if (status == 0 && aError != KErrNoMemory)
         {
@@ -3747,7 +3688,6 @@ void CWunderlandContainer::SizeChanged()
     iViewer->SetRect(rect);
     iDescPage->SetRect(rect);
     iReviewsPage->SetRect(rect);
-    iRatePage->SetRect(rect);
     QueueReviews(EFalse);
     TRAP_IGNORE(UpdateTooltipL(EFalse));   // only leaves on OOM; the old tooltip stays
     }
@@ -3798,7 +3738,7 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
                     {
                     return iReviewsPage;
                     }
-                return iRateOpen ? static_cast<CCoeControl*>(iRatePage) : iItemPage;
+                return iItemPage;
             case EOverlaySignIn:
                 return iSignInPage;
             case EOverlaySignUp:
@@ -3876,14 +3816,13 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
         }
     else if (aControl == iReviewsPage)
         {
-        QueueReviews(ETrue);
-        }
-    else if (aControl == iRatePage)
-        {
-        // A tap on its button
-        if (iRatePage->Highlighted() == CWunderlandRatePage::ERowButton)
+        if (iReviewsPage->SubmitHighlighted())
             {
             RateL();
+            }
+        else
+            {
+            QueueReviews(ETrue);
             }
         }
     else if (aControl == iItemPage)
@@ -3946,6 +3885,10 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
         // Their fields take every kind of key event; the rest are softkeys
         CWunderlandFormPage* page = (iOverlay == EOverlaySignIn) ? iSignInPage : iSignUpPage;
         return page->OfferKeyEventL(aKeyEvent, aType);
+        }
+    if (iReviewsOpen)
+        {
+        return iReviewsPage->OfferKeyEventL(aKeyEvent, aType);
         }
     // A focused search bar gets the keys first (text, cursor, Go); it leaves
     // Up/Down and the keys at its edges to the navigation below.
@@ -4076,57 +4019,6 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
             case EKeyRightArrow:
                 return EKeyWasConsumed;
             default:
-                return EKeyWasNotConsumed;
-            }
-        }
-    if (iOverlay == EOverlayItem && iReviewsOpen)
-        {
-        switch (aKeyEvent.iCode)
-            {
-            case EKeyDownArrow:
-            case EKeyUpArrow:
-                {
-                const TBool down = aKeyEvent.iCode == EKeyDownArrow;
-                iReviewsPage->Scroll(down ? 1 : -1);
-                QueueReviews(down);
-                return EKeyWasConsumed;
-                }
-            case EKeyOK:
-            case EKeyEnter:
-                QueueReviews(ETrue);
-                return EKeyWasConsumed;
-            default:
-                return EKeyWasNotConsumed;
-            }
-        }
-    if (iOverlay == EOverlayItem && iRateOpen)
-        {
-        // The rate page: left/right (or 1-5) choose the stars, up/down move
-        // between them and the button, OK rates; Back is the right softkey.
-        switch (aKeyEvent.iCode)
-            {
-            case EKeyLeftArrow:
-            case EKeyRightArrow:
-                if (iRatePage->Highlighted() == CWunderlandRatePage::ERowStars)
-                    {
-                    iRatePage->MoveStars(aKeyEvent.iCode == EKeyLeftArrow ? -1 : 1);   // stays at the ends
-                    }
-                return EKeyWasConsumed;
-            case EKeyUpArrow:
-            case EKeyDownArrow:
-                iRatePage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);   // no wrapping
-                return EKeyWasConsumed;
-            case EKeyOK:
-            case EKeyEnter:
-                RateL();
-                return EKeyWasConsumed;
-            default:
-                if (aKeyEvent.iCode >= '1' && aKeyEvent.iCode <= '5')
-                    {
-                    iRatePage->SetHighlighted(CWunderlandRatePage::ERowStars);
-                    iRatePage->SetStars(aKeyEvent.iCode - '0');
-                    return EKeyWasConsumed;
-                    }
                 return EKeyWasNotConsumed;
             }
         }

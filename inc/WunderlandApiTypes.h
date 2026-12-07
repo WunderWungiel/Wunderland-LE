@@ -132,6 +132,7 @@ public:
     // The signed-in user's own rating, 1-5; 0 if none (or no token was
     // sent). Rating endpoint only.
     TInt Mine() const;
+    const TDesC& MyReviewText() const;
 private:
     const CWunderlandJsonValue* iJson;
     };

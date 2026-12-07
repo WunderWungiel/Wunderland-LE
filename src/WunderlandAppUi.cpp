@@ -66,9 +66,6 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         case EWunderlandCmdItemWebPage:
             iContainer->OpenItemWebPageL();
             break;
-        case EWunderlandCmdRateItem:
-            iContainer->OpenRateL();
-            break;
         default:
             break;
         }
@@ -86,7 +83,6 @@ void CWunderlandAppUi::DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPan
         aMenuPane->SetItemDimmed(EWunderlandCmdSaveItem, !(iContainer && iContainer->CanSaveItem()));
         aMenuPane->SetItemDimmed(EWunderlandCmdItemWebPage,
                                  !(iContainer && iContainer->HasItemWebPage()));
-        aMenuPane->SetItemDimmed(EWunderlandCmdRateItem, !(iContainer && iContainer->CanRateItem()));
         }
     }
 

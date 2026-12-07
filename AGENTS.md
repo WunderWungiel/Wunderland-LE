@@ -54,14 +54,14 @@ with typed views in `inc/WunderlandApiTypes.h`.
   note says where. Web page opens `links.web` in the standalone browser like the legal pages. The description shows five lines; only when it's cut does ">>" show and the description
   take the highlight: OK or a tap opens the whole text (`CWunderlandDescriptionPage`, over the item page
   like the screenshot viewer: the item's name as header, a "Description" heading, a white box; line
-  breaks kept; Up/Down or a drag scroll it, Back returns). The reviews row ("Reviews (n)", the stars,
-  ">>" at its right) takes the highlight too: OK or a tap opens the rate page (`CWunderlandRatePage`,
-  over the item page like the description: "Rate <name>" header, a white box with five big drawn
-  stars and a blue "Rate" button under them). Left/Right, 1-5 or a tap/drag
-  choose; signed in, the user's own rating (`mine` of `GET /content/{id}/rating`) shows chosen. OK
-  or the button sends `PUT /content/{id}/rating` (`StartRateL`, as `POST` + `X-HTTP-Method-Override`)
-  under a "Sending rating" wait note; the answer's numbers go to the item page's reviews row and the
-  page closes. Signed out, Rate only says to sign in.
+  breaks kept; Up/Down or a drag scroll it, Back returns). OK or a tap on the reviews row opens
+  `CWunderlandReviewsPage`, with five stars, an optional multiline public review field and a
+  Submit button above the paginated published reviews. Left/Right, 1-5 or a tap/drag chooses
+  stars. Signed in, `GET /content/{id}/rating` fills in the user's stars and review text.
+  Submit sends `PUT /content/{id}/rating` (`StartRateL`, as `POST` + `X-HTTP-Method-Override`)
+  under a wait note. Text goes in `review_text` only when edited. Clearing it keeps the stars.
+  The page stays open, updates the average and reloads the published reviews from page one.
+  Signed out, Submit asks the user to sign in.
 - The fourth tab, Account (`CWunderlandAccountPage`): a dark grey sign-in panel ("Sign in or
   register" button) above a "My account" list (Settings, Privacy policy) in the Categories style; the
   page is a `CWunderlandCategoryList` with the panel as its scrolling header. The list has two

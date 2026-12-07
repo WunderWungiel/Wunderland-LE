@@ -1,4 +1,6 @@
 #include <aknutils.h>
+#include <eikedwin.h>
+#include <txtetext.h>
 #include <w32std.h>
 #include "WunderlandApiClient.h"
 #include "WunderlandAppList.h"
@@ -22,6 +24,14 @@ namespace
     const TInt KMinThumbHeight = 8;
     const TInt KTextPercent = 90;
     const TInt KLineGranularity = 16;
+    const TInt KMaxStars = 5;
+    // The API allows 2,000 code points, each up to two UTF-16 units.
+    const TInt KMaxEditorLength = 4000;
+    const TInt KStarSide = 36;
+    const TInt KStarPitch = 44;
+    const TInt KStarPoints = 10;
+    const TInt KStarX[KStarPoints] = { 0, 225, 951, 363, 588, 0, -588, -363, -951, -225 };
+    const TInt KStarY[KStarPoints] = { -1000, -309, -309, 118, 809, 382, 809, 118, -309, -309 };
 
     _LIT(KPageTitle, "Reviews of ");
     _LIT(KReviews, "Reviews");
@@ -30,12 +40,17 @@ namespace
     _LIT(KLoading, "Loading...");
     _LIT(KFailed, "Press Down or tap to retry");
     _LIT(KEmpty, "No written reviews");
+    _LIT(KReviewText, "Public review (optional)");
+    _LIT(KSubmit, "Submit");
 
     const TRgb KBorderColor(0xD4, 0xD4, 0xD4);
     const TRgb KSeparatorColor(0xE6, 0xE6, 0xE6);
     const TRgb KHeadingColor(0x5A, 0x5A, 0x5A);
     const TRgb KTextColor(0x50, 0x50, 0x50);
     const TRgb KDateColor(0x70, 0x70, 0x70);
+    const TRgb KFocusColor(0x10, 0x56, 0xB4);
+    const TRgb KButtonTop(0x4A, 0x97, 0xF0);
+    const TRgb KButtonFocused(0x08, 0x38, 0x7C);
     }
 
 class CWunderlandReviewsPage::CReview : public CBase
@@ -125,6 +140,9 @@ CWunderlandReviewsPage* CWunderlandReviewsPage::NewL(const CCoeControl& aParent,
     CleanupStack::PushL(self);
     self->SetContainerWindowL(aParent);
     self->iTextFont.Update(EAknLogicalFontSecondaryFont, KTextPercent, EFalse);
+    self->iEditor = new (ELeave) CEikEdwin;
+    self->iEditor->SetContainerWindowL(*self);
+    self->iEditor->ConstructL(CEikEdwin::ENoAutoSelection, 0, KMaxEditorLength, 2);
     CleanupStack::Pop(self);
     return self;
     }
@@ -139,11 +157,41 @@ CWunderlandReviewsPage::~CWunderlandReviewsPage()
     iReviews.ResetAndDestroy();
     iReviews.Close();
     delete iTitle;
+    delete iOriginalText;
+    delete iEditor;
     iTextFont.Close();
+    }
+
+void CWunderlandReviewsPage::ActivateL()
+    {
+    CCoeControl::ActivateL();
+    iEditor->SetSkinBackgroundControlContextL(NULL);
+    iEditor->SetBackgroundColorL(KRgbWhite);
+    TMargins8 margins;
+    margins.SetAllValuesTo(0);
+    iEditor->SetBorderViewMargins(margins);
+    LayoutEditor();
+    }
+
+void CWunderlandReviewsPage::MakeVisible(TBool aVisible)
+    {
+    CCoeControl::MakeVisible(aVisible);
+    LayoutEditor();
+    }
+
+TInt CWunderlandReviewsPage::CountComponentControls() const
+    {
+    return 1;
+    }
+
+CCoeControl* CWunderlandReviewsPage::ComponentControl(TInt aIndex) const
+    {
+    return aIndex == 0 ? iEditor : NULL;
     }
 
 void CWunderlandReviewsPage::SetItemL()
     {
+    iEditor->SetTextL(&KNullDesC());
     const TDesC& name = iItem.Title();
     HBufC* title = HBufC::NewL(KPageTitle().Length() + name.Length());
     TPtr text(title->Des());
@@ -151,7 +199,7 @@ void CWunderlandReviewsPage::SetItemL()
     text.Append(name);
     Reset();
     iTitle = title;
-    iLoadState = EMore;
+    ReloadReviews();
     }
 
 void CWunderlandReviewsPage::Reset()
@@ -159,11 +207,102 @@ void CWunderlandReviewsPage::Reset()
     iReviews.ResetAndDestroy();
     delete iTitle;
     iTitle = NULL;
+    delete iOriginalText;
+    iOriginalText = NULL;
     iTotal = -1;
     iReviewsHeight = 0;
     iLoadState = EDone;
     iScrollY = 0;
     iDragged = EFalse;
+    iRow = EStars;
+    iPressedRow = EList;
+    iStars = 0;
+    iStarsChosen = EFalse;
+    }
+
+void CWunderlandReviewsPage::ReloadReviews()
+    {
+    iReviews.ResetAndDestroy();
+    iTotal = -1;
+    iReviewsHeight = 0;
+    iLoadState = EMore;
+    SetScroll(iScrollY);
+    DrawDeferred();
+    }
+
+TInt CWunderlandReviewsPage::Stars() const
+    {
+    return iStars;
+    }
+
+TBool CWunderlandReviewsPage::SubmitHighlighted() const
+    {
+    return iRow == ESubmit;
+    }
+
+void CWunderlandReviewsPage::FocusStars()
+    {
+    SetHighlighted(EStars);
+    }
+
+void CWunderlandReviewsPage::SetReviewTextL(const TDesC& aText)
+    {
+    HBufC* text = aText.AllocLC();
+    TPtr editorText(text->Des());
+    for (TInt i = 0; i < editorText.Length(); ++i)
+        {
+        if (editorText[i] == '\n')
+            {
+            editorText[i] = CEditableText::EParagraphDelimiter;
+            }
+        }
+    iEditor->SetTextL(text);
+    CleanupStack::PopAndDestroy(text);
+    }
+
+void CWunderlandReviewsPage::ShowMineL(TInt aStars, const TDesC& aText)
+    {
+    if (!iStarsChosen)
+        {
+        iStars = aStars;
+        }
+    HBufC* original = aText.AllocLC();
+    if (iEditor->TextLength() == 0)
+        {
+        SetReviewTextL(aText);
+        }
+    CleanupStack::Pop(original);
+    delete iOriginalText;
+    iOriginalText = original;
+    DrawDeferred();
+    }
+
+void CWunderlandReviewsPage::ReviewSavedL(TInt aStars, const TDesC& aText)
+    {
+    SetReviewTextL(aText);
+    ShowMineL(aStars, aText);
+    }
+
+HBufC* CWunderlandReviewsPage::ChangedTextL() const
+    {
+    HBufC* text = HBufC::NewLC(iEditor->TextLength());
+    TPtr value(text->Des());
+    iEditor->GetText(value);
+    for (TInt i = 0; i < value.Length(); ++i)
+        {
+        if (value[i] == CEditableText::EParagraphDelimiter || value[i] == CEditableText::ELineBreak)
+            {
+            value[i] = '\n';
+            }
+        }
+    const TDesC& original = iOriginalText ? *iOriginalText : KNullDesC();
+    if (value == original)
+        {
+        CleanupStack::PopAndDestroy(text);
+        return NULL;
+        }
+    CleanupStack::Pop(text);
+    return text;
     }
 
 void CWunderlandReviewsPage::AppendPageL(const CWunderlandApiResponse& aResponse)
@@ -217,7 +356,7 @@ void CWunderlandReviewsPage::SetLoadFailed()
 TBool CWunderlandReviewsPage::RequestMore(TBool aRetry)
     {
     const TInt hidden = ContentHeight() - iScrollY - ContentRect().Height();
-    if ((iLoadState == EMore && hidden <= Px(KPrefetchDistance)) ||
+    if ((iLoadState == EMore && (iTotal < 0 || hidden <= Px(KPrefetchDistance))) ||
         (iLoadState == EFailed && aRetry && hidden <= 0))
         {
         iLoadState = ELoading;
@@ -227,25 +366,139 @@ TBool CWunderlandReviewsPage::RequestMore(TBool aRetry)
     return EFalse;
     }
 
-void CWunderlandReviewsPage::Scroll(TInt aDirection)
+void CWunderlandReviewsPage::ChooseStars(TInt aStars)
     {
-    SetScroll(iScrollY + aDirection * KScrollLines * TextLineHeight());
+    iStars = Max(1, Min(aStars, KMaxStars));
+    iStarsChosen = ETrue;
+    DrawDeferred();
+    }
+
+void CWunderlandReviewsPage::SetHighlighted(TRow aRow)
+    {
+    iRow = aRow;
+    if (aRow != EList)
+        {
+        const TRect body(ContentRect());
+        const TRect row(ComposerRow(aRow));
+        if (aRow == EStars)
+            {
+            SetScroll(0);
+            }
+        else if (row.iTl.iY < body.iTl.iY)
+            {
+            SetScroll(iScrollY + row.iTl.iY - body.iTl.iY);
+            }
+        else if (row.iBr.iY > body.iBr.iY)
+            {
+            SetScroll(iScrollY + row.iBr.iY - body.iBr.iY);
+            }
+        }
+    LayoutEditor();
+    DrawDeferred();
+    }
+
+TKeyResponse CWunderlandReviewsPage::OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType)
+    {
+    if (aType == EEventKey)
+        {
+        const TInt code = aKeyEvent.iCode;
+        if (code == EKeyDownArrow || code == EKeyUpArrow)
+            {
+            const TBool down = code == EKeyDownArrow;
+            if (iRow != EList)
+                {
+                SetHighlighted(static_cast<TRow>(Max(0, iRow + (down ? 1 : -1))));
+                }
+            if (iRow == EList)
+                {
+                if (!down && iScrollY == 0)
+                    {
+                    SetHighlighted(ESubmit);
+                    }
+                else
+                    {
+                    const TInt step = KScrollLines * TextLineHeight();
+                    SetScroll(iScrollY + (down ? step : -step));
+                    if (!down && iScrollY == 0)
+                        {
+                        SetHighlighted(ESubmit);
+                        }
+                    }
+                if (iRow == EList)
+                    {
+                    ReportEventL(MCoeControlObserver::EEventStateChanged);
+                    }
+                }
+            return EKeyWasConsumed;
+            }
+        if (code == EKeyOK || (code == EKeyEnter && iRow != EText))
+            {
+            if (iRow == EStars)
+                {
+                SetHighlighted(EText);
+                }
+            else if (iRow == EText)
+                {
+                SetHighlighted(ESubmit);
+                }
+            else
+                {
+                ReportEventL(MCoeControlObserver::EEventStateChanged);
+                }
+            return EKeyWasConsumed;
+            }
+        if (iRow != EText && code >= '1' && code <= '5')
+            {
+            SetHighlighted(EStars);
+            ChooseStars(code - '0');
+            return EKeyWasConsumed;
+            }
+        if (iRow == EStars && (code == EKeyLeftArrow || code == EKeyRightArrow))
+            {
+            ChooseStars(iStars + (code == EKeyRightArrow ? 1 : -1));
+            return EKeyWasConsumed;
+            }
+        }
+    return iEditor->IsFocused() ? iEditor->OfferKeyEventL(aKeyEvent, aType) : EKeyWasNotConsumed;
     }
 
 void CWunderlandReviewsPage::HandlePointerEventL(const TPointerEvent& aEvent)
     {
-    const TInt y = aEvent.iPosition.iY;
+    const TPoint pos(aEvent.iPosition);
+    const TInt y = pos.iY;
+    const TBool inBody = ContentRect().Contains(pos);
     switch (aEvent.iType)
         {
         case TPointerEvent::EButton1Down:
             iDragStartY = y;
             iDragStartScroll = iScrollY;
             iDragged = EFalse;
+            iPressedRow = EList;
+            if (inBody && ComposerRow(EStars).Contains(pos))
+                {
+                iPressedRow = EStars;
+                SetHighlighted(EStars);
+                ChooseStars(StarAt(pos.iX));
+                }
+            else if (inBody && ComposerRow(EText).Contains(pos))
+                {
+                iPressedRow = EText;
+                SetHighlighted(EText);
+                }
+            else if (inBody && ComposerRow(ESubmit).Contains(pos))
+                {
+                iPressedRow = ESubmit;
+                }
             break;
         case TPointerEvent::EDrag:
-            if (iDragged || Abs(iDragStartY - y) >= KDragThreshold)
+            if (iPressedRow == EStars)
+                {
+                ChooseStars(StarAt(pos.iX));
+                }
+            else if (iPressedRow != EText && (iDragged || Abs(iDragStartY - y) >= KDragThreshold))
                 {
                 iDragged = ETrue;
+                SetHighlighted(EList);
                 SetScroll(iDragStartScroll + iDragStartY - y);
                 if (iLoadState == EMore)
                     {
@@ -254,11 +507,17 @@ void CWunderlandReviewsPage::HandlePointerEventL(const TPointerEvent& aEvent)
                 }
             break;
         case TPointerEvent::EButton1Up:
-            if (!iDragged && iLoadState == EFailed && ContentRect().Contains(aEvent.iPosition))
+            if (!iDragged && inBody && iPressedRow == ESubmit && ComposerRow(ESubmit).Contains(pos))
+                {
+                SetHighlighted(ESubmit);
+                ReportEventL(MCoeControlObserver::EEventStateChanged);
+                }
+            else if (!iDragged && inBody && iLoadState == EFailed)
                 {
                 const TInt footerY = ContentRect().iTl.iY - iScrollY + BoxTop() + 1 + iReviewsHeight;
                 if (y >= footerY && y < footerY + FooterHeight())
                     {
+                    SetHighlighted(EList);
                     SetScroll(ContentHeight());
                     ReportEventL(MCoeControlObserver::EEventStateChanged);
                     }
@@ -266,6 +525,10 @@ void CWunderlandReviewsPage::HandlePointerEventL(const TPointerEvent& aEvent)
             break;
         default:
             break;
+        }
+    if (iPressedRow == EText)
+        {
+        CCoeControl::HandlePointerEventL(aEvent);
         }
     }
 
@@ -281,9 +544,61 @@ TRect CWunderlandReviewsPage::ContentRect() const
     return TRect(rect.iTl.iX, HeaderRect().iBr.iY, rect.iBr.iX, rect.iBr.iY);
     }
 
+TRect CWunderlandReviewsPage::ComposerRow(TRow aRow) const
+    {
+    const TRect body(ContentRect());
+    const TInt left = body.iTl.iX + Px(KMargin);
+    const TInt right = body.iBr.iX - Px(KMargin);
+    const TInt top = body.iTl.iY - iScrollY + Px(KMargin);
+    const TInt starBottom = top + Px(KStarPitch);
+    const TInt textTop = starBottom + Px(KHeadingGap);
+    const TInt textBottom = textTop + 3 * TextLineHeight() + Px(KHeadingGap);
+    const TInt submitTop = textBottom + Px(KHeadingGap);
+    if (aRow == EStars)
+        {
+        return TRect(left, top, right, starBottom);
+        }
+    if (aRow == EText)
+        {
+        return TRect(left, textTop, right, textBottom);
+        }
+    const TInt width = Min(right - left, Px(120));
+    const TInt x = left + (right - left - width) / 2;
+    return TRect(x, submitTop, x + width, submitTop + TextLineHeight() + Px(12));
+    }
+
+TRect CWunderlandReviewsPage::StarStrip() const
+    {
+    const TRect row(ComposerRow(EStars));
+    const TInt width = KMaxStars * Px(KStarPitch);
+    return TRect(TPoint(row.Center().iX - width / 2, row.iTl.iY), TSize(width, row.Height()));
+    }
+
+TInt CWunderlandReviewsPage::StarAt(TInt aX) const
+    {
+    return (aX - StarStrip().iTl.iX) / Max(1, Px(KStarPitch)) + 1;
+    }
+
+void CWunderlandReviewsPage::LayoutEditor()
+    {
+    if (!iEditor || !IsActivated())
+        {
+        return;
+        }
+    const TRect body(ContentRect());
+    const TRect field(ComposerRow(EText));
+    const TInt inset = Px(KHeadingGap);
+    iEditor->SetRect(TRect(field.iTl.iX + inset, field.iTl.iY + TextLineHeight() + 1,
+                          field.iBr.iX - inset, field.iBr.iY - 1));
+    const TBool shown = IsVisible() && field.iTl.iY >= body.iTl.iY && field.iBr.iY <= body.iBr.iY;
+    iEditor->MakeVisible(shown);
+    iEditor->SetFocus(shown && iRow == EText);
+    }
+
 TInt CWunderlandReviewsPage::BoxTop() const
     {
-    return Px(KMargin) + Max(WunderlandDraw::HeadingFont()->HeightInPixels(), iItem.List().StarsHeight())
+    return ComposerRow(ESubmit).iBr.iY - ContentRect().iTl.iY + iScrollY
+        + Px(KMargin) + Max(WunderlandDraw::HeadingFont()->HeightInPixels(), iItem.List().StarsHeight())
         + Px(KHeadingGap);
     }
 
@@ -324,6 +639,7 @@ void CWunderlandReviewsPage::SetScroll(TInt aScrollY)
     if (scroll != iScrollY)
         {
         iScrollY = scroll;
+        LayoutEditor();
         DrawDeferred();
         }
     }
@@ -343,6 +659,7 @@ void CWunderlandReviewsPage::SizeChanged()
         }
     iReviewsHeight = height;
     SetScroll(iScrollY);
+    LayoutEditor();
     }
 
 void CWunderlandReviewsPage::Draw(const TRect& /*aRect*/) const
@@ -357,8 +674,9 @@ void CWunderlandReviewsPage::Draw(const TRect& /*aRect*/) const
     gc.SetBrushColor(WunderlandDraw::PageColor());
     gc.DrawRect(content);
 
+    DrawComposer(gc);
     const TInt top = content.iTl.iY - iScrollY;
-    DrawHeading(gc, content, top);
+    DrawHeading(gc, content, ComposerRow(ESubmit).iBr.iY);
     const TRect box(content.iTl.iX + Px(KMargin), top + BoxTop(),
                     content.iBr.iX - Px(KMargin), top + ContentHeight() - Px(KMargin));
     gc.SetPenStyle(CGraphicsContext::ESolidPen);
@@ -391,6 +709,56 @@ void CWunderlandReviewsPage::Draw(const TRect& /*aRect*/) const
         }
     DrawScrollBar(gc, content);
     gc.CancelClippingRect();
+    }
+
+void CWunderlandReviewsPage::DrawComposer(CWindowGc& aGc) const
+    {
+    const TRect strip(StarStrip());
+    const TInt radius = Px(KStarSide) / 2;
+    aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+    aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+    for (TInt i = 0; i < KMaxStars; ++i)
+        {
+        const TInt x = strip.iTl.iX + i * Px(KStarPitch) + Px(KStarPitch) / 2;
+        const TInt y = strip.Center().iY + radius / 10;
+        TPoint points[KStarPoints];
+        for (TInt j = 0; j < KStarPoints; ++j)
+            {
+            points[j] = TPoint(x + KStarX[j] * radius / 1000, y + KStarY[j] * radius / 1000);
+            }
+        aGc.SetPenColor(i < iStars ? TRgb(0xC8, 0x8A, 0) : TRgb(0xB0, 0xB0, 0xB0));
+        aGc.SetBrushColor(i < iStars ? TRgb(0xF7, 0xB5, 0) : TRgb(0xE2, 0xE2, 0xE2));
+        aGc.DrawPolygon(points, KStarPoints);
+        }
+    aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
+    if (iRow == EStars)
+        {
+        aGc.SetPenColor(KFocusColor);
+        aGc.DrawRect(strip);
+        }
+
+    TRect field(ComposerRow(EText));
+    const CFont* font = iTextFont.Font();
+    aGc.UseFont(font);
+    aGc.SetPenColor(KHeadingColor);
+    aGc.DrawText(KReviewText, TPoint(field.iTl.iX, field.iTl.iY + font->AscentInPixels()));
+    field.iTl.iY += TextLineHeight();
+    aGc.SetPenColor(iRow == EText ? KFocusColor : KBorderColor);
+    aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+    aGc.SetBrushColor(KRgbWhite);
+    aGc.DrawRect(field);
+    aGc.DiscardFont();
+
+    const TRect button(ComposerRow(ESubmit));
+    WunderlandDraw::FillGradient(aGc, button, iRow == ESubmit ? KFocusColor : KButtonTop,
+                                iRow == ESubmit ? KButtonFocused : KFocusColor);
+    aGc.UseFont(font);
+    aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
+    aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+    aGc.SetPenColor(KRgbWhite);
+    const TInt baseline = (button.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+    aGc.DrawText(KSubmit, button, baseline, CGraphicsContext::ECenter);
+    aGc.DiscardFont();
     }
 
 void CWunderlandReviewsPage::DrawHeading(CWindowGc& aGc, const TRect& aContent, TInt aTop) const

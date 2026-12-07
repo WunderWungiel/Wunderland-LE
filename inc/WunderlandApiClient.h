@@ -188,7 +188,8 @@ public:
     // Rate an item 1-5 stars (else KErrArgument), or change the user's
     // rating; KErrNotReady without a token. The answer is the item's rating
     // as GET /content/{id}/rating gives it, the new one included.
-    void StartRateL(TInt aId, TInt aStars);
+    // NULL leaves the written review alone. Empty text clears it.
+    void StartRateL(TInt aId, TInt aStars, const TDesC* aReviewText);
     void StartNewsListL(TInt aPage = 0, TInt aPerPage = 0);
     void StartNewsL(TInt aId);
     void StartClientsL();
