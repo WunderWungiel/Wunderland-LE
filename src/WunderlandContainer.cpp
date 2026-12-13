@@ -142,6 +142,26 @@ namespace
     _LIT(KWrongCurrentPassword, "The current password is wrong.");
     _LIT(KCheckNewPassword, "Check the new password.");
     _LIT(KChangePasswordFailed, "Can't change the password now. Try again later.");
+    // My devices (GET /me/tokens, DELETE /me/tokens/{id})
+    _LIT(KMyDevicesTitle, "My devices");
+    _LIT(KMyDevicesHeading, "Signed in on");
+    _LIT(KDevicesFailed, "Loading failed. Select to retry");
+    _LIT(KThisPhone, "This phone");   // also Show apps for's choice
+    _LIT(KUnknownDevice, "Unknown device");
+    _LIT(KSignOutThisPhone, "Sign out of this phone?");
+    _LIT(KSignOutDevice, "Sign out %S?");
+    _LIT(KSigningOutDevice, "Signing out");
+    _LIT(KDeviceSignedOut, "%S signed out");
+    _LIT(KRevokeFailed, "Can't sign that device out now. Try again later.");
+    const TInt KDeviceGranularity = 4;
+    const TInt KMaxDateText = 16;   // "30 Sep 2026"
+    // English month abbreviations, whatever the phone's language (TMonth order)
+    const TText* const KMonthNames[] =
+        {
+        _S("Jan"), _S("Feb"), _S("Mar"), _S("Apr"), _S("May"), _S("Jun"),
+        _S("Jul"), _S("Aug"), _S("Sep"), _S("Oct"), _S("Nov"), _S("Dec")
+        };
+    _LIT(KDateFormat, "%d %S %d");
     _LIT(KCodeUnauthorized, "unauthorized");
     _LIT(KCodeNotFound, "not_found");
 
@@ -239,7 +259,7 @@ CWunderlandContainer* CWunderlandContainer::NewL(const TRect& aRect)
     }
 
 CWunderlandContainer::CWunderlandContainer()
-    : iMyRatingsKeepRow(-1), iOverlay(EOverlayNone), iItemReturn(EOverlayNone), iItemReturnRow(-1), iOpenType(-1),
+    : iMyRatingsKeepRow(-1), iCurrentDevice(-1), iOverlay(EOverlayNone), iItemReturn(EOverlayNone), iItemReturnRow(-1), iOpenType(-1),
       iListType(-1), iCategoriesWanted(-1), iCategoriesLoading(-1)
     {
     }
@@ -300,6 +320,12 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iChoicePage = CWunderlandChoicePage::NewL(*this);
     iChoicePage->MakeVisible(EFalse);
     iChoicePage->SetObserver(this);
+    iDevicesPage = CWunderlandChoicePage::NewL(*this);
+    iDevicesPage->MakeVisible(EFalse);
+    iDevicesPage->SetObserver(this);
+    iDevicesPage->SetRetryObserver(this);
+    iDevicesPage->SetChoiceMode(EFalse);
+    iDeviceNames = new (ELeave) CDesCArrayFlat(KDeviceGranularity);
     iContentTypePage = CWunderlandContentTypePage::NewL(*this);
     iContentTypePage->SetObserver(this);
     iContentTypePage->SetRetryObserver(this);
@@ -401,6 +427,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iChangePasswordPage->ActivateL();
     iSettingsPage->ActivateL();
     iChoicePage->ActivateL();
+    iDevicesPage->ActivateL();
     iContentTypePage->ActivateL();
     iResultsPage->ActivateL();
     iListPage->ActivateL();
@@ -478,6 +505,10 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iContentTypePage;
     delete iSearchPage;
     delete iChoicePage;
+    delete iDevicesPage;
+    iDeviceIds.Close();
+    delete iDeviceNames;
+    delete iRevokeName;
     delete iSettingsPage;
     iChoiceValues.Close();
     delete iChangePasswordPage;
@@ -921,6 +952,7 @@ void CWunderlandContainer::LoadContentTypesL()
 void CWunderlandContainer::StartNextRequest()
     {
     StartAccountRequest();   // first: the user waits on a note for a login
+    LoadDevices();           // the user waits for My devices' rows
     LoadItem();
     LoadReviews();
     LoadUpdate();
@@ -1185,6 +1217,32 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
                 }
             break;
             }
+        case EWunderlandApiTokens:
+            {
+            if (iDevicesLoading)
+                {
+                iDevicesLoading = EFalse;
+                TRAPD(err, DevicesLoadedL(aResponse));
+                if (err != KErrNone)
+                    {
+                    TRAP_IGNORE(ShowDevicesFailedL());
+                    }
+                }
+            break;
+            }
+        case EWunderlandApiRevokeToken:
+            {
+            iRevokeLoading = EFalse;
+            CloseWaitNote();
+            TRAPD(err, RevokeLoadedL(aResponse));
+            if (err != KErrNone)
+                {
+                ShowRevokeFailedL(err, &aResponse);
+                }
+            delete iRevokeName;
+            iRevokeName = NULL;
+            break;
+            }
         case EWunderlandApiMe:
             MeLoadedL(aResponse);
             break;
@@ -1346,6 +1404,16 @@ void CWunderlandContainer::HandleRetryL(CCoeControl& aPage)
         {
         RetryItemL();
         }
+    else if (&aPage == iDevicesPage)
+        {
+        if (iOverlay == EOverlayMyDevices && iDevicesPage->CanRetry())
+            {
+            iDevicesKeepRow = 0;
+            iDevicesPage->SetStatusL(KLoadingText, EFalse);
+            iDevicesWanted = ETrue;
+            StartNextRequest();
+            }
+        }
     }
 
 void CWunderlandContainer::HandleBackL()
@@ -1404,6 +1472,10 @@ void CWunderlandContainer::HandleBackL()
             break;
         case EOverlayChangePassword:
             CloseChangePasswordL();
+            break;
+        case EOverlayMyDevices:
+            CloseMyDevicesL();
+            StartNextRequest();   // something may have waited for its cancelled load
             break;
         default:
             break;
@@ -1482,6 +1554,11 @@ void CWunderlandContainer::GoHomeL()
     if (iOverlay == EOverlayChangePassword)
         {
         CloseChangePasswordL();
+        }
+    if (iOverlay == EOverlayMyDevices)
+        {
+        CloseMyDevicesL();
+        StartNextRequest();   // something may have waited for its cancelled load
         }
     iTabBar->SwitchTabL(CWunderlandTabBar::ETabHome - iTabBar->Active());
     iTabBar->SetBarFocused(EFalse);
@@ -2056,6 +2133,245 @@ void CWunderlandContainer::WipeChangePassword()
     }
 
 // ---------------------------------------------------------------------------
+// My devices
+//
+// GET /me/tokens, signed in only: every device the account is signed in on,
+// most recently used first. Another one can be signed out from here
+// (DELETE /me/tokens/{id}); this phone gets the usual Sign out.
+
+// Covers the tab bar and the tab pages; the Account tab stays active
+// underneath with My devices highlighted, ready for Back. Always loaded
+// again.
+void CWunderlandContainer::OpenMyDevicesL()
+    {
+    if (iOverlay != EOverlayNone || !iToken)
+        {
+        return;
+        }
+    iDevicesPage->ResetL(KMyDevicesTitle, KMyDevicesHeading);
+    iDeviceIds.Reset();
+    iDeviceNames->Reset();
+    iCurrentDevice = -1;
+    iDevicesKeepRow = 0;
+    iDevicesPage->SetStatusL(KLoadingText, EFalse);
+    SetSoftkeysL(R_AVKON_SOFTKEYS_SELECT_BACK);
+    iOverlay = EOverlayMyDevices;
+    HideTooltip();
+    iDevicesPage->MakeVisible(ETrue);
+    iDevicesWanted = ETrue;
+    DrawDeferred();
+    StartNextRequest();
+    }
+
+// Its load stops. The softkeys last: the page is closed even if they can't
+// be set.
+void CWunderlandContainer::CloseMyDevicesL()
+    {
+    if (iOverlay != EOverlayMyDevices)
+        {
+        return;
+        }
+    iDevicesWanted = EFalse;
+    if (iDevicesLoading)
+        {
+        iDevicesLoading = EFalse;
+        iApi->CancelRequest();   // the running request is GET /me/tokens
+        }
+    iDevicesPage->SetHighlighted(-1);
+    iDevicesPage->MakeVisible(EFalse);
+    iOverlay = EOverlayNone;
+    iTabBar->SetBarFocused(EFalse);
+    const TInt row = iAccountPage->IndexOf(CWunderlandAccountPage::ERowMyDevices);
+    // Signed out meanwhile: the sign-in button
+    iAccountPage->SetHighlighted(row >= 0 ? row : CWunderlandAccountPage::ERowSignIn);
+    DrawDeferred();
+    SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_EXIT);
+    }
+
+void CWunderlandContainer::LoadDevices()
+    {
+    if (!iDevicesWanted || iApi->IsBusy())
+        {
+        return;
+        }
+    iDevicesWanted = EFalse;
+    TRAPD(err, iApi->StartTokensL());
+    if (err == KErrNone)
+        {
+        iDevicesLoading = ETrue;
+        }
+    else
+        {
+        TRAP_IGNORE(ShowDevicesFailedL());
+        }
+    }
+
+// The rows in the server's order: the name, then "This phone" or the day
+// it was last used (local time).
+void CWunderlandContainer::DevicesLoadedL(const CWunderlandApiResponse& aResponse)
+    {
+    if (iOverlay != EOverlayMyDevices)
+        {
+        return;
+        }
+    User::LeaveIfError(aResponse.Error());
+    iDevicesPage->ResetL(KMyDevicesTitle, KMyDevicesHeading);
+    iDeviceIds.Reset();
+    iDeviceNames->Reset();
+    iCurrentDevice = -1;
+    const TTimeIntervalSeconds offset(User::UTCOffset());
+    const TInt count = aResponse.Count();
+    for (TInt i = 0; i < count; ++i)
+        {
+        const TWunderlandToken token(aResponse.ItemAt(i));
+        if (!token.IsValid())
+            {
+            continue;
+            }
+        const TPtrC name(token.DeviceName().Length() > 0 ? token.DeviceName() : KUnknownDevice());
+        TBuf<KMaxDateText> detail;
+        TTime used;
+        if (token.IsCurrent())
+            {
+            detail.Copy(KThisPhone);
+            }
+        else if (token.LastUsedAt(used) == KErrNone)
+            {
+            used += offset;
+            const TDateTime date(used.DateTime());
+            const TPtrC month(KMonthNames[date.Month()]);
+            detail.Format(KDateFormat, date.Day() + 1, &month, date.Year());
+            }
+        // All three or none, so the rows and ids stay in step
+        iDeviceIds.AppendL(token.Id());
+        TRAPD(err,
+            iDeviceNames->AppendL(name);
+            iDevicesPage->AppendL(name, detail);
+        );
+        if (err != KErrNone)
+            {
+            iDeviceIds.Remove(iDeviceIds.Count() - 1);
+            if (iDeviceNames->Count() > iDeviceIds.Count())
+                {
+                iDeviceNames->Delete(iDeviceNames->Count() - 1);
+                }
+            User::Leave(err);
+            }
+        if (token.IsCurrent())
+            {
+            iCurrentDevice = iDeviceIds.Count() - 1;
+            }
+        }
+    iDevicesPage->SetStatusL(KNullDesC, EFalse);
+    const TInt rows = iDeviceIds.Count();
+    iDevicesPage->SetHighlighted(rows == 0 ? -1 : Min(iDevicesKeepRow, rows - 1));
+    DrawDeferred();
+    }
+
+// No rows and a status that Select, Down or a tap retries.
+void CWunderlandContainer::ShowDevicesFailedL()
+    {
+    if (iOverlay != EOverlayMyDevices)
+        {
+        return;
+        }
+    iDevicesPage->ResetL(KMyDevicesTitle, KMyDevicesHeading);
+    iDeviceIds.Reset();
+    iDeviceNames->Reset();
+    iCurrentDevice = -1;
+    iDevicesPage->SetStatusL(KDevicesFailed, ETrue);
+    DrawDeferred();
+    }
+
+// After a Yes. Another device is signed out under a wait note (Cancel drops
+// it) once the client is idle; this phone is signed out here and now.
+void CWunderlandContainer::SelectDeviceL(TInt aRow)
+    {
+    if (iOverlay != EOverlayMyDevices || AccountRequestPending() || !iToken
+        || aRow < 0 || aRow >= iDeviceIds.Count())
+        {
+        return;
+        }
+    if (aRow == iCurrentDevice)
+        {
+        if (ConfirmL(KSignOutThisPhone) && iOverlay == EOverlayMyDevices && iToken)
+            {
+            CloseMyDevicesL();
+            SignOutL();   // the Account tab's sign-in button
+            }
+        return;
+        }
+    const TInt id = iDeviceIds[aRow];
+    HBufC* name = iDeviceNames->MdcaPoint(aRow).AllocLC();
+    HBufC* query = HBufC::NewLC(KSignOutDevice().Length() + name->Length());
+    query->Des().Format(KSignOutDevice, name);
+    const TBool yes = ConfirmL(*query);
+    CleanupStack::PopAndDestroy(query);
+    // No, or the page closed / reloaded while the query was open
+    if (!yes || iOverlay != EOverlayMyDevices || AccountRequestPending() || !iToken
+        || aRow >= iDeviceIds.Count() || iDeviceIds[aRow] != id)
+        {
+        CleanupStack::PopAndDestroy(name);
+        return;
+        }
+    CleanupStack::Pop(name);
+    delete iRevokeName;
+    iRevokeName = name;
+    iRevokeWanted = id;
+    TRAPD(err, ShowWaitNoteL(KSigningOutDevice));
+    if (err != KErrNone)
+        {
+        iRevokeWanted = 0;
+        User::Leave(err);
+        }
+    StartNextRequest();
+    }
+
+// Signed out: a note, and the list again (the highlight on the same row,
+// or the new last one). Already gone (404): only the list again.
+void CWunderlandContainer::RevokeLoadedL(const CWunderlandApiResponse& aResponse)
+    {
+    const TInt error = aResponse.Error();
+    if (error != KErrNotFound)
+        {
+        User::LeaveIfError(error);
+        }
+    if (iOverlay == EOverlayMyDevices && !iDevicesLoading)
+        {
+        iDevicesKeepRow = Max(iDevicesPage->Highlighted(), 0);
+        iDevicesWanted = ETrue;   // from StartNextRequest(), after this callback
+        }
+    if (error == KErrNone && iRevokeName)
+        {
+        // Done either way: a note that can't be shown isn't a failure
+        TRAP_IGNORE(
+            HBufC* text = HBufC::NewLC(KDeviceSignedOut().Length() + iRevokeName->Length());
+            text->Des().Format(KDeviceSignedOut, iRevokeName);
+            ShowNoteL(*text, EFalse);
+            CleanupStack::PopAndDestroy(text);
+        );
+        }
+    }
+
+// The list stays as it was. aResponse is NULL when the request couldn't be
+// started. A refused token has its own note already, and signing out closed
+// the page.
+void CWunderlandContainer::ShowRevokeFailedL(TInt aError, const CWunderlandApiResponse* aResponse)
+    {
+    if (aError == KErrCancel || aError == KErrNotReady || (aResponse && aResponse->TokenRejected()))
+        {
+        return;   // the access point prompt was cancelled, or the user was signed out
+        }
+    const TInt status = aResponse ? aResponse->HttpStatus() : 0;
+    const TDesC* text = &KRevokeFailed();
+    if (status == 0 && aError != KErrNoMemory)
+        {
+        text = &KSignInNoConnection();   // no answer at all
+        }
+    ShowNoteL(*text, ETrue);
+    }
+
+// ---------------------------------------------------------------------------
 // My stuff
 //
 // Loaded in the background once Home's first page is in (or when the
@@ -2246,7 +2562,6 @@ void CWunderlandContainer::ShowMyStuffL()
 // A drive that isn't in the phone now (a card taken out) is still shown by
 // its letter: the setting keeps it, and a download asks then.
 _LIT(KAskEveryTime, "Ask every time");
-_LIT(KThisPhone, "This phone");
 
 void CWunderlandContainer::ShowSettingsL()
     {
@@ -2441,6 +2756,18 @@ const TDesC& CWunderlandContainer::PlatformId() const
 
 void CWunderlandContainer::HandleSelectL()
     {
+    if (iOverlay == EOverlayMyDevices)
+        {
+        if (iDevicesPage->CanRetry())
+            {
+            HandleRetryL(*iDevicesPage);
+            }
+        else
+            {
+            SelectDeviceL(iDevicesPage->Highlighted());
+            }
+        return;
+        }
     if (iOverlay != EOverlaySettings)
         {
         return;
@@ -2512,6 +2839,9 @@ void CWunderlandContainer::OpenAccountRowL(TInt aIndex)
             break;
         case CWunderlandAccountPage::ERowMyRatings:
             OpenMyRatingsL();
+            break;
+        case CWunderlandAccountPage::ERowMyDevices:
+            OpenMyDevicesL();
             break;
         case CWunderlandAccountPage::ERowChangePassword:
             OpenChangePasswordL();
@@ -2681,6 +3011,21 @@ void CWunderlandContainer::StartAccountRequest()
             {
             CloseWaitNote();
             TRAP_IGNORE(ShowChangePasswordFailedL(err, NULL));
+            }
+        }
+    if (!iApi->IsBusy() && iRevokeWanted > 0)
+        {
+        const TInt id = iRevokeWanted;
+        iRevokeWanted = 0;
+        TRAPD(err, iApi->StartRevokeTokenL(id));
+        if (err == KErrNone)
+            {
+            iRevokeLoading = ETrue;
+            }
+        else
+            {
+            CloseWaitNote();
+            TRAP_IGNORE(ShowRevokeFailedL(err, NULL));
             }
         }
     if (!iApi->IsBusy() && iLogoutToken)
@@ -2856,7 +3201,7 @@ TBool CWunderlandContainer::AccountRequestPending() const
     return iLoginWanted || iLoginLoading || iRegisterWanted || iRegisterLoading
         || iResetWanted || iResetLoading || iRateWanted > 0 || iRateLoading
         || iDeleteRatingWanted > 0 || iDeleteRatingLoading
-        || iChangeWanted || iChangeLoading;
+        || iChangeWanted || iChangeLoading || iRevokeWanted > 0 || iRevokeLoading;
     }
 
 // "Forgot your password?" on the sign-in page: the store mails a reset link
@@ -3124,6 +3469,17 @@ void CWunderlandContainer::ForgetAccount()
         {
         TRAP_IGNORE(CloseChangePasswordL());   // only the softkeys can leave; the page is closed anyway
         }
+    // My devices too; a device sign-out still waiting for the client is
+    // dropped (the one on the way answers 401 and says nothing more)
+    if (iRevokeWanted > 0)
+        {
+        iRevokeWanted = 0;
+        CloseWaitNote();
+        }
+    if (iOverlay == EOverlayMyDevices)
+        {
+        TRAP_IGNORE(CloseMyDevicesL());   // only the softkeys can leave; the page is closed anyway
+        }
     }
 
 void CWunderlandContainer::WipeLogin()
@@ -3234,6 +3590,14 @@ void CWunderlandContainer::DialogDismissedL(TInt aButtonId)
         // The server may still have changed it; the page stays for another try
         iChangeLoading = EFalse;
         iApi->CancelRequest();   // the running request is the password change
+        StartNextRequest();
+        }
+    iRevokeWanted = 0;
+    if (iRevokeLoading)
+        {
+        // The server may still have signed it out; the list stays as it was
+        iRevokeLoading = EFalse;
+        iApi->CancelRequest();   // the running request is the device sign-out
         StartNextRequest();
         }
     }
@@ -4406,6 +4770,7 @@ void CWunderlandContainer::SizeChanged()
     iChangePasswordPage->SetRect(rect);
     iSettingsPage->SetRect(rect);
     iChoicePage->SetRect(rect);
+    iDevicesPage->SetRect(rect);
     iContentTypePage->SetRect(rect);   // no tab bar over them
     iResultsPage->SetRect(rect);
     iListPage->SetRect(rect);
@@ -4478,6 +4843,8 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
                 return iMyStuffPage;
             case EOverlayMyRatings:
                 return iMyRatingsPage;
+            case EOverlayMyDevices:
+                return iDevicesPage;
             default:
                 return iResultsPage;
             }
@@ -4587,6 +4954,10 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
     else if (aControl == iChoicePage)
         {
         PickChoiceL(iChoicePage->Highlighted());   // a tap on a row picks it
+        }
+    else if (aControl == iDevicesPage)
+        {
+        SelectDeviceL(iDevicesPage->Highlighted());   // a tap on a row signs it out (after a Yes)
         }
     else if (aControl == iSignUpPage)
         {
@@ -4854,6 +5225,32 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                     }
                 return EKeyWasConsumed;
                 }
+            default:
+                return EKeyWasNotConsumed;
+            }
+        }
+    if (iOverlay == EOverlayMyDevices)
+        {
+        // My devices: up/down, OK like Select; Back is the right softkey.
+        switch (aKeyEvent.iCode)
+            {
+            case EKeyOK:
+            case EKeyEnter:
+                HandleSelectL();
+                return EKeyWasConsumed;
+            case EKeyDownArrow:
+            case EKeyUpArrow:
+                if (iDevicesPage->Highlighted() < 0)
+                    {
+                    iDevicesPage->SetHighlighted(0);
+                    }
+                // No wrapping. Down on the last row (or with none) retries a failed load.
+                else if (!iDevicesPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1)
+                         && aKeyEvent.iCode == EKeyDownArrow && iDevicesPage->CanRetry())
+                    {
+                    HandleRetryL(*iDevicesPage);
+                    }
+                return EKeyWasConsumed;
             default:
                 return EKeyWasNotConsumed;
             }

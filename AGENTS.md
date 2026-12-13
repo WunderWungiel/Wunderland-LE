@@ -95,7 +95,7 @@ with typed views in `inc/WunderlandApiTypes.h`.
   page (a `CWunderlandContentListPage`, Store menu / Back): every app with its icon, an update's
   subtitle "Update: <version>" and a blue up-arrow badge on its icon. Before the first load ends,
   one status row instead ("Loading...", a failure that retries when opened, "No store apps
-  installed"). Any app row opens its item page. Then "My account": My ratings and Change password
+  installed"). Any app row opens its item page. Then "My account": My ratings, My devices and Change password
   (signed in only), Settings, Terms of use, Privacy policy, Copyright. My ratings opens a `CWunderlandContentListPage`
   ("My ratings", Store menu / Back, its own icon loader and feed) of `GET /me/ratings`
   (`StartMyRatingsL`, page by page, `TWunderlandMyRating`): each rated item's icon, title and the
@@ -106,7 +106,18 @@ with typed views in `inc/WunderlandApiTypes.h`.
   as on the Reviews page (query, "Deleting", "Rating deleted"); the list reloads with the highlight
   on the same index (the last row if fewer are left, none if empty). Signing out (or a
   `401 invalid_token`) closes it back to the Account tab and stops its loads; an item page opened
-  from it then returns to the Account tab. Change password opens a `CWunderlandFormPage`
+  from it then returns to the Account tab. My devices opens a `CWunderlandChoicePage` in its plain
+  look (`SetChoiceMode(EFalse)`: no "»", no dot; "My devices" header, "Signed in on" heading;
+  softkeys Select / Back) of `GET /me/tokens` (`StartTokensL`, `TWunderlandToken`), loaded again
+  each time it opens, "Loading..." meanwhile: a row per device in the server's order (most
+  recently used first), its `device_name` ("Unknown device" if none) and on the right "This
+  phone" for `current`, else `last_used_at` in local time ("4 Dec 2026", English month names). A
+  failure: "Loading failed. Select to retry" (Select, OK, Down or a tap retries). OK, Select or a
+  tap on this phone: "Sign out of this phone?", then the usual Sign out. On another device: "Sign
+  out <device>?", then `DELETE /me/tokens/{id}` (`StartRevokeTokenL`, as `POST` +
+  `X-HTTP-Method-Override`) under a "Signing out" wait note (Cancel stops it), a "<device> signed
+  out" note and the list again (the highlight on the same row); `404` (already gone): the list
+  again, no note. Signing out (or a `401 invalid_token`) closes the page. Change password opens a `CWunderlandFormPage`
   (`EFormChangePassword`, "Change password" header): Current password, New password and Confirm
   new password fields; softkeys Change / Cancel (back to the Account tab on that row, the fields
   emptied). The phone checks first, each a note with nothing sent: all three filled ("Fill in all

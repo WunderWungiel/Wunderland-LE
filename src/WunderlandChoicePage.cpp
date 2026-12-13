@@ -13,6 +13,7 @@ CWunderlandChoicePage* CWunderlandChoicePage::NewL(const CCoeControl& aParent)
     }
 
 CWunderlandChoicePage::CWunderlandChoicePage()
+    : iChoice(ETrue)
     {
     }
 
@@ -23,6 +24,7 @@ void CWunderlandChoicePage::ConstructL(const CCoeControl& aParent)
     iList = CWunderlandCategoryList::NewL(*this);
     iList->SetObserver(this);
     iList->SetChoiceMode(ETrue);
+    iList->SetRetryObserver(this);
     }
 
 CWunderlandChoicePage::~CWunderlandChoicePage()
@@ -43,7 +45,43 @@ void CWunderlandChoicePage::ResetL(const TDesC& aTitle, const TDesC& aHeading)
 
 void CWunderlandChoicePage::AppendL(const TDesC& aName, const TDesC& aDetail)
     {
-    iList->AppendL(aName, aDetail);
+    // The plain look: the list's non-choice rows, without their "»"
+    iList->AppendL(aName, aDetail, iChoice ? 0 : CWunderlandCategoryList::ERowNoChevron);
+    }
+
+void CWunderlandChoicePage::SetChoiceMode(TBool aChoice)
+    {
+    iChoice = aChoice;
+    iList->SetChoiceMode(aChoice);
+    if (!aChoice)
+        {
+        iList->SetChosen(-1);
+        }
+    DrawDeferred();
+    }
+
+void CWunderlandChoicePage::SetStatusL(const TDesC& aText, TBool aRetry)
+    {
+    iList->SetStatusL(aText, aRetry);
+    }
+
+TBool CWunderlandChoicePage::CanRetry() const
+    {
+    return iList->CanRetry();
+    }
+
+void CWunderlandChoicePage::SetRetryObserver(MWunderlandRetryObserver* aObserver)
+    {
+    iRetryObserver = aObserver;
+    }
+
+// A tap on the list's retry status: passed on as this page's
+void CWunderlandChoicePage::HandleRetryL(CCoeControl& /*aPage*/)
+    {
+    if (iRetryObserver)
+        {
+        iRetryObserver->HandleRetryL(*this);
+        }
     }
 
 void CWunderlandChoicePage::SetChosen(TInt aIndex)

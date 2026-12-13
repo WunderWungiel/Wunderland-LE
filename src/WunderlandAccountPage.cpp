@@ -38,6 +38,7 @@ namespace
     const TInt KAccountRows = 4;   // Settings to Copyright
     _LIT(KAccountTitle, "My account");
     _LIT(KMyRatings, "My ratings");
+    _LIT(KMyDevices, "My devices");
     _LIT(KChangePassword, "Change password");
     _LIT(KSettings, "Settings");
     _LIT(KTerms, "Terms of use");
@@ -135,6 +136,7 @@ void CWunderlandAccountPage::SetRowsL()
     if (iUsername)
         {
         iList->AppendL(KMyRatings);
+        iList->AppendL(KMyDevices);
         iList->AppendL(KChangePassword);
         }
     iList->AppendL(KSettings);
@@ -271,9 +273,13 @@ CWunderlandAccountPage::TRow CWunderlandAccountPage::RowAt(TInt aIndex, TInt& aS
             }
         if (row == 1)
             {
+            return ERowMyDevices;
+            }
+        if (row == 2)
+            {
             return ERowChangePassword;
             }
-        row -= 2;
+        row -= 3;
         }
     if (row < KAccountRows)
         {
@@ -286,7 +292,7 @@ TInt CWunderlandAccountPage::IndexOf(TRow aRow) const
     {
     const TBool apps = iStuffNames->Count() > 0;
     const TInt account = 1 + StuffRows() + (apps ? 1 : 0);   // My account's first row
-    const TInt settings = account + (iUsername ? 2 : 0);    // after My ratings and Change password
+    const TInt settings = account + (iUsername ? 3 : 0);    // after My ratings, My devices and Change password
     switch (aRow)
         {
         case ERowSignIn:
@@ -299,8 +305,10 @@ TInt CWunderlandAccountPage::IndexOf(TRow aRow) const
             return apps ? 1 + StuffRows() : KErrNotFound;
         case ERowMyRatings:
             return iUsername ? account : KErrNotFound;
-        case ERowChangePassword:
+        case ERowMyDevices:
             return iUsername ? account + 1 : KErrNotFound;
+        case ERowChangePassword:
+            return iUsername ? account + 2 : KErrNotFound;
         case ERowSignOut:
             return iUsername ? settings + KAccountRows : KErrNotFound;
         default:

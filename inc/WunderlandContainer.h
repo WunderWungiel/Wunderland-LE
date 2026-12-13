@@ -132,7 +132,8 @@ public:
     // The Change password page's "Change" softkey: checks its fields, then
     // POST /me/password.
     void ChangePasswordL();
-    // The "Select" softkey (Settings page): changes the highlighted setting.
+    // The "Select" softkey: changes the highlighted setting (Settings page),
+    // signs the highlighted device out or retries a failed load (My devices).
     void HandleSelectL();
     // The Store menu's item commands, for the open item page: its file can
     // be saved (it has one and no download runs), it has a web page.
@@ -233,6 +234,17 @@ private:
     void ChangePasswordLoadedL(const CWunderlandApiResponse& aResponse);
     void ShowChangePasswordFailedL(TInt aError, const CWunderlandApiResponse* aResponse);
     void WipeChangePassword();          // frees iChangeCurrent and iChangeNew, wiped
+    // My devices (GET /me/tokens), signed in only
+    void OpenMyDevicesL();              // from the Account tab's My devices row; loads it
+    void CloseMyDevicesL();             // back to the Account tab; the caller starts what waits
+    void LoadDevices();                 // GET /me/tokens if it waits and the client is idle
+    void DevicesLoadedL(const CWunderlandApiResponse& aResponse);
+    void ShowDevicesFailedL();          // the retry status, no rows
+    // A row of the page: this phone offers the usual sign-out, another
+    // device is signed out after a Yes (DELETE /me/tokens/{id}).
+    void SelectDeviceL(TInt aRow);
+    void RevokeLoadedL(const CWunderlandApiResponse& aResponse);
+    void ShowRevokeFailedL(TInt aError, const CWunderlandApiResponse* aResponse);
     // My stuff: reads the registry and queues the batches (again, if loaded)
     void LoadMyStuff();
     void LoadStuffBatch();              // the next batch, when the client is idle
@@ -275,7 +287,8 @@ private:
     static TInt StuffScanCallBack(TAny* aSelf);    // one registry step
     TBool StuffInView() const;          // the Account tab or the My stuff page shows
     void ShowResetSentL();              // the "we've sent a link" message
-    // A login, sign-up, reset, rating, rating deletion or password change waits or runs
+    // A login, sign-up, reset, rating, rating deletion, password change or
+    // device sign-out waits or runs
     TBool AccountRequestPending() const;
     void MeLoadedL(const CWunderlandApiResponse& aResponse);
     void SignOutL();                    // the Account tab's "Sign out" row
@@ -426,6 +439,17 @@ private:
     TBool iChangeLoading;            // the running request is the password change
     HBufC* iChangeCurrent;           // owned; while iChangeWanted
     HBufC* iChangeNew;               // owned; while iChangeWanted
+    // My devices: a choice page in its plain look
+    CWunderlandChoicePage* iDevicesPage;   // owned
+    RArray<TInt> iDeviceIds;         // parallel to iDevicesPage's rows: token ids
+    CDesCArrayFlat* iDeviceNames;    // owned; parallel to iDeviceIds: the names shown
+    TInt iCurrentDevice;             // the row of this phone; -1: none
+    TInt iDevicesKeepRow;            // the row to highlight once loaded (clamped)
+    TBool iDevicesWanted;            // GET /me/tokens waits for the client
+    TBool iDevicesLoading;           // the running request is GET /me/tokens
+    TInt iRevokeWanted;              // token id to sign out once the client is idle; 0: none
+    TBool iRevokeLoading;            // the running request is that sign-out
+    HBufC* iRevokeName;              // owned; the device's name, for the note
     enum TOverlay
         {
         EOverlayNone,
@@ -438,7 +462,8 @@ private:
         EOverlaySettings,
         EOverlayMyStuff,
         EOverlayMyRatings,
-        EOverlayChangePassword
+        EOverlayChangePassword,
+        EOverlayMyDevices
         };
     TOverlay iOverlay;               // full-screen page over the tabs, if any
     // Item pages opened, oldest first; the last one is shown. Back drops it.
