@@ -15,10 +15,14 @@ if "%EPOCROOT%"=="" (
 )
 
 if /i "%1"=="clean" goto clean
+:: abld returns success even when the link fails, and makesis would then
+:: package the previous exe: delete it first and check that a new one is there.
+set EXENAME=WunderlandLE_0xE4F76EAD.exe
 if /i "%1"=="sbs" goto sbs
 
 :abld
 set PLATFORM=gcce
+if exist "%EPOCROOT%epoc32\release\gcce\urel\%EXENAME%" del /q "%EPOCROOT%epoc32\release\gcce\urel\%EXENAME%"
 :: The 9.1 SDK has no import library for the SIS registry client: use ours (from the Symbian^3 SDK).
 set LIBDIR=%EPOCROOT%epoc32\release\armv5\lib
 if not exist "%LIBDIR%\sisregistryclient.dso" copy /y "%ROOT%lib\sisregistryclient.dso" "%LIBDIR%\sisregistryclient.dso" >nul || goto fail
@@ -34,6 +38,7 @@ goto package
 
 :sbs
 set PLATFORM=armv5
+if exist "%EPOCROOT%epoc32\release\armv5\urel\%EXENAME%" del /q "%EPOCROOT%epoc32\release\armv5\urel\%EXENAME%"
 pushd "%ROOT%group"
 call sbs -c arm.v5.urel.gcce4_4_1 || goto fail
 popd
@@ -41,6 +46,10 @@ goto package
 
 :package
 set TARGET=urel
+if not exist "%EPOCROOT%epoc32\release\%PLATFORM%\urel\%EXENAME%" (
+    echo No %EXENAME% was built: see the compiler and linker errors above.
+    goto fail
+)
 pushd "%ROOT%sis"
 :: Substitute the Carbide.c++ variables so plain makesis can read the PKG.
 perl -pe "s/\$\(EPOCROOT\)/$ENV{EPOCROOT}/gi; s/\$\(PLATFORM\)/$ENV{PLATFORM}/gi; s/\$\(TARGET\)/$ENV{TARGET}/gi" WunderlandLE.pkg > WunderlandLE_resolved.pkg || goto fail
