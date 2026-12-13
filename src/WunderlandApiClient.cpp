@@ -1147,10 +1147,11 @@ void CWunderlandApiClient::NotifyObserver()
             error = KErrNoMemory;
             }
         }
-    else if (iHttpStatus > 0 && iResponseBody.Length() > 0)
+    else if (iHttpStatus > 0 && iResponseBody.Length() > 0 && error != KErrOverflow)
         {
         // Error bodies are parsed too, for ErrorCode(). A body that isn't
-        // JSON (a proxy page) leaves iRoot NULL.
+        // JSON (a proxy page) leaves iRoot NULL. One cut off at the size
+        // limit never parses: not tried.
         TRAPD(parseError, response->iRoot = CWunderlandJsonValue::ParseL(iResponseBody));
         if (parseError == KErrNoMemory && error == KErrNone)
             {
