@@ -24,13 +24,12 @@ namespace WunderlandApi
     TInt ParseTimestamp(const TDesC& aText, TTime& aTime);
     }
 
-// Pagination info for lists such as /content, /news and /reviews ("meta").
+// Pagination info for lists such as /content and /reviews ("meta").
 class TWunderlandPageMeta
     {
 public:
     TWunderlandPageMeta(const CWunderlandJsonValue* aJson);
     TInt Page() const;
-    TInt PerPage() const;
     TInt Total() const;
     TInt TotalPages() const;
     TBool HasNextPage() const;   // Page() < TotalPages()
@@ -43,13 +42,7 @@ class TWunderlandServerInfo
     {
 public:
     TWunderlandServerInfo(const CWunderlandJsonValue* aJson);
-    const TDesC& Name() const;
-    const TDesC& ApiVersion() const;
-    TInt PerPageDefault() const;
-    TInt PerPageMax() const;
-    TInt ServerTime(TTime& aTime) const;    // KErrCorrupt if missing
-    const TDesC& ServerTimeText() const;    // for updated_since
-    const TDesC& Link(const TDesC8& aName) const;   // "content", "news", "web", ...
+    const TDesC& Link(const TDesC8& aName) const;   // "latest", "terms", "privacy", ...
 private:
     const CWunderlandJsonValue* iJson;
     };
@@ -59,9 +52,7 @@ class TWunderlandUser
     {
 public:
     TWunderlandUser(const CWunderlandJsonValue* aJson);
-    TInt Id() const;
     const TDesC& Username() const;
-    const TDesC& Email() const;
 private:
     const CWunderlandJsonValue* iJson;
     };
@@ -84,21 +75,7 @@ public:
     TWunderlandContentType(const CWunderlandJsonValue* aJson);
     const TDesC& Id() const;          // "apps", "games", ...
     const TDesC& Name() const;
-    const TDesC& Prefix() const;      // for /legacy
-    TBool ShowIcons() const;
     TBool ShowCategories() const;     // EFalse: browse /content?type= directly
-private:
-    const CWunderlandJsonValue* iJson;
-    };
-
-// Platform (GET /platforms; also inside content items, with Id and Name only)
-class TWunderlandPlatform
-    {
-public:
-    TWunderlandPlatform(const CWunderlandJsonValue* aJson);
-    const TDesC& Id() const;          // "s60v3", ...
-    const TDesC& Name() const;
-    const TDesC& ParentId() const;    // KNullDesC for a top-level platform
 private:
     const CWunderlandJsonValue* iJson;
     };
@@ -111,24 +88,18 @@ public:
     TInt Id() const;
     const TDesC& Name() const;
     const TDesC& TypeId() const;
-    TInt ContentCount() const;
 private:
     const CWunderlandJsonValue* iJson;
     };
 
 // Rating: inside content items, and GET /content/{id}/rating (which adds
-// ContentId and Distribution).
+// the user's own rating).
 class TWunderlandRating
     {
 public:
     TWunderlandRating(const CWunderlandJsonValue* aJson);
-    TBool HasAverage() const;        // EFalse when nobody rated the item
-    TReal64 Average() const;         // to one decimal; 0 when unrated
-    TInt AverageHalfStars() const;   // Average rounded to the nearest half star, x2 (0-10)
     TInt Count() const;
     TInt Rounded() const;            // 0-5 whole stars, as the web store shows
-    TInt ContentId() const;          // rating endpoint only
-    TInt Distribution(TInt aStars) const;   // ratings with aStars (1-5); rating endpoint only
     // The signed-in user's own rating, 1-5; 0 if none (or no token was
     // sent). Rating endpoint only.
     TInt Mine() const;
@@ -142,12 +113,10 @@ class TWunderlandReview
     {
 public:
     TWunderlandReview(const CWunderlandJsonValue* aJson);
-    TInt Id() const;
     const TDesC& Username() const;
     TInt Rating() const;              // 1-5 stars
     const TDesC& Text() const;         // plain text, '\n' line breaks
     TInt UpdatedAt(TTime& aTime) const; // last text edit, UTC
-    const TDesC& ReportUrl() const;    // mailto:
 private:
     const CWunderlandJsonValue* iJson;
     };
@@ -178,18 +147,12 @@ public:
     const TDesC& Title() const;
     const TDesC& TypeId() const;
     const TDesC& TypeName() const;
-    TInt CategoryId() const;
     const TDesC& CategoryName() const;
     const TDesC& Publisher() const;
     const TDesC& Version() const;     // KNullDesC if none; show as is
     const TDesC& IconUrl() const;
     TWunderlandRating Rating() const;
-    TInt PlatformCount() const;       // 0 means all platforms
-    TWunderlandPlatform PlatformAt(TInt aIndex) const;
     TWunderlandDownload Download() const;
-    TInt CreatedAt(TTime& aTime) const;
-    TInt UpdatedAt(TTime& aTime) const;
-    const TDesC& SelfUrl() const;
     const TDesC& WebUrl() const;
 
     // Detail fields
@@ -198,28 +161,7 @@ public:
     TInt UidValue(TUint32& aUid) const; // Uid() as a number; KErrNotFound if none
     TInt ScreenshotCount() const;
     const TDesC& ScreenshotUrl(TInt aIndex) const;
-    TBool HasAddon() const;
-    const TDesC& AddonText() const;
-    const TDesC& AddonUrl() const;
-    const TDesC& RelatedUrl() const;
-    const TDesC& RatingUrl() const;
-    const TDesC& ReviewsUrl() const;
 
-private:
-    const CWunderlandJsonValue* iJson;
-    };
-
-// News item (GET /news)
-class TWunderlandNews
-    {
-public:
-    TWunderlandNews(const CWunderlandJsonValue* aJson);
-    TInt Id() const;
-    const TDesC& Title() const;
-    TInt CreatedAt(TTime& aTime) const;
-    const TDesC& Body() const;         // HTML
-    const TDesC& SelfUrl() const;
-    const TDesC& WebUrl() const;
 private:
     const CWunderlandJsonValue* iJson;
     };
@@ -237,7 +179,6 @@ public:
 
     TWunderlandUpdate(const CWunderlandJsonValue* aJson);
     const TDesC& Uid() const;
-    const TDesC& InstalledVersion() const;
     TBool HasContent() const;
     TWunderlandContent Content() const;
     TComparison Comparison() const;

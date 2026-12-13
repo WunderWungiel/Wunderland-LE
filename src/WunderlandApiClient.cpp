@@ -15,17 +15,12 @@ namespace
     // Paths
     _LIT8(KPathRoot, "/");
     _LIT8(KPathContentTypes, "/content-types");
-    _LIT8(KPathPlatforms, "/platforms");
     _LIT8(KPathCategories, "/categories");
     _LIT8(KPathContent, "/content");
     _LIT8(KPathContentItem, "/content/");
     _LIT8(KPathRelated, "/related");
     _LIT8(KPathRating, "/rating");
     _LIT8(KPathReviews, "/reviews");
-    _LIT8(KPathNews, "/news");
-    _LIT8(KPathNewsItem, "/news/");
-    _LIT8(KPathClients, "/clients");
-    _LIT8(KPathLegacy, "/legacy/");
     _LIT8(KPathUpdates, "/updates");
     _LIT8(KPathAuthToken, "/auth/token");
     _LIT8(KPathAuthRegister, "/auth/register");
@@ -47,7 +42,6 @@ namespace
     _LIT8(KParamOrder, "order");
     _LIT8(KParamPage, "page");
     _LIT8(KParamPerPage, "per_page");
-    _LIT8(KParamIds, "ids");
     _LIT8(KParamNonEmpty, "non_empty");
     _LIT8(KParamLimit, "limit");
     _LIT8(KValueFalse, "false");
@@ -120,7 +114,6 @@ namespace
     const TInt KShrinkBodyAbove = 64 * 1024;     // keep a big buffer only while needed
     const TInt KMaxResponseSize = 1024 * 1024;   // a full 50-item page is ~60 KB
     const TInt KMaxFileSize = 256 * 1024;        // icons are a few KB
-    const TInt KMaxIds = 50;
     const TInt KMaxInstalled = 100;
     const TInt KMaxVersionLength = 64;
     const TInt KMaxDeviceName = 64;     // the API's limit, after trimming
@@ -290,13 +283,6 @@ TWunderlandPageMeta CWunderlandApiResponse::Meta() const
     return TWunderlandPageMeta(iRoot ? iRoot->Member(KKeyMeta) : NULL);
     }
 
-CWunderlandJsonValue* CWunderlandApiResponse::TakeRoot()
-    {
-    CWunderlandJsonValue* root = iRoot;
-    iRoot = NULL;
-    return root;
-    }
-
 // ---------------------------------------------------------------------------
 // CWunderlandApiClient: construction
 // ---------------------------------------------------------------------------
@@ -353,13 +339,6 @@ CWunderlandApiClient::~CWunderlandApiClient()
     iSentToken.FillZ();
     iSentToken.Close();
     delete iResponse;
-    }
-
-void CWunderlandApiClient::SetBaseUrlL(const TDesC8& aBaseUrl)
-    {
-    HBufC8* url = aBaseUrl.AllocL();
-    delete iBaseUrl;
-    iBaseUrl = url;
     }
 
 // Tokens are ASCII; Copy() keeps the low byte of each character.
@@ -424,11 +403,6 @@ void CWunderlandApiClient::StartContentTypesL()
     StartSimpleL(EWunderlandApiContentTypes, KPathContentTypes);
     }
 
-void CWunderlandApiClient::StartPlatformsL()
-    {
-    StartSimpleL(EWunderlandApiPlatforms, KPathPlatforms);
-    }
-
 void CWunderlandApiClient::StartCategoriesL(const TDesC& aType, const TDesC& aPlatform, TBool aNonEmpty)
     {
     BeginRequestL(EWunderlandApiCategories, KPathCategories);
@@ -467,26 +441,6 @@ void CWunderlandApiClient::StartContentListL(const TWunderlandContentQuery& aQue
         }
     AppendIntParamL(KParamPage, aQuery.iPage);
     AppendIntParamL(KParamPerPage, aQuery.iPerPage);
-    SendL();
-    }
-
-void CWunderlandApiClient::StartContentByIdsL(const RArray<TInt>& aIds)
-    {
-    const TInt count = aIds.Count();
-    if (count < 1 || count > KMaxIds)
-        {
-        User::Leave(KErrArgument);
-        }
-    BeginRequestL(EWunderlandApiContentList, KPathContent);
-    AppendParamL(KParamIds, KNullDesC8);   // "?ids="
-    for (TInt i = 0; i < count; ++i)
-        {
-        if (i > 0)
-            {
-            AppendL(KComma);   // a literal comma is allowed in a query
-            }
-        AppendIntL(aIds[i]);
-        }
     SendL();
     }
 
@@ -554,49 +508,6 @@ void CWunderlandApiClient::StartRateL(TInt aId, TInt aStars, const TDesC* aRevie
         CleanupStack::PopAndDestroy(text);
         }
     AppendToL(iRequestBody, KRateEnd);
-    SendL();
-    }
-
-void CWunderlandApiClient::StartNewsListL(TInt aPage, TInt aPerPage)
-    {
-    BeginRequestL(EWunderlandApiNewsList, KPathNews);
-    AppendIntParamL(KParamPage, aPage);
-    AppendIntParamL(KParamPerPage, aPerPage);
-    SendL();
-    }
-
-void CWunderlandApiClient::StartNewsL(TInt aId)
-    {
-    BeginRequestL(EWunderlandApiNews, KPathNewsItem);
-    AppendIntL(aId);
-    SendL();
-    }
-
-void CWunderlandApiClient::StartClientsL()
-    {
-    StartSimpleL(EWunderlandApiClients, KPathClients);
-    }
-
-void CWunderlandApiClient::StartLegacyL(const TDesC& aPrefix, TInt aOldId)
-    {
-    if (aPrefix.Length() == 0)
-        {
-        User::Leave(KErrArgument);
-        }
-    BeginRequestL(EWunderlandApiLegacy, KPathLegacy);
-    HBufC8* prefix = CnvUtfConverter::ConvertFromUnicodeToUtf8L(aPrefix);
-    CleanupStack::PushL(prefix);
-    for (TInt i = 0; i < prefix->Length(); ++i)
-        {
-        if (!IsUnreserved((*prefix)[i]))
-            {
-            User::Leave(KErrArgument);   // prefixes are plain words ("applications")
-            }
-        }
-    AppendL(*prefix);
-    CleanupStack::PopAndDestroy(prefix);
-    AppendL(KSlash);
-    AppendIntL(aOldId);
     SendL();
     }
 

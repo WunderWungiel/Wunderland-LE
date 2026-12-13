@@ -16,17 +16,12 @@ enum TWunderlandApiRequest
     {
     EWunderlandApiServerInfo,     // GET /
     EWunderlandApiContentTypes,   // GET /content-types
-    EWunderlandApiPlatforms,      // GET /platforms
     EWunderlandApiCategories,     // GET /categories
-    EWunderlandApiContentList,    // GET /content (also ?ids=)
+    EWunderlandApiContentList,    // GET /content
     EWunderlandApiContent,        // GET /content/{id}
     EWunderlandApiRelated,        // GET /content/{id}/related
     EWunderlandApiRating,         // GET /content/{id}/rating
     EWunderlandApiRate,           // PUT /content/{id}/rating (sent as POST + X-HTTP-Method-Override)
-    EWunderlandApiNewsList,       // GET /news
-    EWunderlandApiNews,           // GET /news/{id}
-    EWunderlandApiClients,        // GET /clients
-    EWunderlandApiLegacy,         // GET /legacy/{prefix}/{old_id}
     EWunderlandApiUpdates,        // POST /updates
     EWunderlandApiLogin,          // POST /auth/token
     EWunderlandApiRegister,       // POST /auth/register
@@ -66,8 +61,7 @@ public:
     TInt iPerPage;         // 0 = server default (10), max 50
     };
 
-// A finished request. Owned by the client; valid during the callback only,
-// unless the JSON is taken with TakeRoot().
+// A finished request. Owned by the client; valid during the callback only.
 class CWunderlandApiResponse : public CBase
     {
 public:
@@ -102,11 +96,7 @@ public:
     const CWunderlandJsonValue* Data() const;
     TInt Count() const;                         // items in a "data" array, else 0
     const CWunderlandJsonValue* ItemAt(TInt aIndex) const;   // NULL if out of range
-    TWunderlandPageMeta Meta() const;           // /content, /news, /related, /reviews
-
-    // Takes the whole parsed body (envelope included); Data() and every view
-    // made from it then belong to the caller's copy. NULL if there is none.
-    CWunderlandJsonValue* TakeRoot();
+    TWunderlandPageMeta Meta() const;           // /content, /related, /reviews, /me/ratings
 
     // ETrue if the request carried the client's token and got the API's
     // 401 invalid_token: the token is unknown, expired or revoked. The client has already dropped
@@ -165,9 +155,6 @@ public:
     static CWunderlandApiClient* NewLC(MWunderlandApiObserver& aObserver);
     ~CWunderlandApiClient();
 
-    // Default: http://ovi.wunderwungiel.pl/api/v1 (no trailing slash).
-    void SetBaseUrlL(const TDesC8& aBaseUrl);
-
     // The account token from POST /auth/token (ASCII); KNullDesC clears it.
     // Takes effect from the next request.
     void SetTokenL(const TDesC& aToken);
@@ -176,14 +163,12 @@ public:
     TBool IsBusy() const;
     void CancelRequest();   // stops the running request; the observer isn't called
 
-    // Endpoints. aPlatform is a platform id list ("s60v3,s60v5") or empty
-    // for no filter; other empty strings and 0 mean "not sent".
+    // Endpoints. aPlatform is one platform id ("s60v3") or empty for no
+    // filter; other empty strings and 0 mean "not sent".
     void StartServerInfoL();
     void StartContentTypesL();
-    void StartPlatformsL();
     void StartCategoriesL(const TDesC& aType, const TDesC& aPlatform, TBool aNonEmpty = ETrue);
     void StartContentListL(const TWunderlandContentQuery& aQuery);
-    void StartContentByIdsL(const RArray<TInt>& aIds);   // 1 to 50 ids
     void StartContentL(TInt aId);
     void StartRelatedL(TInt aId, const TDesC& aPlatform, TInt aLimit = 0);
     void StartRatingL(TInt aId);
@@ -195,10 +180,6 @@ public:
     // as GET /content/{id}/rating gives it, the new one included.
     // NULL leaves the written review alone. Empty text clears it.
     void StartRateL(TInt aId, TInt aStars, const TDesC* aReviewText);
-    void StartNewsListL(TInt aPage = 0, TInt aPerPage = 0);
-    void StartNewsL(TInt aId);
-    void StartClientsL();
-    void StartLegacyL(const TDesC& aPrefix, TInt aOldId);
     // Up to 100 apps per request, each version 1-64 characters (else
     // KErrArgument); aPlatform is one platform id or empty.
     void StartUpdatesL(const TDesC& aPlatform, const RArray<TWunderlandInstalledApp>& aInstalled);
