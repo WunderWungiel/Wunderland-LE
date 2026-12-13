@@ -73,6 +73,8 @@ public:
     // aSubtitle may be empty: the name and the stars are then centred alone.
     // aRating is clamped to 0..5. aId is the caller's (the store entry's id).
     void AppendL(const TDesC& aName, const TDesC& aSubtitle, TInt aRating, TInt aId = 0);
+    // Removes the rows from aCount on (a page that failed halfway)
+    void TruncateTo(TInt aCount);
     TInt ItemId(TInt aIndex) const;          // aId of AppendL(); 0 if out of range
     // A blue badge with a white up-arrow on row aIndex's icon (an update)
     void SetBadge(TInt aIndex, TBool aBadge);

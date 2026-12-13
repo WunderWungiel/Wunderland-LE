@@ -178,6 +178,24 @@ void CWunderlandAppList::AppendL(const TDesC& aName, const TDesC& aSubtitle, TIn
     DrawDeferred();
     }
 
+void CWunderlandAppList::TruncateTo(TInt aCount)
+    {
+    for (TInt i = iItems.Count() - 1; i >= aCount && i >= 0; --i)
+        {
+        delete iIcons[i];
+        iIcons.Remove(i);
+        delete iIconMasks[i];
+        iIconMasks.Remove(i);
+        iItems.Remove(i);
+        }
+    if (iHighlighted >= iItems.Count())
+        {
+        iHighlighted = iItems.Count() - 1;
+        }
+    SetScroll(iScrollY);   // the content height changed
+    DrawDeferred();
+    }
+
 void CWunderlandAppList::SetIcon(TInt aIndex, CFbsBitmap* aBitmap, CFbsBitmap* aMask)
     {
     if (aIndex < 0 || aIndex >= iIcons.Count() || !aBitmap)

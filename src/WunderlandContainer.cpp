@@ -743,24 +743,32 @@ void CWunderlandContainer::ServerInfoLoadedL(const CWunderlandApiResponse& aResp
     }
 
 // One page of GET /content (or the related items): a row per item (title, category, whole stars),
-// its icon queued. A leave keeps iNextPage, so a retry asks for the same
-// page again.
+// its icon queued. A leave keeps iNextPage and removes the page's rows, so
+// a retry asks for the same page again without doubling any.
 void CWunderlandContainer::ContentPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse)
     {
     User::LeaveIfError(aResponse.Error());
     CWunderlandAppList& list = *aFeed.iList;
-    const TBool first = (list.Count() == 0);
+    const TInt oldCount = list.Count();
+    const TBool first = (oldCount == 0);
     const TInt count = aResponse.Count();
-    for (TInt i = 0; i < count; ++i)
-        {
-        const TWunderlandContent item(aResponse.ItemAt(i));
-        if (!item.IsValid())
+    TRAPD(err,
+        for (TInt i = 0; i < count; ++i)
             {
-            continue;   // not a content object
+            const TWunderlandContent item(aResponse.ItemAt(i));
+            if (!item.IsValid())
+                {
+                continue;   // not a content object
+                }
+            list.AppendL(item.Title(), item.CategoryName(), item.Rating().Rounded(), item.Id());
+            // Optional: without it the row keeps its placeholder
+            TRAP_IGNORE(aFeed.iIcons->AddL(list.Count() - 1, item.IconUrl()));
             }
-        list.AppendL(item.Title(), item.CategoryName(), item.Rating().Rounded(), item.Id());
-        // Optional: without it the row keeps its placeholder
-        TRAP_IGNORE(aFeed.iIcons->AddL(list.Count() - 1, item.IconUrl()));
+    );
+    if (err != KErrNone)
+        {
+        list.TruncateTo(oldCount);
+        User::Leave(err);
         }
     aFeed.iIcons->Resume();   // the connection works again
     ++aFeed.iNextPage;
@@ -780,37 +788,46 @@ void CWunderlandContainer::ContentPageLoadedL(TFeed& aFeed, const CWunderlandApi
 // One page of GET /me/ratings: a row per rated item (title, the user's own
 // stars), its icon queued. The subtitle: a hidden review, a review, or the
 // item's category. A first page without entries says so in the list's
-// title. A leave keeps iNextPage, so a retry asks for the same page again.
+// title. A leave keeps iNextPage and removes the page's rows, so a retry
+// asks for the same page again without doubling any.
 void CWunderlandContainer::MyRatingsPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse)
     {
     User::LeaveIfError(aResponse.Error());
     CWunderlandAppList& list = *aFeed.iList;
-    const TBool first = (list.Count() == 0);
+    const TInt oldCount = list.Count();
+    const TBool first = (oldCount == 0);
     const TInt count = aResponse.Count();
-    for (TInt i = 0; i < count; ++i)
+    TRAPD(err,
+        for (TInt i = 0; i < count; ++i)
+            {
+            const TWunderlandMyRating mine(aResponse.ItemAt(i));
+            if (!mine.IsValid())
+                {
+                continue;   // not a rating with its item
+                }
+            const TWunderlandContent item(mine.Content());
+            if (!item.IsValid())
+                {
+                continue;
+                }
+            const TDesC* subtitle = &item.CategoryName();
+            if (mine.ReviewHidden())
+                {
+                subtitle = &KReviewHidden();
+                }
+            else if (mine.HasReview())
+                {
+                subtitle = &KWithReview();
+                }
+            list.AppendL(item.Title(), *subtitle, mine.Stars(), item.Id());
+            // Optional: without it the row keeps its placeholder
+            TRAP_IGNORE(aFeed.iIcons->AddL(list.Count() - 1, item.IconUrl()));
+            }
+    );
+    if (err != KErrNone)
         {
-        const TWunderlandMyRating mine(aResponse.ItemAt(i));
-        if (!mine.IsValid())
-            {
-            continue;   // not a rating with its item
-            }
-        const TWunderlandContent item(mine.Content());
-        if (!item.IsValid())
-            {
-            continue;
-            }
-        const TDesC* subtitle = &item.CategoryName();
-        if (mine.ReviewHidden())
-            {
-            subtitle = &KReviewHidden();
-            }
-        else if (mine.HasReview())
-            {
-            subtitle = &KWithReview();
-            }
-        list.AppendL(item.Title(), *subtitle, mine.Stars(), item.Id());
-        // Optional: without it the row keeps its placeholder
-        TRAP_IGNORE(aFeed.iIcons->AddL(list.Count() - 1, item.IconUrl()));
+        list.TruncateTo(oldCount);
+        User::Leave(err);
         }
     aFeed.iIcons->Resume();   // the connection works again
     ++aFeed.iNextPage;
