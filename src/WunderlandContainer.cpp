@@ -5080,75 +5080,39 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                 return EKeyWasNotConsumed;
             }
         }
+    // My stuff, My ratings and an entry list: up/down, OK opens the item;
+    // Back is the right softkey.
+    CWunderlandContentListPage* listPage = NULL;
     if (iOverlay == EOverlayMyStuff)
         {
-        // My stuff page: up/down, OK opens the app's item page; Back is the
-        // right softkey.
-        switch (aKeyEvent.iCode)
-            {
-            case EKeyOK:
-            case EKeyEnter:
-                OpenItemL(iMyStuffPage->List(), iMyStuffPage->List().Highlighted());
-                return EKeyWasConsumed;
-            case EKeyDownArrow:
-            case EKeyUpArrow:
-                if (iMyStuffPage->Highlighted() < 0)
-                    {
-                    iMyStuffPage->SetHighlighted(0);
-                    }
-                else
-                    {
-                    iMyStuffPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);   // no wrapping
-                    }
-                return EKeyWasConsumed;
-            default:
-                return EKeyWasNotConsumed;
-            }
+        listPage = iMyStuffPage;
         }
-    if (iOverlay == EOverlayMyRatings)
+    else if (iOverlay == EOverlayMyRatings)
         {
-        // My ratings: up/down, OK opens the item; Back is the right softkey.
+        listPage = iMyRatingsPage;
+        }
+    else if (iOverlay == EOverlayContentList)
+        {
+        listPage = iListPage;
+        }
+    if (listPage)
+        {
         switch (aKeyEvent.iCode)
             {
             case EKeyOK:
             case EKeyEnter:
-                OpenItemL(iMyRatingsPage->List(), iMyRatingsPage->List().Highlighted());
+                OpenItemL(listPage->List(), listPage->List().Highlighted());
                 return EKeyWasConsumed;
             case EKeyDownArrow:
             case EKeyUpArrow:
-                if (iMyRatingsPage->Highlighted() < 0)
+                if (listPage->Highlighted() < 0)
                     {
-                    iMyRatingsPage->SetHighlighted(0);
+                    listPage->SetHighlighted(0);
                     }
                 else
                     {
                     // No wrapping. Down on the last row retries a failed page.
-                    iMyRatingsPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);
-                    }
-                return EKeyWasConsumed;
-            default:
-                return EKeyWasNotConsumed;
-            }
-        }
-    if (iOverlay == EOverlayContentList)
-        {
-        // Entry list: up/down, OK opens the entry; Back is the right softkey.
-        switch (aKeyEvent.iCode)
-            {
-            case EKeyOK:
-            case EKeyEnter:
-                OpenItemL(iListPage->List(), iListPage->List().Highlighted());
-                return EKeyWasConsumed;
-            case EKeyDownArrow:
-            case EKeyUpArrow:
-                if (iListPage->Highlighted() < 0)
-                    {
-                    iListPage->SetHighlighted(0);
-                    }
-                else
-                    {
-                    // No wrapping. Down on the last row retries a failed page.
-                    iListPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);
+                    listPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);
                     }
                 return EKeyWasConsumed;
             default:

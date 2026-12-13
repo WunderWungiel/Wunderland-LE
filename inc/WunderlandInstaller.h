@@ -115,7 +115,6 @@ private:
     RFs iFs;
     RFile iFile;                          // the file given to the installer
     TBool iFileOpen;
-    TFileName iFolder;                    // the download's folder: <drive>:\private\E4F76EAD\downloads\ (ends with \)
     TFileName iPath;                      // the download's file; empty: none
     TBool iSaveOnly;                      // this download is kept, not installed
     };

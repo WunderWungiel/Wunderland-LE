@@ -198,14 +198,14 @@ TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, TB
 
     TFileName privatePath;
     User::LeaveIfError(iFs.PrivatePath(privatePath));   // the private folder, from the root
-    iFolder.Zero();
-    iFolder.Append(drive);
-    iFolder.Append(':');
-    iFolder.Append(privatePath);
-    iFolder.Append(KDownloadFolder);
     iOptions().iDrive = drive;
 
-    TFileName path(iFolder);
+    // <drive>:\private\E4F76EAD\downloads\ (ends with \), then the file
+    TFileName path;
+    path.Append(drive);
+    path.Append(':');
+    path.Append(privatePath);
+    path.Append(KDownloadFolder);
     if (aFileName.Length() == 0 || path.Length() + aFileName.Length() > path.MaxLength())
         {
         User::Leave(KErrArgument);
