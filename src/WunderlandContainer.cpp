@@ -768,6 +768,7 @@ void CWunderlandContainer::ContentPageLoadedL(TFeed& aFeed, const CWunderlandApi
     if (err != KErrNone)
         {
         list.TruncateTo(oldCount);
+        aFeed.iIcons->RemoveFrom(oldCount);   // queued for the dropped rows
         User::Leave(err);
         }
     aFeed.iIcons->Resume();   // the connection works again
@@ -827,6 +828,7 @@ void CWunderlandContainer::MyRatingsPageLoadedL(TFeed& aFeed, const CWunderlandA
     if (err != KErrNone)
         {
         list.TruncateTo(oldCount);
+        aFeed.iIcons->RemoveFrom(oldCount);   // queued for the dropped rows
         User::Leave(err);
         }
     aFeed.iIcons->Resume();   // the connection works again

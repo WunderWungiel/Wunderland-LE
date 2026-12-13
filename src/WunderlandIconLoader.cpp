@@ -224,6 +224,27 @@ void CWunderlandIconLoader::AddL(TInt aRow, const TDesC& aUrl)
     CleanupStack::Pop(entry);
     }
 
+void CWunderlandIconLoader::RemoveFrom(TInt aRow)
+    {
+    if (iCurrent && iCurrent->iRow >= aRow)
+        {
+        // Not expected (a page's rows are dropped while the client was busy
+        // with that page), but its entry is about to go
+        if (IsFetching())
+            {
+            iClient.CancelRequest();   // no response comes for it
+            }
+        Cancel();                      // a decode in progress
+        ReleaseDecoder();
+        iCurrent = NULL;
+        }
+    for (TInt i = iEntries.Count() - 1; i >= 0 && iEntries[i]->iRow >= aRow; --i)
+        {
+        delete iEntries[i];   // in row order: the last ones
+        iEntries.Remove(i);
+        }
+    }
+
 void CWunderlandIconLoader::Resume()
     {
     iPaused = EFalse;

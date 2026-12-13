@@ -57,6 +57,9 @@ public:
     // The icon URL of list row aRow; rows are added in increasing order.
     // An empty URL adds nothing.
     void AddL(TInt aRow, const TDesC& aUrl);
+    // Forgets the rows from aRow on (the list dropped them); loaded icons
+    // stay cached.
+    void RemoveFrom(TInt aRow);
     void Resume();   // after a pause; does not start anything by itself
 
     // Starts the next icon's request on the client, which must be idle.
