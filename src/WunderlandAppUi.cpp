@@ -69,6 +69,9 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         case EWunderlandCmdSortBy:
             iContainer->SortListL();
             break;
+        case EWunderlandCmdDeleteRating:
+            iContainer->DeleteRatingL();
+            break;
         default:
             break;
         }
@@ -77,7 +80,8 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
 // "Home" only over a full-screen page: on the tabs the tab bar does the same.
 // "Download" and "Web page" only on an item page that has them (Download
 // also not while a download runs). "Sort by" only on an entry list or the
-// search results.
+// search results. "Delete rating" only on the Reviews page of an item the
+// user has rated (signed in).
 // A dimmed item isn't shown in an Avkon options menu.
 void CWunderlandAppUi::DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPane)
     {
@@ -88,6 +92,8 @@ void CWunderlandAppUi::DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPan
         aMenuPane->SetItemDimmed(EWunderlandCmdItemWebPage,
                                  !(iContainer && iContainer->HasItemWebPage()));
         aMenuPane->SetItemDimmed(EWunderlandCmdSortBy, !(iContainer && iContainer->CanSortList()));
+        aMenuPane->SetItemDimmed(EWunderlandCmdDeleteRating,
+                                 !(iContainer && iContainer->CanDeleteRating()));
         }
     }
 

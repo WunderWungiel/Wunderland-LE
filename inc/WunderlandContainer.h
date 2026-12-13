@@ -138,6 +138,14 @@ public:
     // Asks for the order of the entry lists and search results; a new one
     // is saved and the open list loads again from its first page.
     void SortListL();
+    // The Store menu's "Delete rating": the Reviews page of an item the
+    // signed-in user has rated (the server's rating, not stars picked but
+    // not submitted).
+    TBool CanDeleteRating() const;
+    // Asks, then takes the user's stars and review back (DELETE /content/{id}/rating).
+    void DeleteRatingL();
+    // A Yes / No query (R_WUNDERLAND_CONFIRM_QUERY); ETrue on Yes.
+    static TBool ConfirmL(const TDesC& aText);
 
 public: // from CCoeControl
     TKeyResponse OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType);
@@ -250,7 +258,7 @@ private:
     static TInt StuffScanCallBack(TAny* aSelf);    // one registry step
     TBool StuffInView() const;          // the Account tab or the My stuff page shows
     void ShowResetSentL();              // the "we've sent a link" message
-    TBool AccountRequestPending() const;   // a login, sign-up or reset waits or runs
+    TBool AccountRequestPending() const;   // a login, sign-up, reset, rating or rating deletion waits or runs
     void MeLoadedL(const CWunderlandApiResponse& aResponse);
     void SignOutL();                    // the Account tab's "Sign out" row
     void ForgetAccount();               // signed out here: token, file, Account tab
@@ -293,6 +301,8 @@ private:
     void MineLoaded(TInt aId, const CWunderlandApiResponse& aResponse);
     void RateLoadedL(const CWunderlandApiResponse& aResponse);
     void ShowRateFailedL(TInt aError, const CWunderlandApiResponse* aResponse);
+    void DeleteRatingLoadedL(const CWunderlandApiResponse& aResponse);
+    void ShowDeleteRatingFailedL(TInt aError, const CWunderlandApiResponse* aResponse);
     static void SetSoftkeysL(TInt aResourceId);
 
     TRect ContentRect() const;    // below the tab bar
@@ -382,6 +392,9 @@ private:
     TInt iMineLoading;               // id whose rating is on the way; 0: none
     TInt iRateWanted;                // stars to send for the open item once the client is idle; 0: none
     TBool iRateLoading;              // the running request is the rating
+    TInt iMineStars;                 // the user's saved stars for the open Reviews page (server's); 0: none
+    TInt iDeleteRatingWanted;        // id whose rating to delete once the client is idle; 0: none
+    TBool iDeleteRatingLoading;      // the running request is the rating's deletion
     enum TOverlay
         {
         EOverlayNone,

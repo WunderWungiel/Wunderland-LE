@@ -68,7 +68,11 @@ with typed views in `inc/WunderlandApiTypes.h`.
   Submit sends `PUT /content/{id}/rating` (`StartRateL`, as `POST` + `X-HTTP-Method-Override`)
   under a wait note. Text goes in `review_text` only when edited. Clearing it keeps the stars.
   The page stays open, updates the average and reloads the published reviews from page one.
-  Signed out, Submit asks the user to sign in.
+  Signed out, Submit asks the user to sign in. With a saved rating of the user's (the server's,
+  not stars picked but not submitted) the Store menu has "Delete rating": a Yes/No query, then
+  `DELETE /content/{id}/rating` (`StartDeleteRatingL`, as `POST` + `X-HTTP-Method-Override`) under
+  a "Deleting" wait note; stars and field empty, the average updated, the published reviews
+  reloaded, a "Rating deleted" note. Closing the page cancels it like the rating.
 - The fourth tab, Account (`CWunderlandAccountPage`): a dark grey sign-in panel ("Sign in or
   register" button) above a "My account" list (Settings, Privacy policy) in the Categories style; the
   page is a `CWunderlandCategoryList` with the panel as its scrolling header. The list has two

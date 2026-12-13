@@ -11,6 +11,7 @@
 #include <aknmessagequerydialog.h>
 #include <aknpopupheadingpane.h>
 #include <aknlistquerydialog.h>
+#include <aknquerydialog.h>
 #include <badesca.h>
 #include "WunderlandAccountPage.h"
 #include "WunderlandAccountStore.h"
@@ -121,6 +122,11 @@ namespace
     _LIT(KInvalidReview, "Use valid review text up to 2,000 characters.");
     _LIT(KRateGone, "This item is no longer in the store");
     _LIT(KRateFailed, "Can't submit now. Try again later.");
+    // Taking a rating back (DELETE /content/{id}/rating)
+    _LIT(KDeleteRatingQuery, "Delete your rating and review?");
+    _LIT(KDeletingRating, "Deleting");
+    _LIT(KRatingDeleted, "Rating deleted");
+    _LIT(KDeleteRatingFailed, "Can't delete the rating now. Try again later.");
     _LIT(KCodeUnauthorized, "unauthorized");
     _LIT(KCodeNotFound, "not_found");
 
@@ -1036,6 +1042,17 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             if (err != KErrNone)
                 {
                 ShowRateFailedL(err, &aResponse);
+                }
+            break;
+            }
+        case EWunderlandApiDeleteRating:
+            {
+            iDeleteRatingLoading = EFalse;
+            CloseWaitNote();
+            TRAPD(err, DeleteRatingLoadedL(aResponse));
+            if (err != KErrNone)
+                {
+                ShowDeleteRatingFailedL(err, &aResponse);
                 }
             break;
             }
@@ -2237,6 +2254,21 @@ void CWunderlandContainer::StartAccountRequest()
             TRAP_IGNORE(ShowRateFailedL(err, NULL));
             }
         }
+    if (!iApi->IsBusy() && iDeleteRatingWanted > 0)
+        {
+        const TInt id = iDeleteRatingWanted;
+        iDeleteRatingWanted = 0;
+        TRAPD(err, iApi->StartDeleteRatingL(id));
+        if (err == KErrNone)
+            {
+            iDeleteRatingLoading = ETrue;
+            }
+        else
+            {
+            CloseWaitNote();
+            TRAP_IGNORE(ShowDeleteRatingFailedL(err, NULL));
+            }
+        }
     if (!iApi->IsBusy() && iLogoutToken)
         {
         TRAP_IGNORE(iApi->StartLogoutL(*iLogoutToken));   // a failure leaves the token to expire
@@ -2408,7 +2440,8 @@ void CWunderlandContainer::ShowAccountCreatedL()
 TBool CWunderlandContainer::AccountRequestPending() const
     {
     return iLoginWanted || iLoginLoading || iRegisterWanted || iRegisterLoading
-        || iResetWanted || iResetLoading || iRateWanted > 0 || iRateLoading;
+        || iResetWanted || iResetLoading || iRateWanted > 0 || iRateLoading
+        || iDeleteRatingWanted > 0 || iDeleteRatingLoading;
     }
 
 // "Forgot your password?" on the sign-in page: the store mails a reset link
@@ -2739,6 +2772,14 @@ void CWunderlandContainer::DialogDismissedL(TInt aButtonId)
         // The server may still have taken it; keep the draft for another try
         iRateLoading = EFalse;
         iApi->CancelRequest();   // the running request is the rating
+        StartNextRequest();
+        }
+    iDeleteRatingWanted = 0;
+    if (iDeleteRatingLoading)
+        {
+        // The server may still have taken it; the page shows the rating as before
+        iDeleteRatingLoading = EFalse;
+        iApi->CancelRequest();   // the running request is the deletion
         StartNextRequest();
         }
     }
@@ -3424,12 +3465,15 @@ void CWunderlandContainer::CloseReviews()
     iReviewsWanted = EFalse;
     iMineWanted = 0;
     iRateWanted = 0;
-    if (iReviewsLoading || iMineLoading || iRateLoading)
+    iDeleteRatingWanted = 0;
+    iMineStars = 0;
+    if (iReviewsLoading || iMineLoading || iRateLoading || iDeleteRatingLoading)
         {
         iApi->CancelRequest();
         iReviewsLoading = EFalse;
         iMineLoading = 0;
         iRateLoading = EFalse;
+        iDeleteRatingLoading = EFalse;
         CloseWaitNote();
         }
     iReviewsPage->MakeVisible(EFalse);
@@ -3534,6 +3578,7 @@ void CWunderlandContainer::MineLoaded(TInt aId, const CWunderlandApiResponse& aR
         }
     const TWunderlandRating rating(aResponse.Data());
     iItemPage->SetRating(rating);
+    iMineStars = rating.Mine();
     TRAP_IGNORE(iReviewsPage->ShowMineL(rating.Mine(), rating.MyReviewText()));
     iReviewsPage->DrawDeferred();
     }
@@ -3547,6 +3592,7 @@ void CWunderlandContainer::RateLoadedL(const CWunderlandApiResponse& aResponse)
         }
     const TWunderlandRating rating(aResponse.Data());
     iItemPage->SetRating(rating);
+    iMineStars = rating.Mine();
     TRAP_IGNORE(iReviewsPage->ReviewSavedL(rating.Mine(), rating.MyReviewText()));
     iReviewsPage->ReloadReviews();
     iNextReviewsPage = 1;
@@ -3576,6 +3622,88 @@ void CWunderlandContainer::ShowRateFailedL(TInt aError, const CWunderlandApiResp
     else if (aResponse && code == KCodeInvalidParameter && aResponse->ErrorParameter() == KReviewTextParameter)
         {
         text = &KInvalidReview();
+        }
+    else if (status == 0 && aError != KErrNoMemory)
+        {
+        text = &KSignInNoConnection();   // no answer at all
+        }
+    ShowNoteL(*text, ETrue);
+    }
+
+TBool CWunderlandContainer::CanDeleteRating() const
+    {
+    return iReviewsOpen && iToken && iMineStars > 0 && !AccountRequestPending();
+    }
+
+TBool CWunderlandContainer::ConfirmL(const TDesC& aText)
+    {
+    CAknQueryDialog* query = CAknQueryDialog::NewL();
+    return query->ExecuteLD(R_WUNDERLAND_CONFIRM_QUERY, aText) != 0;
+    }
+
+// Takes the user's stars and review back for the open Reviews page, after a
+// Yes. Sent under a wait note (Cancel drops it) when the client is idle.
+void CWunderlandContainer::DeleteRatingL()
+    {
+    if (!CanDeleteRating())
+        {
+        return;
+        }
+    const TInt id = ItemId();
+    if (!ConfirmL(KDeleteRatingQuery) || !CanDeleteRating() || id != ItemId())
+        {
+        return;   // No, or the page closed / changed while the query was open
+        }
+    iDeleteRatingWanted = id;
+    TRAPD(err, ShowWaitNoteL(KDeletingRating));
+    if (err != KErrNone)
+        {
+        iDeleteRatingWanted = 0;
+        User::Leave(err);
+        }
+    StartNextRequest();
+    }
+
+// The answer is the item's rating without the user's: no stars, an empty
+// review field, the published reviews again from page 1.
+void CWunderlandContainer::DeleteRatingLoadedL(const CWunderlandApiResponse& aResponse)
+    {
+    User::LeaveIfError(aResponse.Error());
+    if (!aResponse.Data())
+        {
+        User::Leave(KErrCorrupt);
+        }
+    const TWunderlandRating rating(aResponse.Data());
+    iItemPage->SetRating(rating);
+    iMineStars = 0;
+    if (iReviewsOpen)
+        {
+        TRAP_IGNORE(iReviewsPage->ReviewSavedL(0, KNullDesC));
+        iReviewsPage->ReloadReviews();
+        iNextReviewsPage = 1;
+        iReviewsWanted = iReviewsPage->RequestMore(EFalse);
+        }
+    ShowNoteL(KRatingDeleted, EFalse);
+    }
+
+// Nothing changes on the page. aResponse is NULL when the request couldn't
+// be started. A refused token has its own note already.
+void CWunderlandContainer::ShowDeleteRatingFailedL(TInt aError, const CWunderlandApiResponse* aResponse)
+    {
+    if (aError == KErrCancel || (aResponse && aResponse->TokenRejected()))
+        {
+        return;   // the access point prompt was cancelled, or the user was signed out
+        }
+    const TDesC& code = aResponse ? aResponse->ErrorCode() : KNullDesC();
+    const TInt status = aResponse ? aResponse->HttpStatus() : 0;
+    const TDesC* text = &KDeleteRatingFailed();
+    if (code == KCodeUnauthorized || aError == KErrNotReady)
+        {
+        text = &KSignInToRate();   // no token (any more)
+        }
+    else if (code == KCodeNotFound)
+        {
+        text = &KRateGone();
         }
     else if (status == 0 && aError != KErrNoMemory)
         {

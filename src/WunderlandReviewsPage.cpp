@@ -276,8 +276,11 @@ void CWunderlandReviewsPage::ShowMineL(TInt aStars, const TDesC& aText)
     DrawDeferred();
     }
 
+// The server's answer is now the user's rating: it replaces any stars picked
+// here (0 after a deletion: none).
 void CWunderlandReviewsPage::ReviewSavedL(TInt aStars, const TDesC& aText)
     {
+    iStarsChosen = EFalse;
     SetReviewTextL(aText);
     ShowMineL(aStars, aText);
     }

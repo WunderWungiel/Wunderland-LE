@@ -31,6 +31,8 @@ RESOURCE MENU_PANE r_wunderland_menu
         MENU_ITEM { command = EWunderlandCmdItemWebPage; txt = "Web page"; },
         // Only shown over an entry list or search results
         MENU_ITEM { command = EWunderlandCmdSortBy; txt = "Sort by"; },
+        // Only shown on the Reviews page of an item the user has rated
+        MENU_ITEM { command = EWunderlandCmdDeleteRating; txt = "Delete rating"; },
         // Only shown over a full-screen page
         MENU_ITEM { command = EWunderlandCmdHome; txt = "Home"; },
         MENU_ITEM { command = EAknCmdExit; txt = "Exit"; }
