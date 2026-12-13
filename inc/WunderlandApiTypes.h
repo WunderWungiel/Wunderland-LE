@@ -246,6 +246,44 @@ private:
     const CWunderlandJsonValue* iJson;
     };
 
+// One entry of GET /me/ratings: the user's own rating of an item.
+class TWunderlandMyRating
+    {
+public:
+    TWunderlandMyRating(const CWunderlandJsonValue* aJson);
+    TBool IsValid() const;            // ETrue if this is an object with a content object
+    TInt Stars() const;               // 1-5; 0 if missing or out of range
+    TBool HasReview() const;          // the user wrote a review with text
+    TBool ReviewHidden() const;       // a moderator holds the review back
+    TWunderlandContent Content() const;   // the item's summary
+private:
+    const CWunderlandJsonValue* iJson;
+    };
+
+// One entry of GET /me/tokens: a device the account is signed in on.
+class TWunderlandToken
+    {
+public:
+    TWunderlandToken(const CWunderlandJsonValue* aJson);
+    TBool IsValid() const;            // ETrue if this is an object with an id
+    TInt Id() const;                  // for StartRevokeTokenL()
+    const TDesC& DeviceName() const;  // KNullDesC if none
+    TBool IsCurrent() const;          // the token making the request: this phone
+    TInt LastUsedAt(TTime& aTime) const;   // UTC; KErrCorrupt if missing
+private:
+    const CWunderlandJsonValue* iJson;
+    };
+
+// POST /me/password
+class TWunderlandPasswordChange
+    {
+public:
+    TWunderlandPasswordChange(const CWunderlandJsonValue* aJson);
+    TInt RevokedSessions() const;     // other sessions signed out
+private:
+    const CWunderlandJsonValue* iJson;
+    };
+
 // One installed app for POST /updates.
 class TWunderlandInstalledApp
     {

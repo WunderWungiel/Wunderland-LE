@@ -31,6 +31,9 @@ namespace
     _LIT8(KPathAuthRegister, "/auth/register");
     _LIT8(KPathAuthPasswordReset, "/auth/password-reset");
     _LIT8(KPathMe, "/me");
+    _LIT8(KPathMeRatings, "/me/ratings");
+    _LIT8(KPathMePassword, "/me/password");
+    _LIT8(KPathMeTokens, "/me/tokens");
     _LIT8(KSlash, "/");
 
     // Query parameters
@@ -95,7 +98,12 @@ namespace
     _LIT8(KRateTextEnd, "\"");
     _LIT8(KRateEnd, "}");
     const TInt KMaxStars = 5;
-    _LIT8(KEmptyObject, "{}");   // DELETE /auth/token has no body; the POST carrying it sends an empty object
+    // POST /me/password body: {"current_password":"...","new_password":"..."}
+    _LIT8(KPasswordCurrent, "{\"current_password\":\"");
+    _LIT8(KPasswordNew, "\",\"new_password\":\"");
+    _LIT8(KPasswordEnd, "\"}");
+    const TInt KMaxJsonEscape = 6;   // one byte of a JSON string escapes to at most "\u00XX"
+    _LIT8(KEmptyObject, "{}");   // a DELETE has no body; the POST carrying it sends an empty object
 
     // Account token and method override
     _LIT8(KBearer, "Bearer ");
@@ -754,6 +762,93 @@ void CWunderlandApiClient::StartMeL()
         User::Leave(KErrNotReady);
         }
     StartSimpleL(EWunderlandApiMe, KPathMe);
+    }
+
+void CWunderlandApiClient::StartMyRatingsL(TInt aPage, TInt aPerPage)
+    {
+    if (!HasToken())
+        {
+        User::Leave(KErrNotReady);   // the server would answer 401 unauthorized
+        }
+    BeginRequestL(EWunderlandApiMyRatings, KPathMeRatings);
+    AppendIntParamL(KParamPage, aPage);
+    AppendIntParamL(KParamPerPage, aPerPage);
+    SendL();
+    }
+
+void CWunderlandApiClient::StartDeleteRatingL(TInt aId)
+    {
+    if (!HasToken())
+        {
+        User::Leave(KErrNotReady);
+        }
+    BeginRequestL(EWunderlandApiDeleteRating, KPathContentItem);
+    AppendIntL(aId);
+    AppendL(KPathRating);
+    iPost = ETrue;
+    iMethodOverride.Set(KMethodDelete);   // as for the logout: some proxies drop DELETE
+    AppendToL(iRequestBody, KEmptyObject);
+    SendL();
+    }
+
+void CWunderlandApiClient::StartChangePasswordL(const TDesC& aCurrent, const TDesC& aNew)
+    {
+    if (!HasToken())
+        {
+        User::Leave(KErrNotReady);
+        }
+    BeginRequestL(EWunderlandApiChangePassword, KPathMePassword);
+    // If anything below leaves, no part of the body (the passwords) stays
+    CleanupStack::PushL(TCleanupItem(WipeRequestCleanup, this));
+    iPost = ETrue;
+
+    HBufC8* current = CnvUtfConverter::ConvertFromUnicodeToUtf8L(aCurrent);
+    CleanupStack::PushL(TCleanupItem(WipeAndDelete, current));
+    HBufC8* newPassword = CnvUtfConverter::ConvertFromUnicodeToUtf8L(aNew);
+    CleanupStack::PushL(TCleanupItem(WipeAndDelete, newPassword));
+    // Room for the whole body first, so growing it never frees a buffer
+    // that holds a password.
+    GrowL(iRequestBody, KPasswordCurrent().Length()
+                        + current->Length() * KMaxJsonEscape
+                        + KPasswordNew().Length()
+                        + newPassword->Length() * KMaxJsonEscape
+                        + KPasswordEnd().Length());
+    AppendToL(iRequestBody, KPasswordCurrent);
+    AppendJsonStringL(iRequestBody, *current);
+    AppendToL(iRequestBody, KPasswordNew);
+    AppendJsonStringL(iRequestBody, *newPassword);
+    AppendToL(iRequestBody, KPasswordEnd);
+    CleanupStack::PopAndDestroy(2);   // wipes and deletes both password copies
+    SendL();
+    CleanupStack::Pop();   // the body's wipe: the request runs
+    }
+
+void CWunderlandApiClient::StartTokensL()
+    {
+    if (!HasToken())
+        {
+        User::Leave(KErrNotReady);
+        }
+    StartSimpleL(EWunderlandApiTokens, KPathMeTokens);
+    }
+
+void CWunderlandApiClient::StartRevokeTokenL(TInt aTokenId)
+    {
+    if (aTokenId <= 0)
+        {
+        User::Leave(KErrArgument);
+        }
+    if (!HasToken())
+        {
+        User::Leave(KErrNotReady);
+        }
+    BeginRequestL(EWunderlandApiRevokeToken, KPathMeTokens);
+    AppendL(KSlash);
+    AppendIntL(aTokenId);
+    iPost = ETrue;
+    iMethodOverride.Set(KMethodDelete);
+    AppendToL(iRequestBody, KEmptyObject);
+    SendL();
     }
 
 void CWunderlandApiClient::StartFileL(const TDesC& aUrl)

@@ -33,7 +33,12 @@ enum TWunderlandApiRequest
     EWunderlandApiPasswordReset,  // POST /auth/password-reset
     EWunderlandApiLogout,         // DELETE /auth/token (sent as POST + X-HTTP-Method-Override)
     EWunderlandApiMe,             // GET /me
-    EWunderlandApiUrl,            // GET of a URL taken from a response (links.self, ...)
+    EWunderlandApiMyRatings,      // GET /me/ratings
+    EWunderlandApiDeleteRating,   // DELETE /content/{id}/rating (sent as POST + X-HTTP-Method-Override)
+    EWunderlandApiChangePassword, // POST /me/password
+    EWunderlandApiTokens,         // GET /me/tokens
+    EWunderlandApiRevokeToken,    // DELETE /me/tokens/{id} (sent as POST + X-HTTP-Method-Override)
+    EWunderlandApiUrl,           // GET of a URL taken from a response (links.self, ...)
     EWunderlandApiFile,           // GET of a non-JSON file (icon_url, ...): raw body
     EWunderlandApiReviews         // GET /content/{id}/reviews
     };
@@ -213,6 +218,25 @@ public:
     void StartLogoutL(const TDesC8& aToken);
     // The signed-in user; KErrNotReady without a token.
     void StartMeL();
+    // The user's ratings, the last changed first (TWunderlandMyRating per
+    // item), page by page; KErrNotReady without a token.
+    void StartMyRatingsL(TInt aPage = 0, TInt aPerPage = 0);
+    // Takes the user's rating of an item back, stars and review together;
+    // KErrNotReady without a token. The answer is the item's rating as
+    // GET /content/{id}/rating gives it, with no Mine().
+    void StartDeleteRatingL(TInt aId);
+    // Changes the account's password (TWunderlandPasswordChange); this token
+    // keeps working, every other session ends. KErrNotReady without a token.
+    // A wrong aCurrent is 401 invalid_credentials (KErrAccessDenied), which
+    // does not drop the token.
+    void StartChangePasswordL(const TDesC& aCurrent, const TDesC& aNew);
+    // The devices the account is signed in on (TWunderlandToken per device),
+    // most recently used first; KErrNotReady without a token.
+    void StartTokensL();
+    // Signs one of the account's devices out (an Id() of StartTokensL()'s
+    // answer; <= 0: KErrArgument). An unknown id is KErrNotFound (404).
+    // KErrNotReady without a token.
+    void StartRevokeTokenL(TInt aTokenId);
     // GET any absolute API URL from a response (links.self, links.related,
     // ...). aRequest is passed back in the response.
     void StartUrlL(const TDesC& aUrl, TWunderlandApiRequest aRequest = EWunderlandApiUrl);

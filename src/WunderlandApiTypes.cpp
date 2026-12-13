@@ -16,15 +16,19 @@ namespace
     _LIT8(KKeyContentType, "content_type");
     _LIT8(KKeyCount, "count");
     _LIT8(KKeyCreatedAt, "created_at");
+    _LIT8(KKeyCurrent, "current");
     _LIT8(KKeyDescription, "description");
+    _LIT8(KKeyDeviceName, "device_name");
     _LIT8(KKeyDirectUrl, "direct_url");
     _LIT8(KKeyDistribution, "distribution");
     _LIT8(KKeyDownload, "download");
     _LIT8(KKeyEmail, "email");
     _LIT8(KKeyExternal, "external");
+    _LIT8(KKeyHidden, "hidden");
     _LIT8(KKeyIconUrl, "icon_url");
     _LIT8(KKeyId, "id");
     _LIT8(KKeyInstalledVersion, "installed_version");
+    _LIT8(KKeyLastUsedAt, "last_used_at");
     _LIT8(KKeyLinks, "links");
     _LIT8(KKeyMine, "mine");
     _LIT8(KKeyMyReview, "my_review");
@@ -40,7 +44,9 @@ namespace
     _LIT8(KKeyRating, "rating");
     _LIT8(KKeyRelated, "related");
     _LIT8(KKeyReportUrl, "report_url");
+    _LIT8(KKeyReview, "review");
     _LIT8(KKeyReviews, "reviews");
+    _LIT8(KKeyRevokedSessions, "revoked_sessions");
     _LIT8(KKeyRounded, "rounded");
     _LIT8(KKeyScreenshots, "screenshots");
     _LIT8(KKeySelf, "self");
@@ -398,6 +404,65 @@ TWunderlandUpdate::TComparison TWunderlandUpdate::Comparison() const
     }
 
 TBool TWunderlandUpdate::UpdateAvailable() const { return Bool(iJson, KKeyUpdateAvailable); }
+
+// ---------------------------------------------------------------------------
+
+TWunderlandMyRating::TWunderlandMyRating(const CWunderlandJsonValue* aJson) : iJson(aJson) {}
+
+TBool TWunderlandMyRating::IsValid() const
+    {
+    if (!iJson || iJson->Type() != CWunderlandJsonValue::EObject)
+        {
+        return EFalse;
+        }
+    const CWunderlandJsonValue* content = Get(iJson, KKeyContent);
+    return content && content->Type() == CWunderlandJsonValue::EObject;
+    }
+
+TInt TWunderlandMyRating::Stars() const
+    {
+    const TInt stars = Int(iJson, KKeyRating);
+    return (stars >= 1 && stars <= 5) ? stars : 0;
+    }
+
+TBool TWunderlandMyRating::HasReview() const
+    {
+    return Str(Get(iJson, KKeyReview), KKeyText).Length() > 0;   // null review: none
+    }
+
+TBool TWunderlandMyRating::ReviewHidden() const
+    {
+    return Bool(Get(iJson, KKeyReview), KKeyHidden);
+    }
+
+TWunderlandContent TWunderlandMyRating::Content() const
+    {
+    return TWunderlandContent(Get(iJson, KKeyContent));
+    }
+
+// ---------------------------------------------------------------------------
+
+TWunderlandToken::TWunderlandToken(const CWunderlandJsonValue* aJson) : iJson(aJson) {}
+
+TBool TWunderlandToken::IsValid() const
+    {
+    if (!iJson || iJson->Type() != CWunderlandJsonValue::EObject)
+        {
+        return EFalse;
+        }
+    const CWunderlandJsonValue* id = Get(iJson, KKeyId);
+    return id && id->IsInteger();
+    }
+
+TInt TWunderlandToken::Id() const                   { return Int(iJson, KKeyId); }
+const TDesC& TWunderlandToken::DeviceName() const   { return Str(iJson, KKeyDeviceName); }
+TBool TWunderlandToken::IsCurrent() const           { return Bool(iJson, KKeyCurrent); }
+TInt TWunderlandToken::LastUsedAt(TTime& aTime) const { return Timestamp(iJson, KKeyLastUsedAt, aTime); }
+
+// ---------------------------------------------------------------------------
+
+TWunderlandPasswordChange::TWunderlandPasswordChange(const CWunderlandJsonValue* aJson) : iJson(aJson) {}
+TInt TWunderlandPasswordChange::RevokedSessions() const { return Int(iJson, KKeyRevokedSessions); }
 
 // ---------------------------------------------------------------------------
 
