@@ -9,6 +9,9 @@
 #include <http/mhttpdatasupplier.h>
 #include "WunderlandApiTypes.h"
 
+// Sent by both HTTP clients: the API's (here) and the downloader's
+_LIT8(KWunderlandUserAgent, "WunderlandLE/1.0 (SymbianOS/9; S60)");
+
 class CWunderlandJsonValue;
 
 // What a request was for, so one observer can tell responses apart.

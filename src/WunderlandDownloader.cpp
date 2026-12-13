@@ -2,11 +2,11 @@
 #include <http.h>
 #include <uri8.h>
 #include <utf.h>
+#include "WunderlandApiClient.h"   // KWunderlandUserAgent
 #include "WunderlandDownloader.h"
 
 namespace
     {
-    _LIT8(KUserAgent, "WunderlandLE/1.0 (SymbianOS/9; S60)");
     _LIT8(KAcceptAny, "*/*");
     const TInt KInitialUrlSize = 256;
     }
@@ -196,7 +196,7 @@ void CWunderlandDownloader::SubmitL()
     iTransactionOpen = ETrue;
 
     RHTTPHeaders headers = iTransaction.Request().GetHeaderCollection();
-    RStringF agent = pool.OpenFStringL(KUserAgent);
+    RStringF agent = pool.OpenFStringL(KWunderlandUserAgent);
     CleanupClosePushL(agent);
     headers.SetFieldL(pool.StringF(HTTP::EUserAgent, RHTTPSession::GetTable()), THTTPHdrVal(agent));
     CleanupStack::PopAndDestroy(&agent);

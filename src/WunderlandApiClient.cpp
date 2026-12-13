@@ -7,7 +7,6 @@
 namespace
     {
     _LIT8(KDefaultBaseUrl, "http://ovi.wunderwungiel.pl/api/v1");
-    _LIT8(KUserAgent, "WunderlandLE/1.0 (SymbianOS/9; S60)");
     _LIT8(KAcceptJson, "application/json");
     _LIT8(KContentTypeJson, "application/json");   // UTF-8 is JSON's default
     _LIT8(KAcceptAny, "*/*");
@@ -957,7 +956,7 @@ void CWunderlandApiClient::SubmitL()
     iTransactionOpen = ETrue;
 
     RHTTPHeaders headers = iTransaction.Request().GetHeaderCollection();
-    SetHeaderL(headers, HTTP::EUserAgent, KUserAgent);
+    SetHeaderL(headers, HTTP::EUserAgent, KWunderlandUserAgent);
     SetHeaderL(headers, HTTP::EAccept, iFile ? KAcceptAny() : KAcceptJson());
     if (iSentToken.Length() > 0)
         {
