@@ -3121,10 +3121,16 @@ void CWunderlandContainer::SignInL()
         ShowNoteL(KWrongCredentials, ETrue);
         return;
         }
-    HBufC* emailCopy = email.AllocLC();
-    HBufC* passwordCopy = password.AllocL();
+    // Wiped whether or not the copies could be made
+    HBufC* emailCopy = NULL;
+    HBufC* passwordCopy = NULL;
+    TRAPD(allocErr,
+        emailCopy = email.AllocLC();
+        passwordCopy = password.AllocL();
+        CleanupStack::Pop(emailCopy);
+    );
     password.FillZ();
-    CleanupStack::Pop(emailCopy);
+    User::LeaveIfError(allocErr);
     WipeLogin();
     iLoginEmail = emailCopy;
     iLoginPassword = passwordCopy;
@@ -3176,11 +3182,18 @@ void CWunderlandContainer::SignUpL()
         ShowNoteL(*problem, EFalse);
         return;
         }
-    HBufC* usernameCopy = username.AllocLC();
-    HBufC* emailCopy = email.AllocLC();
-    HBufC* passwordCopy = password.AllocL();
+    // Wiped whether or not the copies could be made
+    HBufC* usernameCopy = NULL;
+    HBufC* emailCopy = NULL;
+    HBufC* passwordCopy = NULL;
+    TRAPD(allocErr,
+        usernameCopy = username.AllocLC();
+        emailCopy = email.AllocLC();
+        passwordCopy = password.AllocL();
+        CleanupStack::Pop(2, usernameCopy);
+    );
     password.FillZ();
-    CleanupStack::Pop(2, usernameCopy);
+    User::LeaveIfError(allocErr);
     WipeLogin();
     iRegisterUsername = usernameCopy;
     iLoginEmail = emailCopy;
@@ -3472,7 +3485,11 @@ void CWunderlandContainer::SignOutL()
         }
     HBufC8* logout = HBufC8::NewL(iToken->Length());
     logout->Des().Copy(*iToken);   // ASCII
-    delete iLogoutToken;
+    if (iLogoutToken)
+        {
+        iLogoutToken->Des().FillZ();   // an earlier sign-out's, not sent yet
+        delete iLogoutToken;
+        }
     iLogoutToken = logout;
     ForgetAccount();
     iAccountPage->SetHighlighted(CWunderlandAccountPage::ERowSignIn);
