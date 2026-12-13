@@ -75,6 +75,7 @@ public:
         TTime edited;
         if (aReview.UpdatedAt(edited) == KErrNone)
             {
+            edited += User::UTCOffset();   // the API's times are UTC
             edited.FormatL(iDate, TShortDateFormatSpec());
             }
         }
