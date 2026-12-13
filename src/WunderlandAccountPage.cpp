@@ -37,6 +37,7 @@ namespace
     const TInt KStuffGranularity = 3;
     const TInt KAccountRows = 4;   // Settings to Copyright
     _LIT(KAccountTitle, "My account");
+    _LIT(KMyRatings, "My ratings");
     _LIT(KSettings, "Settings");
     _LIT(KTerms, "Terms of use");
     _LIT(KPrivacyPolicy, "Privacy policy");
@@ -130,6 +131,10 @@ void CWunderlandAccountPage::SetRowsL()
         iList->AppendL(*status, KNullDesC, CWunderlandCategoryList::ERowNoChevron);
         }
     iList->AppendHeadingL(KAccountTitle);
+    if (iUsername)
+        {
+        iList->AppendL(KMyRatings);
+        }
     iList->AppendL(KSettings);
     iList->AppendL(KTerms);
     iList->AppendL(KPrivacyPolicy);
@@ -256,13 +261,26 @@ CWunderlandAccountPage::TRow CWunderlandAccountPage::RowAt(TInt aIndex, TInt& aS
             }
         --row;
         }
-    return static_cast<TRow>(ERowSettings + row);   // then Terms, Privacy, Copyright, Sign out
+    if (iUsername)
+        {
+        if (row == 0)
+            {
+            return ERowMyRatings;
+            }
+        --row;
+        }
+    if (row < KAccountRows)
+        {
+        return static_cast<TRow>(ERowSettings + row);   // then Terms, Privacy, Copyright
+        }
+    return ERowSignOut;   // the list's last row, signed in only
     }
 
 TInt CWunderlandAccountPage::IndexOf(TRow aRow) const
     {
     const TBool apps = iStuffNames->Count() > 0;
-    const TInt account = 1 + StuffRows() + (apps ? 1 : 0);   // Settings
+    const TInt account = 1 + StuffRows() + (apps ? 1 : 0);   // My account's first row
+    const TInt settings = account + (iUsername ? 1 : 0);    // after My ratings
     switch (aRow)
         {
         case ERowSignIn:
@@ -273,10 +291,12 @@ TInt CWunderlandAccountPage::IndexOf(TRow aRow) const
             return apps ? KErrNotFound : 1;
         case ERowSeeAllStuff:
             return apps ? 1 + StuffRows() : KErrNotFound;
+        case ERowMyRatings:
+            return iUsername ? account : KErrNotFound;
         case ERowSignOut:
-            return iUsername ? account + KAccountRows : KErrNotFound;
+            return iUsername ? settings + KAccountRows : KErrNotFound;
         default:
-            return account + (aRow - ERowSettings);
+            return settings + (aRow - ERowSettings);
         }
     }
 

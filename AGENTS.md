@@ -95,8 +95,18 @@ with typed views in `inc/WunderlandApiTypes.h`.
   page (a `CWunderlandContentListPage`, Store menu / Back): every app with its icon, an update's
   subtitle "Update: <version>" and a blue up-arrow badge on its icon. Before the first load ends,
   one status row instead ("Loading...", a failure that retries when opened, "No store apps
-  installed"). Any app row opens its item page. Then "My account": Settings,
-  Terms of use, Privacy policy, Copyright. The button opens the
+  installed"). Any app row opens its item page. Then "My account": My ratings (signed in only),
+  Settings, Terms of use, Privacy policy, Copyright. My ratings opens a `CWunderlandContentListPage`
+  ("My ratings", Store menu / Back, its own icon loader and feed) of `GET /me/ratings`
+  (`StartMyRatingsL`, page by page, `TWunderlandMyRating`): each rated item's icon, title and the
+  user's own stars, subtitle "Review hidden by a moderator", "With review" or the category; none:
+  "You haven't rated anything yet". Loaded again from page one each time it opens. A row opens its
+  item page; Back returns to the same row, reloaded first if a rating was submitted or deleted
+  meanwhile. The Store menu's "Delete rating" (with a row highlighted) deletes that row's rating
+  as on the Reviews page (query, "Deleting", "Rating deleted"); the list reloads with the highlight
+  on the same index (the last row if fewer are left, none if empty). Signing out (or a
+  `401 invalid_token`) closes it back to the Account tab and stops its loads; an item page opened
+  from it then returns to the Account tab. The button opens the
   sign-in page (a `CWunderlandFormPage`, full-screen, "Account" header): a grey "Create a Wunderland
   account" button, E-mail (`CEikEdwin`) and Password (`CEikSecretEditor`) fields, an underlined
   "Forgot your password?" link; softkeys Sign in / Cancel. The button opens the sign-up page (the

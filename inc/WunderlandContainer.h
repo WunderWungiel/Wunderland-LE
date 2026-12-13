@@ -75,6 +75,12 @@ class MWunderlandPage;
 // none, the first three apps); "See all" opens the My stuff page
 // full-screen (a CWunderlandContentListPage, "Store menu" / "Back"): all of
 // them, updates first with a badge on the icon. A row opens its item page.
+// Signed in, the Account tab's My ratings row opens the My ratings page
+// full-screen (a CWunderlandContentListPage, "Store menu" / "Back"): the
+// items the user has rated (GET /me/ratings, page by page) with their own
+// stars, loaded again each time it opens and after a rating changes. A row
+// opens its item page; the Store menu's "Delete rating" deletes the
+// highlighted row's rating. Signing out closes it.
 // The Account tab's "Sign in or register" button (OK or a tap) opens the
 // sign-in page full-screen (a CWunderlandFormPage) with "Sign in" / "Cancel"
 // softkeys; Cancel returns to the button. Its "Create a Wunderland account"
@@ -140,7 +146,7 @@ public:
     void SortListL();
     // The Store menu's "Delete rating": the Reviews page of an item the
     // signed-in user has rated (the server's rating, not stars picked but
-    // not submitted).
+    // not submitted), or My ratings with a row highlighted.
     TBool CanDeleteRating() const;
     // Asks, then takes the user's stars and review back (DELETE /content/{id}/rating).
     void DeleteRatingL();
@@ -216,6 +222,9 @@ private:
     void CloseSettingsL();              // back to the Account tab
     void OpenMyStuffL();                // from the Account tab's My stuff "See all" row
     void CloseMyStuffL();               // back to the Account tab
+    void OpenMyRatingsL();              // from the Account tab's My ratings row; loads it again
+    void CloseMyRatingsL();             // back to the Account tab; the caller starts what waits
+    void ClearMyRatings();              // stops its loads, empties it
     // My stuff: reads the registry and queues the batches (again, if loaded)
     void LoadMyStuff();
     void LoadStuffBatch();              // the next batch, when the client is idle
@@ -336,6 +345,7 @@ private:
     // Keeps links.latest and the legal pages' links
     void ServerInfoLoadedL(const CWunderlandApiResponse& aResponse);
     void ContentPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse);
+    void MyRatingsPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse);
     void FocusFirstRow(TFeed& aFeed); // after a list's first page
     TFeed* OpenFeed();                // of the open full-screen list; NULL: none
     void StartNextIconL();            // the open list's icons first
@@ -363,6 +373,12 @@ private:
     CWunderlandContentListPage* iMyStuffPage;       // owned
     CWunderlandMyStuff* iMyStuff;    // owned; what iMyStuffPage and the Account tab show
     CWunderlandIconLoader* iStuffIcons;   // owned; icons of iMyStuffPage
+    // My ratings (GET /me/ratings, page by page), signed in only
+    CWunderlandContentListPage* iMyRatingsPage;     // owned
+    CWunderlandIconLoader* iMyRatingsIcons;         // owned; icons of iMyRatingsPage
+    TBool iMyRatingsStale;           // a rating changed since it loaded: loads again when shown
+    TInt iMyRatingsKeepRow;          // after a reload, the row to highlight (clamped); -1: the first
+    TBool iDeleteRatingFromList;     // the running or waiting deletion came from My ratings
     enum TStuffLoad
         {
         EStuffNone,       // never asked for
@@ -405,7 +421,8 @@ private:
         EOverlaySignIn,
         EOverlaySignUp,                  // over the sign-in page
         EOverlaySettings,
-        EOverlayMyStuff
+        EOverlayMyStuff,
+        EOverlayMyRatings
         };
     TOverlay iOverlay;               // full-screen page over the tabs, if any
     // Item pages opened, oldest first; the last one is shown. Back drops it.
@@ -450,6 +467,7 @@ private:
     TFeed iResultsFeed;
     TFeed iListFeed;
     TFeed iRelatedFeed;              // of the open item page
+    TFeed iMyRatingsFeed;            // GET /me/ratings
     TFeed* iLoading;                 // the feed whose request is on the way; NULL: none
     TBuf<KWunderlandMaxQuery> iSearchQuery;   // of iResultsFeed
     TInt iListSort;                  // of iListFeed and iResultsFeed: a WunderlandSettings::TListSort

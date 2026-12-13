@@ -127,6 +127,10 @@ namespace
     _LIT(KDeletingRating, "Deleting");
     _LIT(KRatingDeleted, "Rating deleted");
     _LIT(KDeleteRatingFailed, "Can't delete the rating now. Try again later.");
+    _LIT(KMyRatingsTitle, "My ratings");
+    _LIT(KNoRatings, "You haven't rated anything yet");
+    _LIT(KReviewHidden, "Review hidden by a moderator");
+    _LIT(KWithReview, "With review");
     _LIT(KCodeUnauthorized, "unauthorized");
     _LIT(KCodeNotFound, "not_found");
 
@@ -224,8 +228,8 @@ CWunderlandContainer* CWunderlandContainer::NewL(const TRect& aRect)
     }
 
 CWunderlandContainer::CWunderlandContainer()
-    : iOverlay(EOverlayNone), iItemReturn(EOverlayNone), iItemReturnRow(-1), iOpenType(-1), iListType(-1), iCategoriesWanted(-1),
-      iCategoriesLoading(-1)
+    : iMyRatingsKeepRow(-1), iOverlay(EOverlayNone), iItemReturn(EOverlayNone), iItemReturnRow(-1), iOpenType(-1),
+      iListType(-1), iCategoriesWanted(-1), iCategoriesLoading(-1)
     {
     }
 
@@ -297,6 +301,10 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     _LIT(KMyStuffTitle, "My stuff");
     iMyStuffPage->SetTitleL(KMyStuffTitle);
     iMyStuffPage->List().SetObserver(this);
+    iMyRatingsPage = CWunderlandContentListPage::NewL(*this);
+    iMyRatingsPage->MakeVisible(EFalse);
+    iMyRatingsPage->SetTitleL(KMyRatingsTitle);
+    iMyRatingsPage->List().SetObserver(this);
     iMyStuff = CWunderlandMyStuff::NewL();
     iItemPage = CWunderlandItemPage::NewL(*this);
     iItemPage->MakeVisible(EFalse);
@@ -333,6 +341,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iRelatedIcons = CWunderlandIconLoader::NewL(iItemPage->List(), *iApi, *this);
     iShotIcons = CWunderlandIconLoader::NewL(*iViewer, *iApi, *this);
     iStuffIcons = CWunderlandIconLoader::NewL(iMyStuffPage->List(), *iApi, *this);
+    iMyRatingsIcons = CWunderlandIconLoader::NewL(iMyRatingsPage->List(), *iApi, *this);
     EnableDragEvents();   // touch scrolling of the list
 
     iHomeFeed.iList = iAppList;
@@ -343,10 +352,13 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iListFeed.iIcons = iListIcons;
     iRelatedFeed.iList = &iItemPage->List();
     iRelatedFeed.iIcons = iRelatedIcons;
+    iMyRatingsFeed.iList = &iMyRatingsPage->List();
+    iMyRatingsFeed.iIcons = iMyRatingsIcons;
     iAppList->SetLoader(this);
     iResultsPage->List().SetLoader(this);
     iListPage->List().SetLoader(this);
     iRelatedFeed.iList->SetLoader(this);
+    iMyRatingsFeed.iList->SetLoader(this);
 
     UpdatePage();
 
@@ -378,6 +390,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iResultsPage->ActivateL();
     iListPage->ActivateL();
     iMyStuffPage->ActivateL();
+    iMyRatingsPage->ActivateL();
     iItemPage->ActivateL();
     iViewer->ActivateL();
     iDescPage->ActivateL();
@@ -422,6 +435,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iRelatedIcons;   // uses iApi and the related items
     delete iShotIcons;      // uses iApi and the viewer
     delete iStuffIcons;     // uses iApi and the My stuff page
+    delete iMyRatingsIcons; // uses iApi and the My ratings page
     delete iMyStuff;
     delete iApi;   // cancels a request, so no callback reaches a half-deleted container
     iContentTypes.ResetAndDestroy();
@@ -443,6 +457,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iItemPage;
     delete iListPage;
     delete iMyStuffPage;
+    delete iMyRatingsPage;
     delete iResultsPage;
     delete iContentTypePage;
     delete iSearchPage;
@@ -478,6 +493,10 @@ CWunderlandContainer::TFeed* CWunderlandContainer::FeedFor(const CWunderlandAppL
         {
         return &iRelatedFeed;
         }
+    if (&aList == iMyRatingsFeed.iList)
+        {
+        return &iMyRatingsFeed;
+        }
     return NULL;
     }
 
@@ -492,6 +511,10 @@ void CWunderlandContainer::ResetFeed(TFeed& aFeed)
     aFeed.iNextPage = 0;
     aFeed.iWanted = EFalse;
     aFeed.iList->Reset();
+    if (&aFeed == &iMyRatingsFeed)
+        {
+        aFeed.iList->SetTitle(KNullDesC);   // "You haven't rated anything yet" goes
+        }
     aFeed.iList->SetMoreAvailable(ETrue);   // the list asks for the first page
     StartNextRequest();   // something may have been waiting for the cancelled page
     }
@@ -521,7 +544,7 @@ void CWunderlandContainer::StartNextLoad()
     if (!feed || !feed->iWanted)
         {
         feed = NULL;
-        TFeed* const others[] = { &iHomeFeed, &iListFeed, &iResultsFeed, &iRelatedFeed };
+        TFeed* const others[] = { &iHomeFeed, &iListFeed, &iResultsFeed, &iRelatedFeed, &iMyRatingsFeed };
         const TInt count = sizeof(others) / sizeof(others[0]);
         for (TInt i = 0; i < count && !feed; ++i)
             {
@@ -557,6 +580,12 @@ void CWunderlandContainer::StartNextLoad()
 // (ServerInfoLoadedL). Both are answered in ApiResponseL().
 void CWunderlandContainer::StartLoadL(TFeed& aFeed)
     {
+    if (&aFeed == &iMyRatingsFeed)
+        {
+        // Leaves KErrNotReady when signed out: the list shows its retry row
+        iApi->StartMyRatingsL(aFeed.iNextPage + 1, KPageSize);   // the API counts pages from 1
+        return;
+        }
     if (&aFeed == &iHomeFeed && !iLatestUrl)
         {
         iApi->StartServerInfoL();
@@ -700,6 +729,55 @@ void CWunderlandContainer::ContentPageLoadedL(TFeed& aFeed, const CWunderlandApi
         }
     }
 
+// One page of GET /me/ratings: a row per rated item (title, the user's own
+// stars), its icon queued. The subtitle: a hidden review, a review, or the
+// item's category. A first page without entries says so in the list's
+// title. A leave keeps iNextPage, so a retry asks for the same page again.
+void CWunderlandContainer::MyRatingsPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse)
+    {
+    User::LeaveIfError(aResponse.Error());
+    CWunderlandAppList& list = *aFeed.iList;
+    const TBool first = (list.Count() == 0);
+    const TInt count = aResponse.Count();
+    for (TInt i = 0; i < count; ++i)
+        {
+        const TWunderlandMyRating mine(aResponse.ItemAt(i));
+        if (!mine.IsValid())
+            {
+            continue;   // not a rating with its item
+            }
+        const TWunderlandContent item(mine.Content());
+        if (!item.IsValid())
+            {
+            continue;
+            }
+        const TDesC* subtitle = &item.CategoryName();
+        if (mine.ReviewHidden())
+            {
+            subtitle = &KReviewHidden();
+            }
+        else if (mine.HasReview())
+            {
+            subtitle = &KWithReview();
+            }
+        list.AppendL(item.Title(), *subtitle, mine.Stars(), item.Id());
+        // Optional: without it the row keeps its placeholder
+        TRAP_IGNORE(aFeed.iIcons->AddL(list.Count() - 1, item.IconUrl()));
+        }
+    aFeed.iIcons->Resume();   // the connection works again
+    ++aFeed.iNextPage;
+    list.SetMoreAvailable(count > 0 && aResponse.Meta().HasNextPage());
+    if (first && list.Count() == 0 && !list.IsLoading())
+        {
+        list.SetTitle(KNoRatings);
+        list.DrawDeferred();
+        }
+    if (first)
+        {
+        FocusFirstRow(aFeed);
+        }
+    }
+
 // The first entry takes the highlight when the first page arrives, unless
 // the user has put the focus elsewhere in the meantime.
 void CWunderlandContainer::FocusFirstRow(TFeed& aFeed)
@@ -723,6 +801,18 @@ void CWunderlandContainer::FocusFirstRow(TFeed& aFeed)
         {
         // The item page highlights its Download button once its details are in
         }
+    else if (&aFeed == &iMyRatingsFeed)
+        {
+        // After a reload: the row that was highlighted, or the last one if
+        // fewer are left; none on an empty list
+        const TInt keep = iMyRatingsKeepRow;
+        iMyRatingsKeepRow = -1;
+        const TInt count = iMyRatingsPage->Count();
+        if (iOverlay == EOverlayMyRatings && iMyRatingsPage->Highlighted() < 0 && count > 0)
+            {
+            iMyRatingsPage->SetHighlighted(keep < 0 ? 0 : Min(keep, count - 1));
+            }
+        }
     else if (iOverlay == EOverlaySearchResults && iResultsPage->Highlighted() < 0)
         {
         // First result, or the search bar when there are none
@@ -740,6 +830,8 @@ CWunderlandContainer::TFeed* CWunderlandContainer::OpenFeed()
             return &iListFeed;
         case EOverlayItem:
             return &iRelatedFeed;
+        case EOverlayMyRatings:
+            return &iMyRatingsFeed;
         default:
             return NULL;
         }
@@ -944,12 +1036,21 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             }
         case EWunderlandApiContentList:
         case EWunderlandApiRelated:
+        case EWunderlandApiMyRatings:
             {
             TFeed* feed = iLoading;
             if (feed)
                 {
                 iLoading = NULL;
-                TRAPD(err, ContentPageLoadedL(*feed, aResponse));
+                TInt err = KErrNone;
+                if (feed == &iMyRatingsFeed)
+                    {
+                    TRAP(err, MyRatingsPageLoadedL(*feed, aResponse));
+                    }
+                else
+                    {
+                    TRAP(err, ContentPageLoadedL(*feed, aResponse));
+                    }
                 if (err != KErrNone)
                     {
                     feed->iList->SetLoadFailed();   // offers a retry
@@ -1070,6 +1171,7 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
             iListIcons->HandleResponse(aResponse);
             iHomeIcons->HandleResponse(aResponse);
             iStuffIcons->HandleResponse(aResponse);
+            iMyRatingsIcons->HandleResponse(aResponse);
             break;
         default:
             break;
@@ -1268,6 +1370,10 @@ void CWunderlandContainer::HandleBackL()
         case EOverlayMyStuff:
             CloseMyStuffL();
             break;
+        case EOverlayMyRatings:
+            CloseMyRatingsL();
+            StartNextRequest();   // something may have waited for its cancelled page
+            break;
         default:
             break;
         }
@@ -1336,6 +1442,11 @@ void CWunderlandContainer::GoHomeL()
     if (iOverlay == EOverlayMyStuff)
         {
         CloseMyStuffL();
+        }
+    if (iOverlay == EOverlayMyRatings)
+        {
+        CloseMyRatingsL();
+        StartNextRequest();   // something may have waited for its cancelled page
         }
     iTabBar->SwitchTabL(CWunderlandTabBar::ETabHome - iTabBar->Active());
     iTabBar->SetBarFocused(EFalse);
@@ -1660,6 +1771,64 @@ void CWunderlandContainer::CloseMyStuffL()
     const TInt seeAll = iAccountPage->IndexOf(CWunderlandAccountPage::ERowSeeAllStuff);
     iAccountPage->SetHighlighted(seeAll >= 0 ? seeAll : 1);   // gone meanwhile: the first list row
     DrawDeferred();
+    }
+
+// Covers the tab bar and the tab pages; the Account tab stays active
+// underneath with My ratings highlighted, ready for Back. Always loaded
+// again from the first page.
+void CWunderlandContainer::OpenMyRatingsL()
+    {
+    if (iOverlay != EOverlayNone || !iToken)
+        {
+        return;
+        }
+    SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_STOREMENU_BACK);
+    iOverlay = EOverlayMyRatings;   // first: its page goes before the others
+    HideTooltip();
+    iMyRatingsStale = EFalse;
+    iMyRatingsKeepRow = -1;
+    iMyRatingsPage->SetHighlighted(-1);
+    iMyRatingsPage->List().ScrollToTop();
+    iMyRatingsPage->MakeVisible(ETrue);
+    ResetFeed(iMyRatingsFeed);   // FocusFirstRow highlights the first row
+    DrawDeferred();
+    }
+
+void CWunderlandContainer::CloseMyRatingsL()
+    {
+    if (iOverlay != EOverlayMyRatings)
+        {
+        return;
+        }
+    SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_EXIT);
+    iMyRatingsPage->MakeVisible(EFalse);
+    iOverlay = EOverlayNone;
+    ClearMyRatings();
+    iTabBar->SetBarFocused(EFalse);
+    const TInt row = iAccountPage->IndexOf(CWunderlandAccountPage::ERowMyRatings);
+    // Signed out meanwhile: the sign-in button
+    iAccountPage->SetHighlighted(row >= 0 ? row : CWunderlandAccountPage::ERowSignIn);
+    DrawDeferred();
+    }
+
+// Nothing of it loads while it's closed: the next opening starts afresh.
+// Starts nothing else (ForgetAccount runs inside the API callback): the
+// callers do.
+void CWunderlandContainer::ClearMyRatings()
+    {
+    TFeed& feed = iMyRatingsFeed;
+    feed.iIcons->Reset();   // cancels an icon request
+    feed.iWanted = EFalse;
+    if (iLoading == &feed)
+        {
+        iApi->CancelRequest();   // the running request is its page
+        iLoading = NULL;
+        }
+    feed.iList->Reset();
+    feed.iList->SetMoreAvailable(EFalse);
+    iMyRatingsPage->SetHighlighted(-1);
+    iMyRatingsStale = EFalse;
+    iMyRatingsKeepRow = -1;
     }
 
 // ---------------------------------------------------------------------------
@@ -2116,6 +2285,9 @@ void CWunderlandContainer::OpenAccountRowL(TInt aIndex)
             break;
         case CWunderlandAccountPage::ERowSeeAllStuff:
             OpenMyStuffL();
+            break;
+        case CWunderlandAccountPage::ERowMyRatings:
+            OpenMyRatingsL();
             break;
         case CWunderlandAccountPage::ERowSettings:
             OpenSettingsL();
@@ -2682,6 +2854,21 @@ void CWunderlandContainer::ForgetAccount()
         }
     iMeWanted = EFalse;
     TRAP_IGNORE(iAccountPage->SetSignedOutL());
+    // My ratings is the account's: it closes, back to the Account tab. An
+    // item page opened from it returns there too.
+    if (iOverlay == EOverlayMyRatings)
+        {
+        TRAP_IGNORE(CloseMyRatingsL());   // only the softkeys can leave; the page is closed anyway
+        }
+    else
+        {
+        if (iItemReturn == EOverlayMyRatings)
+            {
+            iItemReturn = EOverlayNone;
+            iItemReturnRow = CWunderlandAccountPage::ERowSignIn;
+            }
+        ClearMyRatings();
+        }
     }
 
 void CWunderlandContainer::WipeLogin()
@@ -2861,6 +3048,10 @@ void CWunderlandContainer::OpenItemL(TInt aId, const TDesC& aTitle)
                 iItemReturnRow = iMyStuffPage->Highlighted();
                 iMyStuffPage->MakeVisible(EFalse);
                 break;
+            case EOverlayMyRatings:
+                iItemReturnRow = iMyRatingsPage->Highlighted();
+                iMyRatingsPage->MakeVisible(EFalse);
+                break;
             default:   // a tab: Home, or the Account tab's My stuff
                 iItemReturn = EOverlayNone;
                 iItemReturnRow = Page().Highlighted();
@@ -2943,6 +3134,23 @@ void CWunderlandContainer::CloseItemL()
         case EOverlayMyStuff:
             iMyStuffPage->MakeVisible(ETrue);
             iMyStuffPage->SetHighlighted(iItemReturnRow);
+            break;
+        case EOverlayMyRatings:
+            iMyRatingsPage->MakeVisible(ETrue);
+            if (iMyRatingsStale)
+                {
+                // A rating changed meanwhile: again from the first page, the
+                // highlight back on the same row
+                iMyRatingsStale = EFalse;
+                iMyRatingsKeepRow = iItemReturnRow;
+                iMyRatingsPage->SetHighlighted(-1);
+                iMyRatingsPage->List().ScrollToTop();
+                ResetFeed(iMyRatingsFeed);
+                }
+            else
+                {
+                iMyRatingsPage->SetHighlighted(iItemReturnRow);
+                }
             break;
         default:   // a tab
             SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_EXIT);
@@ -3593,6 +3801,7 @@ void CWunderlandContainer::RateLoadedL(const CWunderlandApiResponse& aResponse)
     const TWunderlandRating rating(aResponse.Data());
     iItemPage->SetRating(rating);
     iMineStars = rating.Mine();
+    iMyRatingsStale = ETrue;   // shown again from an item page opened there: reloaded
     TRAP_IGNORE(iReviewsPage->ReviewSavedL(rating.Mine(), rating.MyReviewText()));
     iReviewsPage->ReloadReviews();
     iNextReviewsPage = 1;
@@ -3632,7 +3841,16 @@ void CWunderlandContainer::ShowRateFailedL(TInt aError, const CWunderlandApiResp
 
 TBool CWunderlandContainer::CanDeleteRating() const
     {
-    return iReviewsOpen && iToken && iMineStars > 0 && !AccountRequestPending();
+    if (!iToken || AccountRequestPending())
+        {
+        return EFalse;
+        }
+    if (iOverlay == EOverlayMyRatings)
+        {
+        const CWunderlandAppList& list = iMyRatingsPage->List();
+        return list.ItemId(list.Highlighted()) > 0;
+        }
+    return iReviewsOpen && iMineStars > 0;
     }
 
 TBool CWunderlandContainer::ConfirmL(const TDesC& aText)
@@ -3641,19 +3859,25 @@ TBool CWunderlandContainer::ConfirmL(const TDesC& aText)
     return query->ExecuteLD(R_WUNDERLAND_CONFIRM_QUERY, aText) != 0;
     }
 
-// Takes the user's stars and review back for the open Reviews page, after a
-// Yes. Sent under a wait note (Cancel drops it) when the client is idle.
+// Takes the user's stars and review back for the open Reviews page, or for
+// My ratings' highlighted row, after a Yes. Sent under a wait note (Cancel
+// drops it) when the client is idle.
 void CWunderlandContainer::DeleteRatingL()
     {
     if (!CanDeleteRating())
         {
         return;
         }
-    const TInt id = ItemId();
-    if (!ConfirmL(KDeleteRatingQuery) || !CanDeleteRating() || id != ItemId())
+    const TBool fromList = (iOverlay == EOverlayMyRatings);
+    const CWunderlandAppList& list = iMyRatingsPage->List();
+    const TInt id = fromList ? list.ItemId(list.Highlighted()) : ItemId();
+    if (!ConfirmL(KDeleteRatingQuery) || !CanDeleteRating()
+        || (iOverlay == EOverlayMyRatings) != fromList
+        || id != (fromList ? list.ItemId(list.Highlighted()) : ItemId()))
         {
         return;   // No, or the page closed / changed while the query was open
         }
+    iDeleteRatingFromList = fromList;
     iDeleteRatingWanted = id;
     TRAPD(err, ShowWaitNoteL(KDeletingRating));
     if (err != KErrNone)
@@ -3673,9 +3897,24 @@ void CWunderlandContainer::DeleteRatingLoadedL(const CWunderlandApiResponse& aRe
         {
         User::Leave(KErrCorrupt);
         }
+    if (iDeleteRatingFromList)
+        {
+        // My ratings drops the row: loaded again, the highlight on the same
+        // index (or the new last row; none if it's empty now)
+        if (iOverlay == EOverlayMyRatings)
+            {
+            iMyRatingsKeepRow = iMyRatingsPage->Highlighted();
+            iMyRatingsPage->SetHighlighted(-1);
+            ResetFeed(iMyRatingsFeed);
+            DrawDeferred();
+            }
+        ShowNoteL(KRatingDeleted, EFalse);
+        return;
+        }
     const TWunderlandRating rating(aResponse.Data());
     iItemPage->SetRating(rating);
     iMineStars = 0;
+    iMyRatingsStale = ETrue;
     if (iReviewsOpen)
         {
         TRAP_IGNORE(iReviewsPage->ReviewSavedL(0, KNullDesC));
@@ -3903,6 +4142,7 @@ void CWunderlandContainer::SizeChanged()
     iResultsPage->SetRect(rect);
     iListPage->SetRect(rect);
     iMyStuffPage->SetRect(rect);
+    iMyRatingsPage->SetRect(rect);
     iItemPage->SetRect(rect);
     iViewer->SetRect(rect);
     iDescPage->SetRect(rect);
@@ -3966,6 +4206,8 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
                 return iChoiceOpen ? static_cast<CCoeControl*>(iChoicePage) : iSettingsPage;
             case EOverlayMyStuff:
                 return iMyStuffPage;
+            case EOverlayMyRatings:
+                return iMyRatingsPage;
             default:
                 return iResultsPage;
             }
@@ -4024,6 +4266,10 @@ void CWunderlandContainer::HandleControlEventL(CCoeControl* aControl, TCoeEvent 
     else if (aControl == &iMyStuffPage->List())
         {
         OpenItemL(iMyStuffPage->List(), iMyStuffPage->List().Highlighted());
+        }
+    else if (aControl == &iMyRatingsPage->List())
+        {
+        OpenItemL(iMyRatingsPage->List(), iMyRatingsPage->List().Highlighted());
         }
     else if (aControl == &iListPage->List())
         {
@@ -4174,6 +4420,31 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                 else
                     {
                     iMyStuffPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);   // no wrapping
+                    }
+                return EKeyWasConsumed;
+            default:
+                return EKeyWasNotConsumed;
+            }
+        }
+    if (iOverlay == EOverlayMyRatings)
+        {
+        // My ratings: up/down, OK opens the item; Back is the right softkey.
+        switch (aKeyEvent.iCode)
+            {
+            case EKeyOK:
+            case EKeyEnter:
+                OpenItemL(iMyRatingsPage->List(), iMyRatingsPage->List().Highlighted());
+                return EKeyWasConsumed;
+            case EKeyDownArrow:
+            case EKeyUpArrow:
+                if (iMyRatingsPage->Highlighted() < 0)
+                    {
+                    iMyRatingsPage->SetHighlighted(0);
+                    }
+                else
+                    {
+                    // No wrapping. Down on the last row retries a failed page.
+                    iMyRatingsPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1);
                     }
                 return EKeyWasConsumed;
             default:
