@@ -14,6 +14,13 @@ with typed views in `inc/WunderlandApiTypes.h`.
   (`GET /content?category=` / `?type=`, page by page, `CWunderlandContentListPage`) and the search
   results (`GET /content?q=`, page by page). All entry lists show icons (`icon_url`, PNG, fetched through
   `StartFileL` and decoded/scaled by `CWunderlandIconLoader`).
+- Sorting: over an entry list or the search results the Store menu has "Sort by" (only there), a
+  list query (`R_WUNDERLAND_SORT_QUERY`, `CWunderlandContainer::SortListL`) of Recently updated
+  (`sort=updated_at&order=desc`, the default), Newest (`created_at`, desc), Name A–Z (`title`, asc)
+  and Top rated (`rating`, desc), the current one highlighted. One order for both kinds of list;
+  Home keeps `links.latest`'s. A new order is saved (`WunderlandSettings::ListSort`, in
+  `settings.dat` version 3; versions 1 and 2 still read) and the open list loads again from its
+  first page; a page of the old order still on the way is cancelled first.
 - An entry opens its item page (`CWunderlandItemPage`): details from `GET /content/{id}` (icon and
   JPEG screenshots through the same icon loader), related items from `GET /content/{id}/related`.
   Install state: the SIS registry by the entry's `uid` (`WunderlandInstalled`, declarations in
@@ -129,7 +136,7 @@ with typed views in `inc/WunderlandApiTypes.h`.
   "This phone" (the default), S60 3rd Edition, S60 5th Edition, Symbian^3 or All platforms (no
   filter). This phone is `WunderlandPlatform::Detect`: the highest `Z:\system\install\Series60vX.Y.sis`
   stub (3.x `s60v3`, 5.0-5.1 `s60v5`, 5.2 and later `symbian3`; none: all platforms); no capability.
-  Kept in `settings.dat` (file version 2; version 1 files still read). A new choice reloads Home and
+  Kept in `settings.dat` (file version 3, which adds the list sort; versions 1 and 2 still read). A new choice reloads Home and
   makes the categories load again.
 - Legal pages: `links.terms`, `links.privacy` and `links.copyright` of `GET /` (kept when Home
   reads it at start-up) open in the phone's standalone browser (Web, `0x10008D39`;

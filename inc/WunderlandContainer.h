@@ -133,6 +133,11 @@ public:
     void SaveItemL();
     // Opens the open item's web page (links.web) in the browser.
     void OpenItemWebPageL();
+    // The Store menu's "Sort by": over an entry list or the search results.
+    TBool CanSortList() const;
+    // Asks for the order of the entry lists and search results; a new one
+    // is saved and the open list loads again from its first page.
+    void SortListL();
 
 public: // from CCoeControl
     TKeyResponse OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType);
@@ -434,6 +439,7 @@ private:
     TFeed iRelatedFeed;              // of the open item page
     TFeed* iLoading;                 // the feed whose request is on the way; NULL: none
     TBuf<KWunderlandMaxQuery> iSearchQuery;   // of iResultsFeed
+    TInt iListSort;                  // of iListFeed and iResultsFeed: a WunderlandSettings::TListSort
     // links.latest of GET /: Home's list. NULL until read; empty if the
     // server has no such link (Home then asks GET /content?sort=created_at).
     HBufC* iLatestUrl;               // owned

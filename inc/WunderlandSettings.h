@@ -23,6 +23,20 @@ namespace WunderlandSettings
     // the file is damaged.
     TInt Platform(RFs& aFs);
     void SetPlatformL(RFs& aFs, TInt aPlatform);
+
+    // The order of the category lists and search results (not Home), in
+    // the "Sort by" menu's order. ESortRecentlyUpdated when nothing is saved
+    // or the value is damaged.
+    enum TListSort
+        {
+        ESortRecentlyUpdated = 0,
+        ESortNewest,
+        ESortNameAz,
+        ESortTopRated
+        };
+    const TInt KListSortCount = ESortTopRated + 1;
+    TInt ListSort(RFs& aFs);
+    void SetListSortL(RFs& aFs, TInt aSort);
     }
 
 #endif // __WUNDERLANDSETTINGS_H__

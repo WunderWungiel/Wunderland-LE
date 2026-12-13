@@ -29,6 +29,8 @@ RESOURCE MENU_PANE r_wunderland_menu
         // (CWunderlandAppUi::DynInitMenuPaneL)
         MENU_ITEM { command = EWunderlandCmdSaveItem; txt = "Download"; },
         MENU_ITEM { command = EWunderlandCmdItemWebPage; txt = "Web page"; },
+        // Only shown over an entry list or search results
+        MENU_ITEM { command = EWunderlandCmdSortBy; txt = "Sort by"; },
         // Only shown over a full-screen page
         MENU_ITEM { command = EWunderlandCmdHome; txt = "Home"; },
         MENU_ITEM { command = EAknCmdExit; txt = "Exit"; }
@@ -126,6 +128,24 @@ RESOURCE AVKON_LIST_QUERY r_wunderland_list_query
                 listtype = EAknCtSinglePopupMenuListBox;
                 listbox = AVKON_LIST_QUERY_LIST { };
                 heading = "Install to";
+                };
+            }
+        };
+    }
+
+// "Sort by": the list orders (CWunderlandContainer::SortListL sets the items)
+RESOURCE AVKON_LIST_QUERY r_wunderland_sort_query
+    {
+    softkeys = R_AVKON_SOFTKEYS_SELECT_CANCEL;
+    items =
+        {
+        AVKON_LIST_QUERY_DLG_LINE
+            {
+            control = AVKON_LIST_QUERY_CONTROL
+                {
+                listtype = EAknCtSinglePopupMenuListBox;
+                listbox = AVKON_LIST_QUERY_LIST { };
+                heading = "Sort by";
                 };
             }
         };

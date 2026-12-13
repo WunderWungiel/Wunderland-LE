@@ -66,6 +66,9 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         case EWunderlandCmdItemWebPage:
             iContainer->OpenItemWebPageL();
             break;
+        case EWunderlandCmdSortBy:
+            iContainer->SortListL();
+            break;
         default:
             break;
         }
@@ -73,7 +76,8 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
 
 // "Home" only over a full-screen page: on the tabs the tab bar does the same.
 // "Download" and "Web page" only on an item page that has them (Download
-// also not while a download runs).
+// also not while a download runs). "Sort by" only on an entry list or the
+// search results.
 // A dimmed item isn't shown in an Avkon options menu.
 void CWunderlandAppUi::DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPane)
     {
@@ -83,6 +87,7 @@ void CWunderlandAppUi::DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPan
         aMenuPane->SetItemDimmed(EWunderlandCmdSaveItem, !(iContainer && iContainer->CanSaveItem()));
         aMenuPane->SetItemDimmed(EWunderlandCmdItemWebPage,
                                  !(iContainer && iContainer->HasItemWebPage()));
+        aMenuPane->SetItemDimmed(EWunderlandCmdSortBy, !(iContainer && iContainer->CanSortList()));
         }
     }
 

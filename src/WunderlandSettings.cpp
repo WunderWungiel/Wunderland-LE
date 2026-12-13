@@ -8,14 +8,17 @@ namespace
     {
     _LIT(KFileName, "settings.dat");
     _LIT(KTempSuffix, ".tmp");
-    // 1: the install drive. 2: then the platform (an int8).
+    // 1: the install drive. 2: then the platform (an int8). 3: then the
+    // list sort (an int8).
     const TUint8 KFileVersion1 = 1;
-    const TUint8 KFileVersion = 2;
+    const TUint8 KFileVersion2 = 2;
+    const TUint8 KFileVersion = 3;
 
     struct TValues
         {
         TUint iDrive;
         TInt iPlatform;
+        TInt iListSort;
         };
 
     void FilePathL(RFs& aFs, TDes& aPath)
@@ -39,6 +42,11 @@ namespace
         return aPlatform == WunderlandSettings::KPlatformAuto || WunderlandPlatform::IsValid(aPlatform);
         }
 
+    TBool ValidListSort(TInt aSort)
+        {
+        return aSort >= 0 && aSort < WunderlandSettings::KListSortCount;
+        }
+
     void ReadL(RFs& aFs, TValues& aValues)
         {
         TFileName path;
@@ -47,23 +55,31 @@ namespace
         User::LeaveIfError(stream.Open(aFs, path, EFileRead | EFileShareReadersOnly));
         CleanupClosePushL(stream);
         const TUint8 version = stream.ReadUint8L();
-        if (version != KFileVersion1 && version != KFileVersion)
+        if (version != KFileVersion1 && version != KFileVersion2 && version != KFileVersion)
             {
             User::Leave(KErrCorrupt);
             }
         aValues.iDrive = stream.ReadUint32L();
-        aValues.iPlatform = (version == KFileVersion1)
-            ? WunderlandSettings::KPlatformAuto : stream.ReadInt8L();
+        if (version >= KFileVersion2)
+            {
+            aValues.iPlatform = stream.ReadInt8L();
+            }
+        if (version >= KFileVersion)
+            {
+            aValues.iListSort = stream.ReadInt8L();
+            }
         CleanupStack::PopAndDestroy(&stream);
         }
 
     // What is saved, each value checked on its own: a damaged one gets its
-    // default and the other is kept.
+    // default and the others are kept. Values an older file doesn't have
+    // keep their defaults.
     TValues Read(RFs& aFs)
         {
         TValues values;
         values.iDrive = WunderlandDrives::AppDrive();
         values.iPlatform = WunderlandSettings::KPlatformAuto;
+        values.iListSort = WunderlandSettings::ESortRecentlyUpdated;
         TValues saved = values;
         TRAPD(err, ReadL(aFs, saved));
         if (err == KErrNone)
@@ -75,6 +91,10 @@ namespace
             if (ValidPlatform(saved.iPlatform))
                 {
                 values.iPlatform = saved.iPlatform;
+                }
+            if (ValidListSort(saved.iListSort))
+                {
+                values.iListSort = saved.iListSort;
                 }
             }
         return values;
@@ -88,6 +108,7 @@ namespace
         stream.WriteUint8L(KFileVersion);
         stream.WriteUint32L(aValues.iDrive);
         stream.WriteInt8L(aValues.iPlatform);
+        stream.WriteInt8L(aValues.iListSort);
         stream.CommitL();
         CleanupStack::PopAndDestroy(&stream);
         }
@@ -149,5 +170,21 @@ void WunderlandSettings::SetPlatformL(RFs& aFs, TInt aPlatform)
         }
     TValues values = Read(aFs);
     values.iPlatform = aPlatform;
+    WriteL(aFs, values);
+    }
+
+TInt WunderlandSettings::ListSort(RFs& aFs)
+    {
+    return Read(aFs).iListSort;
+    }
+
+void WunderlandSettings::SetListSortL(RFs& aFs, TInt aSort)
+    {
+    if (!ValidListSort(aSort))
+        {
+        User::Leave(KErrArgument);
+        }
+    TValues values = Read(aFs);
+    values.iListSort = aSort;
     WriteL(aFs, values);
     }

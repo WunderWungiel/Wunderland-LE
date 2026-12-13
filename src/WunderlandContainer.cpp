@@ -10,6 +10,8 @@
 #include <aknwaitdialog.h>
 #include <aknmessagequerydialog.h>
 #include <aknpopupheadingpane.h>
+#include <aknlistquerydialog.h>
+#include <badesca.h>
 #include "WunderlandAccountPage.h"
 #include "WunderlandAccountStore.h"
 #include "WunderlandDeviceName.h"
@@ -349,6 +351,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     const TInt platform = WunderlandSettings::Platform(fs);
     iPlatform = (platform == WunderlandSettings::KPlatformAuto)
         ? iPhonePlatform : static_cast<WunderlandPlatform::TPlatform>(platform);
+    iListSort = WunderlandSettings::ListSort(fs);
     LoadAccount();    // before any request: GET /me goes first
     // The first page loads once the app is up; its first entry then gets the
     // highlight, like Ovi Store (FocusFirstRow).
@@ -540,7 +543,7 @@ void CWunderlandContainer::StartNextLoad()
 
 // Search results: GET /content?q=&page=&per_page=. An entry list:
 // GET /content?category= (the category's own type is implied; sending the
-// type too only risks a 400) or ?type=. Related items: GET
+// type too only risks a 400) or ?type=. Both in the "Sort by" order. Related items: GET
 // /content/{id}/related, one page. Home: links.latest with
 // &page=&per_page= added, as the API asks (never a path of our own). All of
 // them with the platform (PlatformId), unless it's all platforms. Before
@@ -603,6 +606,29 @@ void CWunderlandContainer::StartLoadL(TFeed& aFeed)
         {
         // A server without links.latest: the same list, newest first
         query.iSort = TWunderlandContentQuery::ESortCreatedAt;
+        }
+    if (&aFeed == &iResultsFeed || &aFeed == &iListFeed)
+        {
+        switch (iListSort)
+            {
+            case WunderlandSettings::ESortNewest:
+                query.iSort = TWunderlandContentQuery::ESortCreatedAt;
+                query.iOrder = TWunderlandContentQuery::EOrderDescending;
+                break;
+            case WunderlandSettings::ESortNameAz:
+                query.iSort = TWunderlandContentQuery::ESortTitle;
+                query.iOrder = TWunderlandContentQuery::EOrderAscending;
+                break;
+            case WunderlandSettings::ESortTopRated:
+                query.iSort = TWunderlandContentQuery::ESortRating;
+                query.iOrder = TWunderlandContentQuery::EOrderDescending;
+                break;
+            case WunderlandSettings::ESortRecentlyUpdated:
+            default:
+                query.iSort = TWunderlandContentQuery::ESortUpdatedAt;
+                query.iOrder = TWunderlandContentQuery::EOrderDescending;
+                break;
+            }
         }
     query.iPlatform.Set(PlatformId());
     query.iPage = aFeed.iNextPage + 1;   // the API counts pages from 1
@@ -3141,6 +3167,71 @@ TBool CWunderlandContainer::HasItemWebPage() const
 void CWunderlandContainer::SaveItemL()
     {
     StartInstallL(ETrue);
+    }
+
+TBool CWunderlandContainer::CanSortList() const
+    {
+    return iOverlay == EOverlayContentList || iOverlay == EOverlaySearchResults;
+    }
+
+// The same order for the entry lists and the search results; Home keeps
+// links.latest's. A list query like "Install to", the current order
+// highlighted. A new order applies even if saving it fails (for this run).
+// The open list loads again from its first page: ResetFeed cancels a page
+// still on the way, so no rows of the old order come in.
+void CWunderlandContainer::SortListL()
+    {
+    if (!CanSortList())
+        {
+        return;
+        }
+    _LIT(KSortRecentlyUpdated, "Recently updated");
+    _LIT(KSortNewest, "Newest");
+    _LIT(KSortNameAz, "Name A\x2013Z");
+    _LIT(KSortTopRated, "Top rated");
+    CDesCArrayFlat* items = new (ELeave) CDesCArrayFlat(WunderlandSettings::KListSortCount);
+    CleanupStack::PushL(items);
+    // In TListSort's order
+    items->AppendL(KSortRecentlyUpdated);
+    items->AppendL(KSortNewest);
+    items->AppendL(KSortNameAz);
+    items->AppendL(KSortTopRated);
+
+    TInt index = 0;
+    CAknListQueryDialog* dialog = new (ELeave) CAknListQueryDialog(&index);
+    dialog->PrepareLC(R_WUNDERLAND_SORT_QUERY);
+    dialog->SetItemTextArray(items);
+    dialog->SetOwnershipType(ELbmDoesNotOwnItemArray);
+    dialog->ListBox()->SetCurrentItemIndex(iListSort);
+    const TInt chosen = dialog->RunLD();
+    CleanupStack::PopAndDestroy(items);
+
+    if (!chosen || index < 0 || index >= WunderlandSettings::KListSortCount || index == iListSort)
+        {
+        return;
+        }
+    iListSort = index;
+    TRAPD(err, WunderlandSettings::SetListSortL(iEikonEnv->FsSession(), index));
+    if (err != KErrNone)
+        {
+        iEikonEnv->HandleError(err);
+        }
+    if (!CanSortList())
+        {
+        return;   // the page closed while the query was open
+        }
+    TFeed& feed = (iOverlay == EOverlayContentList) ? iListFeed : iResultsFeed;
+    // No highlight until the first page arrives (FocusFirstRow)
+    if (iOverlay == EOverlayContentList)
+        {
+        iListPage->SetHighlighted(-1);
+        }
+    else
+        {
+        iResultsPage->SetHighlighted(-1);
+        }
+    ResetFeed(feed);   // cancels a page of the old order, scrolls to the top
+    DrawDeferred();
     }
 
 // In the standalone browser, as the legal pages; the app stays open behind it.
