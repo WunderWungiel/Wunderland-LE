@@ -52,8 +52,9 @@ class MWunderlandPage;
 // Its install state comes from the SIS registry (by the entry's uid) and,
 // for an installed entry, from POST /updates; Open launches the app.
 // Download and Update fetch the entry's file (GET /content/{id}/download)
-// with a progress note and open the phone's installer on it
-// (CWunderlandInstaller); when that closes, the install state is read again.
+// in the background, the progress on the item page, then install it
+// silently, or with the phone's installer if that can't be done
+// (CWunderlandInstaller); then the install state is read again.
 // The Account tab's Settings row opens the Settings page full-screen
 // (CWunderlandSettingsPage, "Select" / "Back"): "Install to", the drive
 // downloads and installs go to (WunderlandSettings); OK, Select or a tap
@@ -85,7 +86,8 @@ class MWunderlandPage;
 // sign-in page full-screen (a CWunderlandFormPage) with "Sign in" / "Cancel"
 // softkeys; Cancel returns to the button. Its "Create a Wunderland account"
 // button (OK or a tap) opens the sign-up page over it, with "Sign up" /
-// "Cancel"; Cancel returns to the sign-in page. Nothing signs up yet.
+// "Cancel"; Cancel returns to the sign-in page. "Sign up" sends the
+// username, e-mail and password to POST /auth/register.
 // "Sign in" sends the e-mail and password to POST /auth/token (with the
 // phone's name, CWunderlandDeviceName) under a wait note whose Cancel stops
 // it. The token and the username are kept (WunderlandAccountStore) and sent

@@ -945,8 +945,8 @@ void CWunderlandContainer::StartNextIconL()
 // then an icon. A running
 // request isn't cancelled for another one, except categories of a type whose
 // page was left for another type's page.
-// No platform filter yet: the user can't pick one, so the counts, the
-// non-empty categories and the lists are over all platforms.
+// The counts and the non-empty categories are for the platform "Show apps
+// for" picks (PlatformId()); a new choice makes them load again.
 
 void CWunderlandContainer::LoadContentTypes()
     {
@@ -2399,9 +2399,10 @@ void CWunderlandContainer::ShowRevokeFailedL(TInt aError, const CWunderlandApiRe
 //
 // Loaded in the background once Home's first page is in (or when the
 // Account tab is opened first); the list kept from the last run shows until
-// then. The registry is read at once (synchronous); the batches go through
-// the shared client after the item page's requests (StartNextRequest). A
-// reload asked for while one runs follows it.
+// then. The registry is read a few packages per step of a CIdle, so keys,
+// redraws and the network go first; the batches go through the shared
+// client after the item page's requests (StartNextRequest). A reload asked
+// for while one runs follows it.
 
 void CWunderlandContainer::LoadMyStuff()
     {
