@@ -44,6 +44,7 @@ public:
         TInt iRating;        // 0-5 whole stars
         TUpdate iUpdate;
         TBool iSelf;         // Wunderland Store itself
+        TUint32 iUid;        // the installed package's UID; 0: not known (an old kept list)
         };
 
     static CWunderlandMyStuff* NewL();

@@ -9,6 +9,7 @@
 #include "WunderlandIconLoader.h"
 #include "WunderlandInstalled.h"
 #include "WunderlandInstaller.h"
+#include "WunderlandUninstaller.h"
 #include "WunderlandItemPage.h"
 #include "WunderlandPage.h"
 #include "WunderlandPlatform.h"
@@ -116,6 +117,7 @@ class CWunderlandContainer : public CCoeControl, public MCoeControlObserver,
                              public MWunderlandIconLoaderObserver,
                              public MWunderlandItemPageObserver,
                              public MWunderlandInstallerObserver,
+                             public MWunderlandUninstallerObserver,
                              public MProgressDialogCallback
     {
 public:
@@ -145,6 +147,12 @@ public:
     void SaveItemL();
     // Opens the open item's web page (links.web) in the browser.
     void OpenItemWebPageL();
+    // The Store menu's "Uninstall": over an installed item's page or the My
+    // stuff page's highlighted row, not Wunderland Store itself, while no
+    // install or uninstall runs.
+    TBool CanUninstall() const;
+    // Opens the installer's uninstall (it asks the user) for that package.
+    void UninstallL();
     // The Store menu's "Sort by": over an entry list or the search results.
     TBool CanSortList() const;
     // Asks for the order of the entry lists and search results; a new one
@@ -188,6 +196,8 @@ private: // from MWunderlandInstallerObserver
     void HandleInstallProgress(TInt aReceived, TInt aTotal);
     void HandleInstallDownloaded();
     void HandleInstallDoneL();
+private: // from MWunderlandUninstallerObserver
+    void HandleUninstallDoneL(TUint32 aUid, TInt aError);
 private: // from MProgressDialogCallback (the sign-in wait note)
     void DialogDismissedL(TInt aButtonId);
 private:
@@ -484,6 +494,7 @@ private:
     TBool iItemCanOpen;              // an app is registered under iItemUid
     TBuf<KMaxVersionText> iItemVersion;
     TBool iItemHasUid;               // iItemUid is the entry's (valid) uid
+    TInt iInstalledItem;             // the open item, if RefreshInstalled found it installed; 0: not
     // The open item's file (from KeepDownloadL), for item iDownloadItem
     TInt iDownloadItem;              // 0: none
     HBufC* iDownloadUrl;             // owned; download.url
@@ -546,6 +557,7 @@ private:
 
     CWunderlandApiClient* iApi;      // owned
     CWunderlandInstaller* iInstaller;   // owned
+    CWunderlandUninstaller* iUninstaller;   // owned
     CWunderlandDeviceName* iDeviceName;   // owned; device_name of the login
     CAknWaitDialog* iWaitNote;          // owned by itself while shown; "Signing in"
     // The account: the token the client sends (also kept in the file), NULL

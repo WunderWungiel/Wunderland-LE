@@ -8,7 +8,8 @@
 class RFile;
 
 // The part of the SW Installer Launcher API (swinstcli.dll) that we call: a
-// silent install from a file handle.
+// silent install from a file handle, and an uninstall with the installer's
+// usual questions.
 //
 // The S60 3rd Edition (9.1) SDK ships neither its header (SWInstApi.h,
 // SWInstDefs.h) nor an import library. The 9.1 emulator's swinstcli.dll has
@@ -23,14 +24,22 @@ class RFile;
 //   2   RSWInstLauncher::SilentInstall(TRequestStatus&, RFile&, const TDesC8&)
 //   12  RSWInstLauncher::CancelAsyncRequest(TInt)
 //   13  RSWInstLauncher::Close()
+//   14  RSWInstLauncher::Connect()
+//   23  RSWInstLauncher::Uninstall(TRequestStatus&, const TUid&, const TDesC8&)
+//   25  RSWInstLauncher::RSWInstLauncher()
 //   31  RSWInstSilentLauncher::Connect()
 //   32  RSWInstSilentLauncher::RSWInstSilentLauncher()
 //
-// A silent install needs the TrustedUI capability.
+// A silent install needs the TrustedUI capability; the plain uninstall
+// needs none.
 namespace SwiUI
     {
-    // Request codes (TServerRequest): the one to cancel
+    // Request codes (TServerRequest): the ones to cancel
     const TInt ERequestSilentInstallHandle = RApaAppServiceBase::KServiceCmdBase + 5;
+    const TInt ERequestUninstall = RApaAppServiceBase::KServiceCmdBase + 8;
+
+    // The MIME type an uninstall names: a native (SIS) package
+    _LIT8(KSisxMimeType, "x-epoc/x-sisx-app");
 
     enum TPolicy
         {
@@ -82,15 +91,19 @@ namespace SwiUI
     class RSWInstLauncher : public RAknAppServiceBase
         {
     public:
+        IMPORT_C RSWInstLauncher();
+        // Starts the installer's server with its UI, chained to our app,
+        // and connects to it.
+        IMPORT_C TInt Connect();
+        // Asynchronous: the installer asks the user, then removes the
+        // package aUid. aMIME: KSisxMimeType.
+        IMPORT_C void Uninstall(TRequestStatus& aReqStatus, const TUid& aUid, const TDesC8& aMIME);
         // Asynchronous; aOptions: a TInstallOptionsPckg. The file handle
         // must be from a protected file server session.
         IMPORT_C void SilentInstall(TRequestStatus& aReqStatus, RFile& aFile, const TDesC8& aOptions);
         // aReqToCancel: the request code, e.g. ERequestSilentInstallHandle
         IMPORT_C TInt CancelAsyncRequest(TInt aReqToCancel);
         IMPORT_C void Close();
-
-    protected:
-        RSWInstLauncher();           // not used: only the silent launcher is made
 
     private:
         virtual TUid ServiceUid() const;   // in the DLL

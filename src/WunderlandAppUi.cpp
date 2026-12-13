@@ -67,6 +67,9 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         case EWunderlandCmdItemWebPage:
             iContainer->OpenItemWebPageL();
             break;
+        case EWunderlandCmdUninstall:
+            iContainer->UninstallL();
+            break;
         case EWunderlandCmdSortBy:
             iContainer->SortListL();
             break;
@@ -92,6 +95,7 @@ void CWunderlandAppUi::DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPan
         aMenuPane->SetItemDimmed(EWunderlandCmdSaveItem, !(iContainer && iContainer->CanSaveItem()));
         aMenuPane->SetItemDimmed(EWunderlandCmdItemWebPage,
                                  !(iContainer && iContainer->HasItemWebPage()));
+        aMenuPane->SetItemDimmed(EWunderlandCmdUninstall, !(iContainer && iContainer->CanUninstall()));
         aMenuPane->SetItemDimmed(EWunderlandCmdSortBy, !(iContainer && iContainer->CanSortList()));
         aMenuPane->SetItemDimmed(EWunderlandCmdDeleteRating,
                                  !(iContainer && iContainer->CanDeleteRating()));

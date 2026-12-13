@@ -14,7 +14,8 @@ namespace
 
     // The kept list: always C:, like the account and settings files
     _LIT(KFileName, "mystuff.dat");
-    const TUint8 KFileVersion = 1;
+    const TUint8 KFileVersion = 2;      // 2 adds the package UID
+    const TUint8 KFileVersionNoUid = 1; // still read: the UIDs are 0 until a load
     // Limits for reading a damaged file
     const TInt KMaxEntries = 4096;
     const TInt KMaxPlatformLength = 32;
@@ -51,6 +52,7 @@ namespace
             stream.WriteInt8L(entry.iRating);
             stream.WriteInt8L(entry.iUpdate);
             stream.WriteInt8L(entry.iSelf ? 1 : 0);
+            stream.WriteUint32L(entry.iUid);
             }
         stream.CommitL();
         CleanupStack::PopAndDestroy(&stream);
@@ -223,6 +225,7 @@ void CWunderlandMyStuff::AddResultsL(const CWunderlandApiResponse& aResponse)
                 lex.Val(uid, EHex);
                 }
             }
+        entry->iUid = uid;
         entry->iSelf = (uid == static_cast<TUint32>(KUidWunderlandApp.iUid));
         Pending().AppendL(entry);
         CleanupStack::Pop(entry);
@@ -251,7 +254,7 @@ TBool CWunderlandMyStuff::Load(RFs& aFs, const TDesC& aPlatform)
 
 // The file: version (uint8), platform ID, count (int32), then each entry:
 // id (int32), title, category, version, icon URL, rating, update and self
-// (int8 each).
+// (int8 each), the package UID (uint32; not in version 1).
 void CWunderlandMyStuff::ReadL(RFs& aFs, const TDesC& aPlatform)
     {
     TFileName path;
@@ -259,7 +262,8 @@ void CWunderlandMyStuff::ReadL(RFs& aFs, const TDesC& aPlatform)
     RFileReadStream stream;
     User::LeaveIfError(stream.Open(aFs, path, EFileRead | EFileShareReadersOnly));
     CleanupClosePushL(stream);
-    if (stream.ReadUint8L() != KFileVersion)
+    const TUint8 version = stream.ReadUint8L();
+    if (version != KFileVersion && version != KFileVersionNoUid)
         {
         User::Leave(KErrCorrupt);
         }
@@ -291,6 +295,7 @@ void CWunderlandMyStuff::ReadL(RFs& aFs, const TDesC& aPlatform)
             }
         entry->iUpdate = static_cast<TUpdate>(update);
         entry->iSelf = (stream.ReadInt8L() != 0);
+        entry->iUid = (version == KFileVersionNoUid) ? 0 : stream.ReadUint32L();
         Pending().AppendL(entry);
         CleanupStack::Pop(entry);
         }

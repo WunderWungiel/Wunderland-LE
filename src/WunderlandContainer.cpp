@@ -18,6 +18,7 @@
 #include "WunderlandDeviceName.h"
 #include "WunderlandApiTypes.h"
 #include "WunderlandAppList.h"
+#include "WunderlandApplication.h"
 #include "WunderlandBrowser.h"
 #include "WunderlandCategoryList.h"
 #include "WunderlandContainer.h"
@@ -373,6 +374,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iStuffScan = CIdle::NewL(CActive::EPriorityIdle);   // after input, redraws and the network
     iApi = CWunderlandApiClient::NewL(*this);
     iInstaller = CWunderlandInstaller::NewL(*this);
+    iUninstaller = CWunderlandUninstaller::NewL(*this);
     iDeviceName = CWunderlandDeviceName::NewL();
     iHomeIcons = CWunderlandIconLoader::NewL(*iAppList, *iApi, *this);
     iResultsIcons = CWunderlandIconLoader::NewL(iResultsPage->List(), *iApi, *this);
@@ -468,6 +470,7 @@ CWunderlandContainer::~CWunderlandContainer()
         delete iLogoutToken;
         }
     delete iInstaller;   // closes its note and installer; no callback after this
+    delete iUninstaller;   // cancels a running uninstall; no callback after this
     delete iDownloadUrl;
     delete iDownloadName;
     delete iWebUrl;
@@ -3935,6 +3938,7 @@ void CWunderlandContainer::RefreshInstalled()
     iUpdateWanted = 0;
     iItemCanOpen = EFalse;
     iItemVersion.Zero();
+    iInstalledItem = 0;
     if (!iItemHasUid)
         {
         iItemPage->SetInstallState(CWunderlandItemPage::EInstallNoUid, EFalse);
@@ -3945,6 +3949,7 @@ void CWunderlandContainer::RefreshInstalled()
         iItemPage->SetInstallState(CWunderlandItemPage::EInstallNotInstalled, EFalse);
         return;
         }
+    iInstalledItem = ItemId();
     iItemCanOpen = WunderlandInstalled::CanOpen(iItemUid);
     iItemPage->SetInstallState(CWunderlandItemPage::EInstallInstalled, iItemCanOpen);
     iUpdateWanted = ItemId();   // StartNextRequest() runs after this response
@@ -4083,7 +4088,7 @@ void CWunderlandContainer::StartInstallL(TBool aSaveOnly)
         {
         return;
         }
-    if (iInstaller->IsBusy())
+    if (iInstaller->IsBusy() || iUninstaller->IsBusy())
         {
         CAknInformationNote* note = new (ELeave) CAknInformationNote(ETrue);
         note->ExecuteLD(KDownloadBusy);
@@ -4260,6 +4265,79 @@ void CWunderlandContainer::HandleInstallDoneL()
         {
         RefreshInstalled();
         StartNextRequest();   // the update check, if it's installed now
+        }
+    }
+
+// The package the Store menu's "Uninstall" would remove: the open item's,
+// if it's installed, or the highlighted My stuff row's. 0: none (or
+// Wunderland Store itself, which can't remove itself while it runs).
+static TUint32 UninstallUid(TInt aItemId, TInt aInstalledItem, TUint32 aItemUid,
+                            TBool aMyStuff, const CWunderlandAppList& aStuffList,
+                            const CWunderlandMyStuff& aMyStuffData)
+    {
+    TUint32 uid = 0;
+    if (aItemId > 0)
+        {
+        if (aInstalledItem == aItemId)
+            {
+            uid = aItemUid;
+            }
+        }
+    else if (aMyStuff)
+        {
+        const TInt row = aStuffList.Highlighted();
+        if (row >= 0 && row < aMyStuffData.Count())
+            {
+            const CWunderlandMyStuff::CEntry& entry = aMyStuffData.At(row);
+            if (!entry.iSelf)
+                {
+                uid = entry.iUid;   // 0 in a list kept by an older version
+                }
+            }
+        }
+    return uid == static_cast<TUint32>(KUidWunderlandApp.iUid) ? 0 : uid;
+    }
+
+TBool CWunderlandContainer::CanUninstall() const
+    {
+    if (iInstaller->IsBusy() || iUninstaller->IsBusy())
+        {
+        return EFalse;
+        }
+    return UninstallUid(ItemId(), iInstalledItem, iItemUid, iOverlay == EOverlayMyStuff,
+                        iMyStuffPage->List(), *iMyStuff) != 0;
+    }
+
+// The installer asks "Remove ...?" and shows its own progress and errors;
+// HandleUninstallDoneL() reads what's installed again.
+void CWunderlandContainer::UninstallL()
+    {
+    if (!CanUninstall())
+        {
+        return;
+        }
+    const TUint32 uid = UninstallUid(ItemId(), iInstalledItem, iItemUid,
+                                     iOverlay == EOverlayMyStuff, iMyStuffPage->List(), *iMyStuff);
+    TRAPD(err, iUninstaller->StartL(uid));
+    if (err != KErrNone)
+        {
+        iEikonEnv->HandleError(err);
+        }
+    }
+
+// Removed, cancelled or failed: the registry tells. My stuff reloads (its
+// old rows stay until then; the highlight keeps its index), and the item
+// page, if it's still that package's, shows Download again.
+void CWunderlandContainer::HandleUninstallDoneL(TUint32 aUid, TInt /*aError*/)
+    {
+    if (iStuffLoad != EStuffNone)
+        {
+        LoadMyStuff();
+        }
+    if (ItemId() > 0 && iItemHasUid && iItemUid == aUid)
+        {
+        RefreshInstalled();
+        StartNextRequest();   // the update check, if it's still installed
         }
     }
 

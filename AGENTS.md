@@ -58,7 +58,14 @@ with typed views in `inc/WunderlandApiTypes.h`.
   check: the file's size, progress, Cancel) without the install: the finished file moves from
   `downloads\` to `download\` under the drive's user root (`C:\Data\download\`, from
   `PathInfo::PhoneMemoryRootPath`; `E:\download\` on other drives) (`RFs::Replace`, an older copy of the same name replaced) and a
-  note says where. Web page opens `links.web` in the standalone browser like the legal pages. The description shows five lines; only when it's cut does ">>" show and the description
+  note says where. Web page opens `links.web` in the standalone browser like the legal pages.
+  Uninstall (Store menu, over an installed item's page or the My stuff page's highlighted row;
+  never Wunderland Store itself, and not while a download, install or uninstall runs) opens the
+  installer's own uninstall (`CWunderlandUninstaller`: `SwiUI::RSWInstLauncher::Connect` /
+  `Uninstall` with `x-epoc/x-sisx-app`, ordinals 14, 23, 25 of `lib/swinstcliu.def`; no capability):
+  it asks "Remove ...?", shows its progress and errors. Then My stuff reloads and the item page reads
+  the install state again. My stuff rows know their package UID (`CEntry::iUid`, `mystuff.dat`
+  version 2; a version 1 list still reads, with no Uninstall until it's reloaded). The description shows five lines; only when it's cut does ">>" show and the description
   take the highlight: OK or a tap opens the whole text (`CWunderlandDescriptionPage`, over the item page
   like the screenshot viewer: the item's name as header, a "Description" heading, a white box; line
   breaks kept; Up/Down or a drag scroll it, Back returns). OK or a tap on the reviews row opens

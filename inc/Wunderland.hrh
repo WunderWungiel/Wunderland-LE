@@ -11,7 +11,8 @@ enum TWunderlandCommands
     EWunderlandCmdItemWebPage,    // Store menu on an item page: links.web in the browser
     EWunderlandCmdSortBy,         // Store menu on an entry list or search results: the sort query
     EWunderlandCmdDeleteRating,   // Store menu on the Reviews page: DELETE /content/{id}/rating
-    EWunderlandCmdChangePassword  // Change password page's left softkey: POST /me/password
+    EWunderlandCmdChangePassword, // Change password page's left softkey: POST /me/password
+    EWunderlandCmdUninstall       // Store menu on an item page or My stuff: the installer's uninstall
     };
 
 // Dialog control IDs
