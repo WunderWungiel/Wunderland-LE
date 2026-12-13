@@ -95,8 +95,8 @@ with typed views in `inc/WunderlandApiTypes.h`.
   page (a `CWunderlandContentListPage`, Store menu / Back): every app with its icon, an update's
   subtitle "Update: <version>" and a blue up-arrow badge on its icon. Before the first load ends,
   one status row instead ("Loading...", a failure that retries when opened, "No store apps
-  installed"). Any app row opens its item page. Then "My account": My ratings (signed in only),
-  Settings, Terms of use, Privacy policy, Copyright. My ratings opens a `CWunderlandContentListPage`
+  installed"). Any app row opens its item page. Then "My account": My ratings and Change password
+  (signed in only), Settings, Terms of use, Privacy policy, Copyright. My ratings opens a `CWunderlandContentListPage`
   ("My ratings", Store menu / Back, its own icon loader and feed) of `GET /me/ratings`
   (`StartMyRatingsL`, page by page, `TWunderlandMyRating`): each rated item's icon, title and the
   user's own stars, subtitle "Review hidden by a moderator", "With review" or the category; none:
@@ -106,7 +106,18 @@ with typed views in `inc/WunderlandApiTypes.h`.
   as on the Reviews page (query, "Deleting", "Rating deleted"); the list reloads with the highlight
   on the same index (the last row if fewer are left, none if empty). Signing out (or a
   `401 invalid_token`) closes it back to the Account tab and stops its loads; an item page opened
-  from it then returns to the Account tab. The button opens the
+  from it then returns to the Account tab. Change password opens a `CWunderlandFormPage`
+  (`EFormChangePassword`, "Change password" header): Current password, New password and Confirm
+  new password fields; softkeys Change / Cancel (back to the Account tab on that row, the fields
+  emptied). The phone checks first, each a note with nothing sent: all three filled ("Fill in all
+  three fields."), new = confirm ("The new passwords don't match."), new at most 72 bytes in UTF-8
+  (the sign-up note). Then `POST /me/password` (`StartChangePasswordL`) under a "Changing
+  password" wait note (Cancel stops it); the copies are wiped (`FillZ`) once sent. Success: the
+  page closes, "Password changed." or "... Signed out on n other device(s)." (`revoked_sessions`);
+  this phone's token keeps working. `401 invalid_credentials`: "The current password is wrong.",
+  the page stays with the Current field emptied and edited, the user stays signed in. `400`:
+  "Check the new password."; others "Can't change the password now..." or the no-connection note.
+  Signing out (or a `401 invalid_token`) closes the page. The button opens the
   sign-in page (a `CWunderlandFormPage`, full-screen, "Account" header): a grey "Create a Wunderland
   account" button, E-mail (`CEikEdwin`) and Password (`CEikSecretEditor`) fields, an underlined
   "Forgot your password?" link; softkeys Sign in / Cancel. The button opens the sign-up page (the

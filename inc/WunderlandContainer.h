@@ -129,6 +129,9 @@ public:
     void SignInL();
     // The sign-up page's "Sign up" softkey: creates an account with its fields.
     void SignUpL();
+    // The Change password page's "Change" softkey: checks its fields, then
+    // POST /me/password.
+    void ChangePasswordL();
     // The "Select" softkey (Settings page): changes the highlighted setting.
     void HandleSelectL();
     // The Store menu's item commands, for the open item page: its file can
@@ -225,6 +228,11 @@ private:
     void OpenMyRatingsL();              // from the Account tab's My ratings row; loads it again
     void CloseMyRatingsL();             // back to the Account tab; the caller starts what waits
     void ClearMyRatings();              // stops its loads, empties it
+    void OpenChangePasswordL();         // from the Account tab's Change password row (signed in)
+    void CloseChangePasswordL();        // back to the Account tab; the fields emptied
+    void ChangePasswordLoadedL(const CWunderlandApiResponse& aResponse);
+    void ShowChangePasswordFailedL(TInt aError, const CWunderlandApiResponse* aResponse);
+    void WipeChangePassword();          // frees iChangeCurrent and iChangeNew, wiped
     // My stuff: reads the registry and queues the batches (again, if loaded)
     void LoadMyStuff();
     void LoadStuffBatch();              // the next batch, when the client is idle
@@ -267,7 +275,8 @@ private:
     static TInt StuffScanCallBack(TAny* aSelf);    // one registry step
     TBool StuffInView() const;          // the Account tab or the My stuff page shows
     void ShowResetSentL();              // the "we've sent a link" message
-    TBool AccountRequestPending() const;   // a login, sign-up, reset, rating or rating deletion waits or runs
+    // A login, sign-up, reset, rating, rating deletion or password change waits or runs
+    TBool AccountRequestPending() const;
     void MeLoadedL(const CWunderlandApiResponse& aResponse);
     void SignOutL();                    // the Account tab's "Sign out" row
     void ForgetAccount();               // signed out here: token, file, Account tab
@@ -357,6 +366,7 @@ private:
     CWunderlandAccountPage* iAccountPage;     // owned
     CWunderlandFormPage* iSignInPage;         // owned
     CWunderlandFormPage* iSignUpPage;         // owned
+    CWunderlandFormPage* iChangePasswordPage; // owned
     CWunderlandSettingsPage* iSettingsPage;   // owned
     CWunderlandChoicePage* iChoicePage;       // owned; over iSettingsPage while iChoiceOpen
     TBool iChoiceOpen;               // only with EOverlaySettings
@@ -411,6 +421,11 @@ private:
     TInt iMineStars;                 // the user's saved stars for the open Reviews page (server's); 0: none
     TInt iDeleteRatingWanted;        // id whose rating to delete once the client is idle; 0: none
     TBool iDeleteRatingLoading;      // the running request is the rating's deletion
+    // A password change waits for the client with these two (wiped after)
+    TBool iChangeWanted;
+    TBool iChangeLoading;            // the running request is the password change
+    HBufC* iChangeCurrent;           // owned; while iChangeWanted
+    HBufC* iChangeNew;               // owned; while iChangeWanted
     enum TOverlay
         {
         EOverlayNone,
@@ -422,7 +437,8 @@ private:
         EOverlaySignUp,                  // over the sign-in page
         EOverlaySettings,
         EOverlayMyStuff,
-        EOverlayMyRatings
+        EOverlayMyRatings,
+        EOverlayChangePassword
         };
     TOverlay iOverlay;               // full-screen page over the tabs, if any
     // Item pages opened, oldest first; the last one is shown. Back drops it.

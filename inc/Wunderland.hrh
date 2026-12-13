@@ -10,7 +10,8 @@ enum TWunderlandCommands
     EWunderlandCmdSaveItem,        // Store menu on an item page: its file into Downloads
     EWunderlandCmdItemWebPage,    // Store menu on an item page: links.web in the browser
     EWunderlandCmdSortBy,         // Store menu on an entry list or search results: the sort query
-    EWunderlandCmdDeleteRating    // Store menu on the Reviews page: DELETE /content/{id}/rating
+    EWunderlandCmdDeleteRating,   // Store menu on the Reviews page: DELETE /content/{id}/rating
+    EWunderlandCmdChangePassword  // Change password page's left softkey: POST /me/password
     };
 
 // Dialog control IDs

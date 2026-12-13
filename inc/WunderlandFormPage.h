@@ -52,7 +52,8 @@ public:
     enum TForm
         {
         EFormSignIn,
-        EFormSignUp
+        EFormSignUp,
+        EFormChangePassword
         };
     enum TSignInRow
         {
@@ -69,14 +70,23 @@ public:
         ESignUpTerms,
         ESignUpPrivacy
         };
+    enum TChangePasswordRow
+        {
+        EChangeCurrent,
+        EChangeNew,
+        EChangeConfirm
+        };
 
     static CWunderlandFormPage* NewL(const CCoeControl& aParent, TForm aForm);
     ~CWunderlandFormPage();
 
-    // Empties the password, removes the highlight, scrolls to the top. The
-    // other fields keep their text.
+    // Empties the password fields, removes the highlight, scrolls to the top.
+    // The other fields keep their text.
     void Reset();
-    // The text of field row aRow (a TSignInRow or TSignUpRow), cut to
+    // Empties the password field row aRow; does nothing for any other row.
+    void ClearField(TInt aRow);
+    // The text of field row aRow (a TSignInRow, TSignUpRow or
+    // TChangePasswordRow), cut to
     // aText's MaxLength(); empty for a row that isn't a field.
     void GetFieldText(TInt aRow, TDes& aText) const;
     // Puts aText into the username or e-mail field row aRow (cut to the

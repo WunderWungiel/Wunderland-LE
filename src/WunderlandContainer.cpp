@@ -131,6 +131,17 @@ namespace
     _LIT(KNoRatings, "You haven't rated anything yet");
     _LIT(KReviewHidden, "Review hidden by a moderator");
     _LIT(KWithReview, "With review");
+    // Changing the password (POST /me/password)
+    _LIT(KChangingPassword, "Changing password");
+    _LIT(KFillAllThree, "Fill in all three fields.");
+    _LIT(KPasswordsDontMatch, "The new passwords don't match.");
+    _LIT(KPasswordChanged, "Password changed.");
+    _LIT(KPasswordChangedOne, "Password changed. Signed out on 1 other device.");
+    _LIT(KPasswordChangedMany, "Password changed. Signed out on %d other devices.");
+    const TInt KMaxChangedNote = 64;   // KPasswordChangedMany with a 32-bit number
+    _LIT(KWrongCurrentPassword, "The current password is wrong.");
+    _LIT(KCheckNewPassword, "Check the new password.");
+    _LIT(KChangePasswordFailed, "Can't change the password now. Try again later.");
     _LIT(KCodeUnauthorized, "unauthorized");
     _LIT(KCodeNotFound, "not_found");
 
@@ -280,7 +291,10 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iSignUpPage = CWunderlandFormPage::NewL(*this, CWunderlandFormPage::EFormSignUp);
     iSignUpPage->MakeVisible(EFalse);
     iSignUpPage->SetObserver(this);
-    iSettingsPage = CWunderlandSettingsPage::NewL(*this);
+    iChangePasswordPage = CWunderlandFormPage::NewL(*this, CWunderlandFormPage::EFormChangePassword);
+    iChangePasswordPage->MakeVisible(EFalse);
+    iChangePasswordPage->SetObserver(this);
+    iSettingsPage =CWunderlandSettingsPage::NewL(*this);
     iSettingsPage->MakeVisible(EFalse);
     iSettingsPage->SetObserver(this);
     iChoicePage = CWunderlandChoicePage::NewL(*this);
@@ -384,6 +398,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iAccountPage->ActivateL();
     iSignInPage->ActivateL();
     iSignUpPage->ActivateL();
+    iChangePasswordPage->ActivateL();
     iSettingsPage->ActivateL();
     iChoicePage->ActivateL();
     iContentTypePage->ActivateL();
@@ -408,6 +423,7 @@ CWunderlandContainer::~CWunderlandContainer()
     {
     delete iWaitNote;    // NULLs iWaitNote; no callback after this
     WipeLogin();
+    WipeChangePassword();
     delete iAccountCreated;   // cancels it
     delete iResetSent;        // cancels it
     delete iStuffStart;       // cancels it
@@ -464,6 +480,7 @@ CWunderlandContainer::~CWunderlandContainer()
     delete iChoicePage;
     delete iSettingsPage;
     iChoiceValues.Close();
+    delete iChangePasswordPage;
     delete iSignUpPage;
     delete iSignInPage;
     delete iAccountPage;
@@ -1157,6 +1174,17 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
                 }
             break;
             }
+        case EWunderlandApiChangePassword:
+            {
+            iChangeLoading = EFalse;
+            CloseWaitNote();
+            TRAPD(err, ChangePasswordLoadedL(aResponse));
+            if (err != KErrNone)
+                {
+                ShowChangePasswordFailedL(err, &aResponse);
+                }
+            break;
+            }
         case EWunderlandApiMe:
             MeLoadedL(aResponse);
             break;
@@ -1374,6 +1402,9 @@ void CWunderlandContainer::HandleBackL()
             CloseMyRatingsL();
             StartNextRequest();   // something may have waited for its cancelled page
             break;
+        case EOverlayChangePassword:
+            CloseChangePasswordL();
+            break;
         default:
             break;
         }
@@ -1447,6 +1478,10 @@ void CWunderlandContainer::GoHomeL()
         {
         CloseMyRatingsL();
         StartNextRequest();   // something may have waited for its cancelled page
+        }
+    if (iOverlay == EOverlayChangePassword)
+        {
+        CloseChangePasswordL();
         }
     iTabBar->SwitchTabL(CWunderlandTabBar::ETabHome - iTabBar->Active());
     iTabBar->SetBarFocused(EFalse);
@@ -1829,6 +1864,195 @@ void CWunderlandContainer::ClearMyRatings()
     iMyRatingsPage->SetHighlighted(-1);
     iMyRatingsStale = EFalse;
     iMyRatingsKeepRow = -1;
+    }
+
+// ---------------------------------------------------------------------------
+// Change password
+//
+// POST /me/password, signed in only. This phone's token keeps working; the
+// account's other sessions end. A wrong current password (401
+// invalid_credentials) is only a note: it doesn't drop the token.
+
+// Covers the tab bar and the tab pages; the Account tab stays active
+// underneath with Change password highlighted, ready for Cancel. The
+// current password field is edited straight away.
+void CWunderlandContainer::OpenChangePasswordL()
+    {
+    if (iOverlay != EOverlayNone || !iToken)
+        {
+        return;
+        }
+    SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_CHANGE_CANCEL);
+    iOverlay = EOverlayChangePassword;
+    HideTooltip();
+    iChangePasswordPage->Reset();
+    iChangePasswordPage->MakeVisible(ETrue);
+    iChangePasswordPage->SetHighlighted(CWunderlandFormPage::EChangeCurrent);
+    DrawDeferred();
+    }
+
+// The fields are emptied. The softkeys last: the page is closed even if
+// they can't be set.
+void CWunderlandContainer::CloseChangePasswordL()
+    {
+    if (iOverlay != EOverlayChangePassword)
+        {
+        return;
+        }
+    iChangePasswordPage->Reset();   // empties the fields, takes the focus off its editors
+    iChangePasswordPage->MakeVisible(EFalse);
+    iOverlay = EOverlayNone;
+    iTabBar->SetBarFocused(EFalse);
+    const TInt row = iAccountPage->IndexOf(CWunderlandAccountPage::ERowChangePassword);
+    // Signed out meanwhile: the sign-in button
+    iAccountPage->SetHighlighted(row >= 0 ? row : CWunderlandAccountPage::ERowSignIn);
+    DrawDeferred();
+    SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_EXIT);
+    }
+
+// The "Change" softkey. All three fields filled, the new one twice the same
+// and within the store's 72 bytes, or a note and nothing is sent. The wait
+// note stays until the answer.
+void CWunderlandContainer::ChangePasswordL()
+    {
+    if (iOverlay != EOverlayChangePassword || AccountRequestPending() || !iToken)
+        {
+        return;
+        }
+    TBuf<KWunderlandMaxPassword> current;
+    TBuf<KWunderlandMaxPassword> newPassword;
+    TBuf<KWunderlandMaxPassword> confirm;
+    iChangePasswordPage->GetFieldText(CWunderlandFormPage::EChangeCurrent, current);
+    iChangePasswordPage->GetFieldText(CWunderlandFormPage::EChangeNew, newPassword);
+    iChangePasswordPage->GetFieldText(CWunderlandFormPage::EChangeConfirm, confirm);
+    const TDesC* problem = NULL;
+    if (current.Length() == 0 || newPassword.Length() == 0 || confirm.Length() == 0)
+        {
+        problem = &KFillAllThree();
+        }
+    else if (newPassword != confirm)
+        {
+        problem = &KPasswordsDontMatch();
+        }
+    else if (Utf8Length(newPassword) > KWunderlandMaxPasswordBytes)
+        {
+        problem = &KPasswordTooLong();
+        }
+    confirm.FillZ();
+    HBufC* currentCopy = NULL;
+    HBufC* newCopy = NULL;
+    TInt err = KErrNone;
+    if (!problem)
+        {
+        // Empty buffers first, so a failed allocation never frees a password
+        TRAP(err,
+            currentCopy = HBufC::NewLC(current.Length());
+            newCopy = HBufC::NewL(newPassword.Length());
+            CleanupStack::Pop(currentCopy);
+        );
+        if (err == KErrNone)
+            {
+            currentCopy->Des().Copy(current);
+            newCopy->Des().Copy(newPassword);
+            }
+        }
+    current.FillZ();
+    newPassword.FillZ();
+    if (problem)
+        {
+        ShowNoteL(*problem, EFalse);
+        return;
+        }
+    User::LeaveIfError(err);
+    WipeChangePassword();
+    iChangeCurrent = currentCopy;
+    iChangeNew = newCopy;
+    iChangeWanted = ETrue;
+    TRAP(err, ShowWaitNoteL(KChangingPassword));
+    if (err != KErrNone)
+        {
+        iChangeWanted = EFalse;
+        WipeChangePassword();
+        User::Leave(err);
+        }
+    StartNextRequest();
+    }
+
+// Changed: the page closes and a note says how many other sessions ended.
+// The notes can't make it a failure any more.
+void CWunderlandContainer::ChangePasswordLoadedL(const CWunderlandApiResponse& aResponse)
+    {
+    User::LeaveIfError(aResponse.Error());
+    if (!aResponse.Data())
+        {
+        User::Leave(KErrCorrupt);
+        }
+    const TWunderlandPasswordChange change(aResponse.Data());
+    const TInt revoked = change.RevokedSessions();
+    TRAP_IGNORE(CloseChangePasswordL());   // only the softkeys can leave; the page is closed anyway
+    if (revoked <= 0)
+        {
+        TRAP_IGNORE(ShowNoteL(KPasswordChanged, EFalse));
+        }
+    else if (revoked == 1)
+        {
+        TRAP_IGNORE(ShowNoteL(KPasswordChangedOne, EFalse));
+        }
+    else
+        {
+        TBuf<KMaxChangedNote> text;
+        text.Format(KPasswordChangedMany, revoked);
+        TRAP_IGNORE(ShowNoteL(text, EFalse));
+        }
+    }
+
+// The page stays for another try. A wrong current password empties that
+// field and edits it again; the user stays signed in. aResponse is NULL
+// when the request couldn't be started. A refused token has its own note
+// already, and signing out closed the page.
+void CWunderlandContainer::ShowChangePasswordFailedL(TInt aError, const CWunderlandApiResponse* aResponse)
+    {
+    if (aError == KErrCancel || aError == KErrNotReady || (aResponse && aResponse->TokenRejected()))
+        {
+        return;   // the access point prompt was cancelled, or the user was signed out
+        }
+    const TDesC& code = aResponse ? aResponse->ErrorCode() : KNullDesC();
+    const TInt status = aResponse ? aResponse->HttpStatus() : 0;
+    const TDesC* text = &KChangePasswordFailed();
+    if (status == 401 && code == KCodeInvalidCredentials)
+        {
+        text = &KWrongCurrentPassword();
+        if (iOverlay == EOverlayChangePassword)
+            {
+            iChangePasswordPage->ClearField(CWunderlandFormPage::EChangeCurrent);
+            iChangePasswordPage->SetHighlighted(CWunderlandFormPage::EChangeCurrent);
+            }
+        }
+    else if (status == 400)
+        {
+        text = &KCheckNewPassword();
+        }
+    else if (status == 0 && aError != KErrNoMemory)
+        {
+        text = &KSignInNoConnection();   // no answer at all
+        }
+    ShowNoteL(*text, ETrue);
+    }
+
+void CWunderlandContainer::WipeChangePassword()
+    {
+    if (iChangeCurrent)
+        {
+        iChangeCurrent->Des().FillZ();
+        delete iChangeCurrent;
+        iChangeCurrent = NULL;
+        }
+    if (iChangeNew)
+        {
+        iChangeNew->Des().FillZ();
+        delete iChangeNew;
+        iChangeNew = NULL;
+        }
     }
 
 // ---------------------------------------------------------------------------
@@ -2289,6 +2513,9 @@ void CWunderlandContainer::OpenAccountRowL(TInt aIndex)
         case CWunderlandAccountPage::ERowMyRatings:
             OpenMyRatingsL();
             break;
+        case CWunderlandAccountPage::ERowChangePassword:
+            OpenChangePasswordL();
+            break;
         case CWunderlandAccountPage::ERowSettings:
             OpenSettingsL();
             break;
@@ -2439,6 +2666,21 @@ void CWunderlandContainer::StartAccountRequest()
             {
             CloseWaitNote();
             TRAP_IGNORE(ShowDeleteRatingFailedL(err, NULL));
+            }
+        }
+    if (!iApi->IsBusy() && iChangeWanted)
+        {
+        iChangeWanted = EFalse;
+        TRAPD(err, iApi->StartChangePasswordL(*iChangeCurrent, *iChangeNew));
+        WipeChangePassword();
+        if (err == KErrNone)
+            {
+            iChangeLoading = ETrue;
+            }
+        else
+            {
+            CloseWaitNote();
+            TRAP_IGNORE(ShowChangePasswordFailedL(err, NULL));
             }
         }
     if (!iApi->IsBusy() && iLogoutToken)
@@ -2613,7 +2855,8 @@ TBool CWunderlandContainer::AccountRequestPending() const
     {
     return iLoginWanted || iLoginLoading || iRegisterWanted || iRegisterLoading
         || iResetWanted || iResetLoading || iRateWanted > 0 || iRateLoading
-        || iDeleteRatingWanted > 0 || iDeleteRatingLoading;
+        || iDeleteRatingWanted > 0 || iDeleteRatingLoading
+        || iChangeWanted || iChangeLoading;
     }
 
 // "Forgot your password?" on the sign-in page: the store mails a reset link
@@ -2869,6 +3112,18 @@ void CWunderlandContainer::ForgetAccount()
             }
         ClearMyRatings();
         }
+    // Change password too; a change still waiting for the client is dropped
+    // (the one on the way answers 401 and says nothing more)
+    if (iChangeWanted)
+        {
+        iChangeWanted = EFalse;
+        WipeChangePassword();
+        CloseWaitNote();
+        }
+    if (iOverlay == EOverlayChangePassword)
+        {
+        TRAP_IGNORE(CloseChangePasswordL());   // only the softkeys can leave; the page is closed anyway
+        }
     }
 
 void CWunderlandContainer::WipeLogin()
@@ -2967,6 +3222,18 @@ void CWunderlandContainer::DialogDismissedL(TInt aButtonId)
         // The server may still have taken it; the page shows the rating as before
         iDeleteRatingLoading = EFalse;
         iApi->CancelRequest();   // the running request is the deletion
+        StartNextRequest();
+        }
+    if (iChangeWanted)
+        {
+        iChangeWanted = EFalse;
+        WipeChangePassword();
+        }
+    if (iChangeLoading)
+        {
+        // The server may still have changed it; the page stays for another try
+        iChangeLoading = EFalse;
+        iApi->CancelRequest();   // the running request is the password change
         StartNextRequest();
         }
     }
@@ -4136,6 +4403,7 @@ void CWunderlandContainer::SizeChanged()
     iAccountPage->SetRect(ContentRect());
     iSignInPage->SetRect(rect);
     iSignUpPage->SetRect(rect);
+    iChangePasswordPage->SetRect(rect);
     iSettingsPage->SetRect(rect);
     iChoicePage->SetRect(rect);
     iContentTypePage->SetRect(rect);   // no tab bar over them
@@ -4202,6 +4470,8 @@ CCoeControl* CWunderlandContainer::ComponentControl(TInt aIndex) const
                 return iSignInPage;
             case EOverlaySignUp:
                 return iSignUpPage;
+            case EOverlayChangePassword:
+                return iChangePasswordPage;
             case EOverlaySettings:
                 return iChoiceOpen ? static_cast<CCoeControl*>(iChoicePage) : iSettingsPage;
             case EOverlayMyStuff:
@@ -4345,10 +4615,18 @@ void CWunderlandContainer::Draw(const TRect& /*aRect*/) const
 
 TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType)
     {
-    if (iOverlay == EOverlaySignIn || iOverlay == EOverlaySignUp)
+    if (iOverlay == EOverlaySignIn || iOverlay == EOverlaySignUp || iOverlay == EOverlayChangePassword)
         {
         // Their fields take every kind of key event; the rest are softkeys
-        CWunderlandFormPage* page = (iOverlay == EOverlaySignIn) ? iSignInPage : iSignUpPage;
+        CWunderlandFormPage* page = iSignUpPage;
+        if (iOverlay == EOverlaySignIn)
+            {
+            page = iSignInPage;
+            }
+        else if (iOverlay == EOverlayChangePassword)
+            {
+            page = iChangePasswordPage;
+            }
         return page->OfferKeyEventL(aKeyEvent, aType);
         }
     if (iReviewsOpen)

@@ -59,7 +59,12 @@ namespace
     _LIT(KTermsText, "By registering you accept the terms of use. The privacy policy says what we keep about you.");
     _LIT(KTermsLink, "Terms of use");
     _LIT(KPrivacyLink, "Privacy policy");
-    // Both
+    // Change password
+    _LIT(KChangeTitle, "Change password");
+    _LIT(KCurrentLabel, "Current password");
+    _LIT(KNewLabel, "New password");
+    _LIT(KConfirmLabel, "Confirm new password");
+    // Sign in and sign up
     _LIT(KEmailLabel, "E-mail");
     _LIT(KPasswordLabel, "Password");
     _LIT(KSecretChar, "*");
@@ -122,6 +127,13 @@ void CWunderlandFormPage::ConstructL(const CCoeControl& aParent)
         // Gaps of 2 * KLinkTapPad: the links' touch areas meet, never overlap
         AddRowL(EItemLink, KTermsLink, 2 * KLinkTapPad);
         AddRowL(EItemLink, KPrivacyLink, 2 * KLinkTapPad);
+        }
+    else if (iForm == EFormChangePassword)
+        {
+        iTitle.Set(KChangeTitle());
+        AddFieldL(EFieldPassword, KCurrentLabel, KTopPad);
+        AddFieldL(EFieldPassword, KNewLabel, KLabelGap);
+        AddFieldL(EFieldPassword, KConfirmLabel, KLabelGap);
         }
     else
         {
@@ -305,6 +317,20 @@ void CWunderlandFormPage::Reset()
     SetScroll(0);
     LayoutEditors();
     DrawDeferred();
+    }
+
+void CWunderlandFormPage::ClearField(TInt aRow)
+    {
+    if (aRow < 0 || aRow >= Count())
+        {
+        return;
+        }
+    CEikSecretEditor* secret = RowItem(aRow).iSecret;
+    if (secret)
+        {
+        secret->Reset();
+        DrawDeferred();   // the page draws the stars of a hidden editor
+        }
     }
 
 void CWunderlandFormPage::GetFieldText(TInt aRow, TDes& aText) const
