@@ -2412,6 +2412,7 @@ void CWunderlandContainer::LoadMyStuff()
         return;
         }
     iStuffAgain = EFalse;
+    iStuffPlatform = iPlatform;   // a new "Show apps for" waits for the next load
     TRAPD(err, iMyStuff->StartScanL());
     if (err != KErrNone)
         {
@@ -2458,7 +2459,7 @@ void CWunderlandContainer::LoadStuffBatch()
     TRAPD(err, more = iMyStuff->NextBatchL(batch));
     if (err == KErrNone && more)
         {
-        TRAP(err, iApi->StartUpdatesL(PlatformId(), batch));   // empty: no filter
+        TRAP(err, iApi->StartUpdatesL(WunderlandPlatform::Id(iStuffPlatform), batch));   // empty: no filter
         }
     batch.Close();
     if (err != KErrNone)
@@ -2491,21 +2492,28 @@ void CWunderlandContainer::StuffFinished()
     iStuffLoad = EStuffDone;
     iStuffShown = ETrue;
     TRAP_IGNORE(ShowMyStuffL());   // only leaves on OOM: the old rows stay
-    TRAP_IGNORE(iMyStuff->SaveL(iEikonEnv->FsSession(), PlatformId()));   // for the next start
+    // Saved with the platform the batches asked for (SetPlatformL during
+    // the load queued another one for the new platform)
+    TRAP_IGNORE(iMyStuff->SaveL(iEikonEnv->FsSession(), WunderlandPlatform::Id(iStuffPlatform)));
     if (iStuffAgain)
         {
         LoadMyStuff();
         }
     }
 
-// A reload that fails keeps the rows of the last one
+// A reload that fails keeps the rows of the last one. A reload asked for
+// meanwhile (an install, a new "Show apps for") is still tried, once:
+// LoadMyStuff clears iStuffAgain before it starts.
 void CWunderlandContainer::StuffFailed()
     {
     iStuffLoad = EStuffFailed;
-    iStuffAgain = EFalse;
     if (!iStuffShown)
         {
         TRAP_IGNORE(iAccountPage->SetStuffStatusL(CWunderlandAccountPage::EStuffFailed));
+        }
+    if (iStuffAgain)
+        {
+        LoadMyStuff();
         }
     }
 

@@ -418,6 +418,7 @@ private:
         };
     TStuffLoad iStuffLoad;
     TBool iStuffAgain;               // load again once the running load is over
+    WunderlandPlatform::TPlatform iStuffPlatform;   // the running load's: every batch asks for it
     TBool iStuffShown;               // rows to show (a finished load, or the kept list): they stay during a reload
     // Starts My stuff once Home's first page has been drawn
     CAsyncCallBack* iStuffStart;     // owned
