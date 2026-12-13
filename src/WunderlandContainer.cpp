@@ -314,7 +314,7 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iChangePasswordPage = CWunderlandFormPage::NewL(*this, CWunderlandFormPage::EFormChangePassword);
     iChangePasswordPage->MakeVisible(EFalse);
     iChangePasswordPage->SetObserver(this);
-    iSettingsPage =CWunderlandSettingsPage::NewL(*this);
+    iSettingsPage = CWunderlandSettingsPage::NewL(*this);
     iSettingsPage->MakeVisible(EFalse);
     iSettingsPage->SetObserver(this);
     iChoicePage = CWunderlandChoicePage::NewL(*this);
@@ -814,15 +814,50 @@ void CWunderlandContainer::MyRatingsPageLoadedL(TFeed& aFeed, const CWunderlandA
         }
     aFeed.iIcons->Resume();   // the connection works again
     ++aFeed.iNextPage;
-    list.SetMoreAvailable(count > 0 && aResponse.Meta().HasNextPage());
+    const TBool more = count > 0 && aResponse.Meta().HasNextPage();
+    list.SetMoreAvailable(more);
     if (first && list.Count() == 0 && !list.IsLoading())
         {
         list.SetTitle(KNoRatings);
         list.DrawDeferred();
         }
-    if (first)
+    FocusMyRatingsRow(first, more);
+    }
+
+// The highlight after a page of My ratings. A fresh opening: the first row,
+// once the first page is in. After a reload (a deletion, or back from an
+// item whose rating changed): the row that was highlighted, so pages are
+// loaded until it's there; the new last row if fewer are left; none on an
+// empty list. Given up once the user has moved the highlight or the page
+// isn't showing.
+void CWunderlandContainer::FocusMyRatingsRow(TBool aFirst, TBool aMore)
+    {
+    const TInt keep = iMyRatingsKeepRow;
+    const TInt count = iMyRatingsPage->Count();
+    if (iOverlay != EOverlayMyRatings || iMyRatingsPage->Highlighted() >= 0)
         {
-        FocusFirstRow(aFeed);
+        iMyRatingsKeepRow = -1;
+        }
+    else if (keep < 0)
+        {
+        if (aFirst && count > 0)
+            {
+            iMyRatingsPage->SetHighlighted(0);
+            }
+        }
+    else if (keep < count || !aMore)
+        {
+        iMyRatingsKeepRow = -1;
+        if (count > 0)
+            {
+            iMyRatingsPage->SetHighlighted(Min(keep, count - 1));
+            }
+        }
+    else
+        {
+        // The row is on a later page: ask for it now, not when scrolled to
+        // (StartNextRequest() runs after this callback)
+        iMyRatingsFeed.iWanted = ETrue;
         }
     }
 
@@ -848,18 +883,6 @@ void CWunderlandContainer::FocusFirstRow(TFeed& aFeed)
     else if (&aFeed == &iRelatedFeed)
         {
         // The item page highlights its Download button once its details are in
-        }
-    else if (&aFeed == &iMyRatingsFeed)
-        {
-        // After a reload: the row that was highlighted, or the last one if
-        // fewer are left; none on an empty list
-        const TInt keep = iMyRatingsKeepRow;
-        iMyRatingsKeepRow = -1;
-        const TInt count = iMyRatingsPage->Count();
-        if (iOverlay == EOverlayMyRatings && iMyRatingsPage->Highlighted() < 0 && count > 0)
-            {
-            iMyRatingsPage->SetHighlighted(keep < 0 ? 0 : Min(keep, count - 1));
-            }
         }
     else if (iOverlay == EOverlaySearchResults && iResultsPage->Highlighted() < 0)
         {
@@ -3457,6 +3480,13 @@ void CWunderlandContainer::ForgetAccount()
             }
         ClearMyRatings();
         }
+    // A rating deletion still waiting for the client is dropped (the one on
+    // the way answers 401 and says nothing more)
+    if (iDeleteRatingWanted > 0)
+        {
+        iDeleteRatingWanted = 0;
+        CloseWaitNote();
+        }
     // Change password too; a change still waiting for the client is dropped
     // (the one on the way answers 401 and says nothing more)
     if (iChangeWanted)
@@ -5240,11 +5270,12 @@ TKeyResponse CWunderlandContainer::OfferKeyEventL(const TKeyEvent& aKeyEvent, TE
                 return EKeyWasConsumed;
             case EKeyDownArrow:
             case EKeyUpArrow:
-                if (iDevicesPage->Highlighted() < 0)
+                if (iDevicesPage->Highlighted() < 0 && iDevicesPage->Count() > 0)
                     {
                     iDevicesPage->SetHighlighted(0);
                     }
-                // No wrapping. Down on the last row (or with none) retries a failed load.
+                // No wrapping. Down on the last row, or with no rows (a
+                // failed load leaves none), retries a failed load.
                 else if (!iDevicesPage->MoveHighlight(aKeyEvent.iCode == EKeyDownArrow ? 1 : -1)
                          && aKeyEvent.iCode == EKeyDownArrow && iDevicesPage->CanRetry())
                     {

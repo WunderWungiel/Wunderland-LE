@@ -38,7 +38,7 @@ enum TWunderlandApiRequest
     EWunderlandApiChangePassword, // POST /me/password
     EWunderlandApiTokens,         // GET /me/tokens
     EWunderlandApiRevokeToken,    // DELETE /me/tokens/{id} (sent as POST + X-HTTP-Method-Override)
-    EWunderlandApiUrl,           // GET of a URL taken from a response (links.self, ...)
+    EWunderlandApiUrl,            // GET of a URL taken from a response (links.self, ...)
     EWunderlandApiFile,           // GET of a non-JSON file (icon_url, ...): raw body
     EWunderlandApiReviews         // GET /content/{id}/reviews
     };

@@ -368,6 +368,9 @@ private:
     void ServerInfoLoadedL(const CWunderlandApiResponse& aResponse);
     void ContentPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse);
     void MyRatingsPageLoadedL(TFeed& aFeed, const CWunderlandApiResponse& aResponse);
+    // The highlight after a page of My ratings (aFirst: the first page;
+    // aMore: another page follows), iMyRatingsKeepRow's row once it's in
+    void FocusMyRatingsRow(TBool aFirst, TBool aMore);
     void FocusFirstRow(TFeed& aFeed); // after a list's first page
     TFeed* OpenFeed();                // of the open full-screen list; NULL: none
     void StartNextIconL();            // the open list's icons first
@@ -400,7 +403,7 @@ private:
     CWunderlandContentListPage* iMyRatingsPage;     // owned
     CWunderlandIconLoader* iMyRatingsIcons;         // owned; icons of iMyRatingsPage
     TBool iMyRatingsStale;           // a rating changed since it loaded: loads again when shown
-    TInt iMyRatingsKeepRow;          // after a reload, the row to highlight (clamped); -1: the first
+    TInt iMyRatingsKeepRow;          // after a reload, the row to highlight once loaded (clamped); -1: the first
     TBool iDeleteRatingFromList;     // the running or waiting deletion came from My ratings
     enum TStuffLoad
         {

@@ -29,7 +29,8 @@ class CWindowGc;
 // reports EEventStateChanged to the observer.
 // Signed in (SetSignedInL), the panel holds only "Signed in as <username>"
 // (the username bold) in the subtitle's font, with no button; My account
-// starts with "My ratings", "My devices" and "Change password" and ends with "Sign out". Row 0 then doesn't exist: SetHighlighted(ERowSignIn)
+// starts with "My ratings", "My devices" and "Change password" and ends
+// with "Sign out". Row 0 then doesn't exist: SetHighlighted(ERowSignIn)
 // highlights the first list row instead, and Up from there leaves the page.
 // Non-window-owning: lives inside the parent control's window.
 class CWunderlandAccountPage : public CCoeControl, public MWunderlandPage,
@@ -45,7 +46,7 @@ public:
         ERowSeeAllStuff, // the My stuff page
         ERowMyRatings,   // signed in only; the first row of My account
         ERowMyDevices,   // signed in only
-        ERowChangePassword,   // signed in only
+        ERowChangePassword, // signed in only
         ERowSettings,
         ERowTerms,
         ERowPrivacyPolicy,
