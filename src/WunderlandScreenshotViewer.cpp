@@ -15,7 +15,7 @@ namespace
     const TInt KSwipe = 40;            // sideways movement that turns a touch into a swipe
     const TInt KFontPercent = 90;      // of the secondary font
 
-    _LIT(KLoadingText, "Loading...");
+    using WunderlandDraw::KLoadingText;
     _LIT(KCounterFormat, "%d / %d");
 
     const TRgb KBackColor()    { return KRgbBlack; }

@@ -31,7 +31,6 @@ namespace
     _LIT(KSeeAll, "See all");
     _LIT(KOneUpdate, "1 update");
     _LIT(KUpdates, "%d updates");
-    _LIT(KStuffLoading, "Loading...");
     _LIT(KStuffFailed, "Loading failed. Select to retry");
     _LIT(KStuffEmpty, "No store apps installed");
     const TInt KStuffGranularity = 3;
@@ -121,7 +120,7 @@ void CWunderlandAccountPage::SetRowsL()
         }
     else
         {
-        const TDesC* status = &KStuffLoading();
+        const TDesC* status = &WunderlandDraw::KLoadingText();
         if (iStuffStatus == EStuffFailed)
             {
             status = &KStuffFailed();

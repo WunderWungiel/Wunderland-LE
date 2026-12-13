@@ -29,8 +29,8 @@ namespace
     const TRgb KRowBorderColor()     { return TRgb(0xC4, 0xC9, 0xCE); }
     const TRgb KLabelColor()         { return TRgb(0x3A, 0x3D, 0x40); }
     const TRgb KValueColor()         { return TRgb(0x80, 0x84, 0x8A); }
-    const TRgb KHiTopColor()         { return TRgb(0x6C, 0x71, 0x78); }
-    const TRgb KHiBottomColor()      { return TRgb(0x3E, 0x42, 0x48); }
+    const TRgb KHiTopColor()         { return WunderlandDraw::MenuHighlightTop(); }
+    const TRgb KHiBottomColor()      { return WunderlandDraw::MenuHighlightBottom(); }
     const TRgb KHiBorderColor()      { return TRgb(0x33, 0x36, 0x3A); }
     const TRgb KHiLabelColor()       { return KRgbWhite; }
     const TRgb KHiValueColor()       { return TRgb(0xDD, 0xDF, 0xE2); }

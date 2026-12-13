@@ -24,7 +24,7 @@ namespace
     _LIT(KDescriptionTitle, "Description");
 
     const TRgb KBoxColor()          { return KRgbWhite; }
-    const TRgb KBorderColor()       { return TRgb(0xD4, 0xD4, 0xD4); }
+    const TRgb KBorderColor()       { return WunderlandDraw::BorderColor(); }
     const TRgb KTitleColor()        { return TRgb(0x5A, 0x5A, 0x5A); }   // the list's title
     const TRgb KTextColor()         { return TRgb(0x50, 0x50, 0x50); }   // the item page's description
     const TRgb KTrackColor()        { return TRgb(0xDC, 0xDC, 0xDC); }

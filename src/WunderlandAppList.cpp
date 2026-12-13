@@ -38,18 +38,18 @@ namespace
     // the user gets to it.
     const TInt KPrefetchRows = 3;
 
-    _LIT(KLoadingText, "Loading...");
-    _LIT(KLoadFailedText, "Loading failed. Press down or tap to retry");
+    using WunderlandDraw::KLoadingText;
+    using WunderlandDraw::KLoadFailedText;
     _LIT(KEmptyText, "No items");
 
     const TRgb KBackgroundColor()   { return WunderlandDraw::PageColor(); }   // around the box
     const TRgb KBoxColor()          { return KRgbWhite; }
-    const TRgb KBorderColor()       { return TRgb(0xD4, 0xD4, 0xD4); }
+    const TRgb KBorderColor()       { return WunderlandDraw::BorderColor(); }
     const TRgb KSeparatorColor()    { return TRgb(0xE6, 0xE6, 0xE6); }   // between rows
     const TRgb KTitleColor()        { return TRgb(0x5A, 0x5A, 0x5A); }
     // Highlight: dark grey gradient
-    const TRgb KHiTopColor()        { return TRgb(0x96, 0x96, 0x96); }
-    const TRgb KHiBottomColor()     { return TRgb(0x5E, 0x5E, 0x5E); }
+    const TRgb KHiTopColor()        { return WunderlandDraw::ListHighlightTop(); }
+    const TRgb KHiBottomColor()     { return WunderlandDraw::ListHighlightBottom(); }
     const TRgb KNameColor()         { return KRgbBlack; }
     const TRgb KSubtitleColor()     { return TRgb(0x80, 0x80, 0x80); }
     const TRgb KHiNameColor()       { return KRgbWhite; }

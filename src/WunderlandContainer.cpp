@@ -50,8 +50,8 @@ namespace
     const TInt KMaxItemHistory = 20;        // item pages Back can return to
     const TInt KItemTitleGranularity = 4;
 
-    _LIT(KLoadingText, "Loading...");
-    _LIT(KLoadFailedText, "Loading failed. Press down or tap to retry");
+    using WunderlandDraw::KLoadingText;
+    using WunderlandDraw::KLoadFailedText;
     _LIT(KNoContentTypes, "No content types");
     _LIT(KNoCategories, "No categories");
 

@@ -114,6 +114,31 @@ TRgb WunderlandDraw::PageColor()
     return TRgb(0xEF, 0xEF, 0xEF);
     }
 
+TRgb WunderlandDraw::BorderColor()
+    {
+    return TRgb(0xD4, 0xD4, 0xD4);
+    }
+
+TRgb WunderlandDraw::ListHighlightTop()
+    {
+    return TRgb(0x96, 0x96, 0x96);
+    }
+
+TRgb WunderlandDraw::ListHighlightBottom()
+    {
+    return TRgb(0x5E, 0x5E, 0x5E);
+    }
+
+TRgb WunderlandDraw::MenuHighlightTop()
+    {
+    return TRgb(0x6C, 0x71, 0x78);
+    }
+
+TRgb WunderlandDraw::MenuHighlightBottom()
+    {
+    return TRgb(0x3E, 0x42, 0x48);
+    }
+
 TRgb WunderlandDraw::Blend(const TRgb& aFrom, const TRgb& aTo, TInt aNum, TInt aDen)
     {
     if (aDen <= 0)

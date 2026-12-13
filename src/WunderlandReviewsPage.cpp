@@ -34,15 +34,15 @@ namespace
     const TInt KStarY[KStarPoints] = { -1000, -309, -309, 118, 809, 382, 809, 118, -309, -309 };
 
     _LIT(KPageTitle, "Reviews of ");
-    _LIT(KReviewsCount, "Reviews (%d)");
+    using WunderlandDraw::KReviewsCount;
     _LIT(KBy, "By ");
-    _LIT(KLoading, "Loading...");
+    using WunderlandDraw::KLoadingText;
     _LIT(KFailed, "Press Down or tap to retry");
     _LIT(KEmpty, "No written reviews");
     _LIT(KReviewText, "Public review (optional)");
     _LIT(KSubmit, "Submit");
 
-    const TRgb KBorderColor(0xD4, 0xD4, 0xD4);
+    const TRgb KBorderColor(WunderlandDraw::BorderColor());
     const TRgb KSeparatorColor(0xE6, 0xE6, 0xE6);
     const TRgb KHeadingColor(0x5A, 0x5A, 0x5A);
     const TRgb KTextColor(0x50, 0x50, 0x50);
@@ -705,7 +705,7 @@ void CWunderlandReviewsPage::Draw(const TRect& /*aRect*/) const
 
     if (FooterHeight() > 0)
         {
-        const TDesC& text = iLoadState == EDone ? KEmpty() : (iLoadState == EFailed ? KFailed() : KLoading());
+        const TDesC& text = iLoadState == EDone ? KEmpty() : (iLoadState == EFailed ? KFailed() : KLoadingText());
         WunderlandDraw::DrawStatusText(gc, TRect(box.iTl.iX + Px(KPad), rowsTop + iReviewsHeight,
                                                 box.iBr.iX - Px(KPad), box.iBr.iY - 1), text);
         }

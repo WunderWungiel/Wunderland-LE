@@ -78,8 +78,8 @@ namespace
     const TRgb KButtonBottomColor()  { return TRgb(0xF7, 0xF8, 0xF9); }   // still lighter than the page
     const TRgb KButtonBorderColor()  { return TRgb(0xC4, 0xC9, 0xCE); }
     const TRgb KButtonTextColor()    { return TRgb(0x3A, 0x3D, 0x40); }
-    const TRgb KHiTopColor()         { return TRgb(0x6C, 0x71, 0x78); }
-    const TRgb KHiBottomColor()      { return TRgb(0x3E, 0x42, 0x48); }
+    const TRgb KHiTopColor()         { return WunderlandDraw::MenuHighlightTop(); }
+    const TRgb KHiBottomColor()      { return WunderlandDraw::MenuHighlightBottom(); }
     const TRgb KHiBorderColor()      { return TRgb(0x33, 0x36, 0x3A); }
     const TRgb KHiTextColor()        { return KRgbWhite; }
     // Fields: white with a grey border; the search field's accent frame when edited

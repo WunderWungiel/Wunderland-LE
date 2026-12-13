@@ -45,8 +45,8 @@ namespace
     const TInt KInfoPercent = 78;      // of the secondary font: size, version (as the list's subtitles)
     const TInt KMaxDrawnText = 80;
 
-    _LIT(KLoadingText, "Loading...");
-    _LIT(KLoadFailedText, "Loading failed. Press down or tap to retry");
+    using WunderlandDraw::KLoadingText;
+    using WunderlandDraw::KLoadFailedText;
     _LIT(KNotInstalled, "Not installed");
     _LIT(KInstalled, "Installed");
     _LIT(KUpdateAvailable, "Update available");
@@ -59,7 +59,7 @@ namespace
     _LIT(KInstalling, "Installing");
     _LIT(KCancel, "Cancel");
     _LIT(KMore, ">>");
-    _LIT(KReviewsCount, "Reviews (%d)");
+    using WunderlandDraw::KReviewsCount;
     _LIT(KRelatedTitle, "Related items");
     _LIT(KByFormat, "By %S");
     _LIT(KCategoryFormat, "%S > %S");
@@ -69,15 +69,15 @@ namespace
     _LIT(KMegaFormat, "%d.%d MB");
 
     const TRgb KBoxColor()          { return KRgbWhite; }
-    const TRgb KBorderColor()       { return TRgb(0xD4, 0xD4, 0xD4); }
+    const TRgb KBorderColor()       { return WunderlandDraw::BorderColor(); }
     const TRgb KSeparatorColor()    { return TRgb(0xE6, 0xE6, 0xE6); }
     const TRgb KTextColor()         { return KRgbBlack; }
     const TRgb KGreyColor()         { return TRgb(0x80, 0x80, 0x80); }
     const TRgb KDescColor()         { return TRgb(0x50, 0x50, 0x50); }
     const TRgb KPlaceholderColor()  { return TRgb(0xDC, 0xDC, 0xDC); }
     // Highlighted description: the list's highlight
-    const TRgb KHiTopColor()        { return TRgb(0x96, 0x96, 0x96); }
-    const TRgb KHiBottomColor()     { return TRgb(0x5E, 0x5E, 0x5E); }
+    const TRgb KHiTopColor()        { return WunderlandDraw::ListHighlightTop(); }
+    const TRgb KHiBottomColor()     { return WunderlandDraw::ListHighlightBottom(); }
     const TRgb KHiTextColor()       { return KRgbWhite; }
     // The install box's button: blue, like the search bar's Go; darker with a white frame when focused
     const TRgb KButtonTopColor()      { return TRgb(0x4A, 0x97, 0xF0); }

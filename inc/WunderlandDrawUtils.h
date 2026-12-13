@@ -38,6 +38,19 @@ namespace WunderlandDraw
     // Background of every page (Home, Categories, item, search, sign-in):
     // light grey, so white boxes and rows stand out on it.
     TRgb PageColor();
+    // Outline of the white boxes (entry lists, item page, description, reviews)
+    TRgb BorderColor();
+    // Highlighted row of an entry list or the item page: dark grey gradient
+    TRgb ListHighlightTop();
+    TRgb ListHighlightBottom();
+    // Highlighted row of the Categories-style lists and forms: blue-grey gradient
+    TRgb MenuHighlightTop();
+    TRgb MenuHighlightBottom();
+
+    // Status rows and texts shared by the pages
+    _LIT(KLoadingText, "Loading...");
+    _LIT(KLoadFailedText, "Loading failed. Press down or tap to retry");
+    _LIT(KReviewsCount, "Reviews (%d)");
 
     // Linear blend: aNum/aDen of the way from aFrom to aTo.
     TRgb Blend(const TRgb& aFrom, const TRgb& aTo, TInt aNum, TInt aDen);
