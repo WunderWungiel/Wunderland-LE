@@ -4,6 +4,7 @@
 #include "WunderlandApplication.h"
 #include "WunderlandInstalled.h"
 #include "WunderlandMyStuff.h"
+#include "WunderlandPrivateFile.h"
 
 namespace
     {
@@ -13,24 +14,12 @@ namespace
 
     // The kept list: always C:, like the account and settings files
     _LIT(KFileName, "mystuff.dat");
-    _LIT(KTempSuffix, ".tmp");
     const TUint8 KFileVersion = 1;
     // Limits for reading a damaged file
     const TInt KMaxEntries = 4096;
     const TInt KMaxPlatformLength = 32;
     const TInt KMaxTextLength = 256;
     const TInt KMaxUrlLength = 1024;
-
-    void FilePathL(RFs& aFs, TDes& aPath)
-        {
-        TFileName privatePath;
-        User::LeaveIfError(aFs.PrivatePath(privatePath));   // from the root
-        aPath.Zero();
-        aPath.Append('C');
-        aPath.Append(':');
-        aPath.Append(privatePath);
-        aPath.Append(KFileName);
-        }
 
     // Through a TDesC&: operator<< picks the descriptor externalizer only
     // for the base class
@@ -266,7 +255,7 @@ TBool CWunderlandMyStuff::Load(RFs& aFs, const TDesC& aPlatform)
 void CWunderlandMyStuff::ReadL(RFs& aFs, const TDesC& aPlatform)
     {
     TFileName path;
-    FilePathL(aFs, path);
+    WunderlandPrivateFile::PathL(aFs, KFileName, path);
     RFileReadStream stream;
     User::LeaveIfError(stream.Open(aFs, path, EFileRead | EFileShareReadersOnly));
     CleanupClosePushL(stream);
@@ -311,25 +300,11 @@ void CWunderlandMyStuff::ReadL(RFs& aFs, const TDesC& aPlatform)
 // Written to a temporary file first, so a failure never leaves half a file
 void CWunderlandMyStuff::SaveL(RFs& aFs, const TDesC& aPlatform) const
     {
-    TInt err = aFs.CreatePrivatePath(EDriveC);
-    if (err != KErrNone && err != KErrAlreadyExists)
-        {
-        User::Leave(err);
-        }
     TFileName path;
-    FilePathL(aFs, path);
-    TFileName temp(path);
-    temp.Append(KTempSuffix);
-    TRAP(err, WriteFileL(aFs, temp, aPlatform, Entries()));
-    if (err == KErrNone)
-        {
-        err = aFs.Replace(temp, path);
-        }
-    if (err != KErrNone)
-        {
-        aFs.Delete(temp);
-        User::Leave(err);
-        }
+    TFileName temp;
+    WunderlandPrivateFile::PrepareSaveL(aFs, KFileName, path, temp);
+    TRAPD(err, WriteFileL(aFs, temp, aPlatform, Entries()));
+    WunderlandPrivateFile::CommitSaveL(aFs, path, temp, err);
     }
 
 RPointerArray<CWunderlandMyStuff::CEntry>& CWunderlandMyStuff::Pending()

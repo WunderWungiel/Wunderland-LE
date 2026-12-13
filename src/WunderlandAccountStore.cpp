@@ -1,6 +1,7 @@
 #include <f32file.h>
 #include <s32file.h>
 #include "WunderlandAccountStore.h"
+#include "WunderlandPrivateFile.h"
 
 namespace
     {
@@ -13,13 +14,7 @@ namespace
     // installed.
     void FilePathL(RFs& aFs, TDes& aPath, TChar aDrive = 'C')
         {
-        TFileName privatePath;
-        User::LeaveIfError(aFs.PrivatePath(privatePath));   // from the root
-        aPath.Zero();
-        aPath.Append(aDrive);
-        aPath.Append(':');
-        aPath.Append(privatePath);
-        aPath.Append(KFileName);
+        WunderlandPrivateFile::PathL(aFs, KFileName, aPath, aDrive);
         }
 
     // Earlier versions kept the file on the drive the app is installed on.
@@ -98,26 +93,11 @@ TInt WunderlandAccountStore::Load(RFs& aFs, TDes& aToken, TDes& aUsername)
 // Written to a temporary file first, so a failure never leaves half a file.
 void WunderlandAccountStore::SaveL(RFs& aFs, const TDesC& aToken, const TDesC& aUsername)
     {
-    _LIT(KTempSuffix, ".tmp");
     TFileName path;
-    FilePathL(aFs, path);
-    TFileName temp(path);
-    temp.Append(KTempSuffix);
-    TInt err = aFs.MkDirAll(temp);
-    if (err != KErrNone && err != KErrAlreadyExists)
-        {
-        User::Leave(err);
-        }
-    TRAP(err, WriteL(aFs, temp, aToken, aUsername));
-    if (err == KErrNone)
-        {
-        err = aFs.Replace(temp, path);
-        }
-    if (err != KErrNone)
-        {
-        aFs.Delete(temp);
-        User::Leave(err);
-        }
+    TFileName temp;
+    WunderlandPrivateFile::PrepareSaveL(aFs, KFileName, path, temp);
+    TRAPD(err, WriteL(aFs, temp, aToken, aUsername));
+    WunderlandPrivateFile::CommitSaveL(aFs, path, temp, err);
     }
 
 void WunderlandAccountStore::Forget(RFs& aFs)

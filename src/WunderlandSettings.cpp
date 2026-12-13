@@ -2,12 +2,12 @@
 #include <s32file.h>
 #include "WunderlandDrives.h"
 #include "WunderlandPlatform.h"
+#include "WunderlandPrivateFile.h"
 #include "WunderlandSettings.h"
 
 namespace
     {
     _LIT(KFileName, "settings.dat");
-    _LIT(KTempSuffix, ".tmp");
     // 1: the install drive. 2: then the platform (an int8). 3: then the
     // list sort (an int8).
     const TUint8 KFileVersion1 = 1;
@@ -20,17 +20,6 @@ namespace
         TInt iPlatform;
         TInt iListSort;
         };
-
-    void FilePathL(RFs& aFs, TDes& aPath)
-        {
-        TFileName privatePath;
-        User::LeaveIfError(aFs.PrivatePath(privatePath));   // from the root
-        aPath.Zero();
-        aPath.Append('C');
-        aPath.Append(':');
-        aPath.Append(privatePath);
-        aPath.Append(KFileName);
-        }
 
     TBool ValidDrive(TUint aDrive)
         {
@@ -50,7 +39,7 @@ namespace
     void ReadL(RFs& aFs, TValues& aValues)
         {
         TFileName path;
-        FilePathL(aFs, path);
+        WunderlandPrivateFile::PathL(aFs, KFileName, path);
         RFileReadStream stream;
         User::LeaveIfError(stream.Open(aFs, path, EFileRead | EFileShareReadersOnly));
         CleanupClosePushL(stream);
@@ -116,25 +105,11 @@ namespace
     // Written to a temporary file first, so a failure never leaves half a file.
     void WriteL(RFs& aFs, const TValues& aValues)
         {
-        TInt err = aFs.CreatePrivatePath(EDriveC);
-        if (err != KErrNone && err != KErrAlreadyExists)
-            {
-            User::Leave(err);
-            }
         TFileName path;
-        FilePathL(aFs, path);
-        TFileName temp(path);
-        temp.Append(KTempSuffix);
-        TRAP(err, WriteStreamL(aFs, temp, aValues));
-        if (err == KErrNone)
-            {
-            err = aFs.Replace(temp, path);
-            }
-        if (err != KErrNone)
-            {
-            aFs.Delete(temp);
-            User::Leave(err);
-            }
+        TFileName temp;
+        WunderlandPrivateFile::PrepareSaveL(aFs, KFileName, path, temp);
+        TRAPD(err, WriteStreamL(aFs, temp, aValues));
+        WunderlandPrivateFile::CommitSaveL(aFs, path, temp, err);
         }
     }
 
