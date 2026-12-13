@@ -479,9 +479,14 @@ void CWunderlandReviewsPage::HandlePointerEventL(const TPointerEvent& aEvent)
             iPressedRow = EList;
             if (inBody && ComposerRow(EStars).Contains(pos))
                 {
-                iPressedRow = EStars;
+                // Beside the stars only highlights the row; a drag from
+                // there scrolls the page (it would pick 1 or 5 stars)
                 SetHighlighted(EStars);
-                ChooseStars(StarAt(pos.iX));
+                if (StarStrip().Contains(pos))
+                    {
+                    iPressedRow = EStars;
+                    ChooseStars(StarAt(pos.iX));
+                    }
                 }
             else if (inBody && ComposerRow(EText).Contains(pos))
                 {
