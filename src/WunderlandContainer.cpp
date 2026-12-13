@@ -2419,9 +2419,9 @@ void CWunderlandContainer::ShowRevokeFailedL(TInt aError, const CWunderlandApiRe
 // Loaded in the background once Home's first page is in (or when the
 // Account tab is opened first); the list kept from the last run shows until
 // then. The registry is read a few packages per step of a CIdle, so keys,
-// redraws and the network go first; the batches go through the shared
-// client after the item page's requests (StartNextRequest). A reload asked
-// for while one runs follows it.
+// redraws and the network go first; the batches take the shared client
+// last (after list pages, categories and icons) unless My stuff is showing
+// (StartNextRequest). A reload asked for while one runs follows it.
 
 void CWunderlandContainer::LoadMyStuff()
     {

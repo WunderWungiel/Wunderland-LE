@@ -5,7 +5,7 @@
 
 class RFs;
 
-// The store's platforms this app can filter by (GET /platforms). The store
+// The store's platforms this app can filter by (its platform ids). The store
 // tags an item with every platform it runs on (none: all platforms), and
 // matches exactly, so a phone sends only its own platform.
 namespace WunderlandPlatform

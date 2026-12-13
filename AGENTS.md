@@ -63,8 +63,8 @@ with typed views in `inc/WunderlandApiTypes.h`.
   like the screenshot viewer: the item's name as header, a "Description" heading, a white box; line
   breaks kept; Up/Down or a drag scroll it, Back returns). OK or a tap on the reviews row opens
   `CWunderlandReviewsPage`, with five stars, an optional multiline public review field and a
-  Submit button above the paginated published reviews. Left/Right, 1-5 or a tap/drag chooses
-  stars. Signed in, `GET /content/{id}/rating` fills in the user's stars and review text.
+  Submit button above the paginated published reviews. Left/Right, 1-5 or a tap/drag on the
+  stars chooses them (beside them only highlights the row). Signed in, `GET /content/{id}/rating` fills in the user's stars and review text.
   Submit sends `PUT /content/{id}/rating` (`StartRateL`, as `POST` + `X-HTTP-Method-Override`)
   under a wait note. Text goes in `review_text` only when edited. Clearing it keeps the stars.
   The page stays open, updates the average and reloads the published reviews from page one.
