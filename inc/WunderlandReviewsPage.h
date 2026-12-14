@@ -75,6 +75,7 @@ private:
     CEikEdwin* iEditor;
     HBufC* iOriginalText;
     RWunderlandFont iTextFont;
+    RWunderlandFont iButtonFont;   // iTextFont in bold: the Submit label
     TRow iRow;
     TRow iPressedRow;
     TInt iStars;

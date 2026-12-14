@@ -140,6 +140,7 @@ CWunderlandReviewsPage* CWunderlandReviewsPage::NewL(const CCoeControl& aParent,
     CleanupStack::PushL(self);
     self->SetContainerWindowL(aParent);
     self->iTextFont.Update(EAknLogicalFontSecondaryFont, KTextPercent, EFalse);
+    self->iButtonFont.Update(EAknLogicalFontSecondaryFont, KTextPercent, ETrue);
     self->iEditor = new (ELeave) CEikEdwin;
     self->iEditor->SetContainerWindowL(*self);
     self->iEditor->ConstructL(CEikEdwin::ENoAutoSelection, 0, KMaxEditorLength, 2);
@@ -160,6 +161,7 @@ CWunderlandReviewsPage::~CWunderlandReviewsPage()
     delete iOriginalText;
     delete iEditor;
     iTextFont.Close();
+    iButtonFont.Close();
     }
 
 void CWunderlandReviewsPage::ActivateL()
@@ -655,6 +657,7 @@ void CWunderlandReviewsPage::SetScroll(TInt aScrollY)
 void CWunderlandReviewsPage::SizeChanged()
     {
     iTextFont.Update(EAknLogicalFontSecondaryFont, KTextPercent, EFalse);
+    iButtonFont.Update(EAknLogicalFontSecondaryFont, KTextPercent, ETrue);
     const TInt width = TextWidth();
     const CFont* font = iTextFont.Font();
     TInt height = 0;
@@ -760,11 +763,12 @@ void CWunderlandReviewsPage::DrawComposer(CWindowGc& aGc) const
     const TRect button(ComposerRow(ESubmit));
     WunderlandDraw::FillGradient(aGc, button, iRow == ESubmit ? KFocusColor : KButtonTop,
                                 iRow == ESubmit ? KButtonFocused : KFocusColor);
-    aGc.UseFont(font);
+    const CFont* buttonFont = iButtonFont.Font();   // bold, like the other pages' buttons
+    aGc.UseFont(buttonFont);
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KRgbWhite);
-    const TInt baseline = WunderlandDraw::CentredBaseline(*font, button.Height());
+    const TInt baseline = WunderlandDraw::CentredBaseline(*buttonFont, button.Height());
     aGc.DrawText(KSubmit, button, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
     }
