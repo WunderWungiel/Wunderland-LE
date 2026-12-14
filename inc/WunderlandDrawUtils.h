@@ -47,6 +47,14 @@ namespace WunderlandDraw
     TRgb MenuHighlightTop();
     TRgb MenuHighlightBottom();
 
+    // The Categories-style row (Categories, content type page, Settings,
+    // the forms' buttons): a 1px border round a white gradient, or round the
+    // blue-grey highlight; corners rounded to aRadius pixels (0: square).
+    void DrawMenuRow(CWindowGc& aGc, const TRect& aRect, TBool aHighlighted, TInt aRadius);
+    // Text on such a row: dark grey, white on the highlight.
+    TRgb MenuRowTextColor(TBool aHighlighted);
+    _LIT(KChevron, "\x00BB");   // » on the right of a row that opens a page
+
     // Status rows and texts shared by the pages
     _LIT(KLoadingText, "Loading...");
     _LIT(KLoadFailedText, "Loading failed. Press down or tap to retry");

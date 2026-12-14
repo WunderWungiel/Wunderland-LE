@@ -13,7 +13,8 @@
 #include "WunderlandLE_0xE4F76EAD.rsg"
 #include "WunderlandFormPage.h"
 
-using WunderlandDraw::FillRoundGradient;
+using WunderlandDraw::DrawMenuRow;
+using WunderlandDraw::MenuRowTextColor;
 using WunderlandDraw::Px;
 
 namespace
@@ -73,15 +74,6 @@ namespace
     const TRgb KHeadingColor()       { return TRgb(0x20, 0x20, 0x20); }
     const TRgb KInfoColor()          { return TRgb(0x50, 0x50, 0x50); }
     const TRgb KLabelColor()         { return TRgb(0x50, 0x50, 0x50); }
-    // The button: the Categories rows' grey, dark grey when highlighted
-    const TRgb KButtonTopColor()     { return KRgbWhite; }
-    const TRgb KButtonBottomColor()  { return TRgb(0xF7, 0xF8, 0xF9); }   // still lighter than the page
-    const TRgb KButtonBorderColor()  { return TRgb(0xC4, 0xC9, 0xCE); }
-    const TRgb KButtonTextColor()    { return TRgb(0x3A, 0x3D, 0x40); }
-    const TRgb KHiTopColor()         { return WunderlandDraw::MenuHighlightTop(); }
-    const TRgb KHiBottomColor()      { return WunderlandDraw::MenuHighlightBottom(); }
-    const TRgb KHiBorderColor()      { return TRgb(0x33, 0x36, 0x3A); }
-    const TRgb KHiTextColor()        { return KRgbWhite; }
     // Fields: white with a grey border; the search field's accent frame when edited
     const TRgb KFieldColor()         { return KRgbWhite; }
     const TRgb KFieldBorderColor()   { return TRgb(0xB4, 0xB8, 0xBE); }
@@ -1000,14 +992,7 @@ void CWunderlandFormPage::DrawLines(CWindowGc& aGc, const TItem& aItem) const
 void CWunderlandFormPage::DrawButton(CWindowGc& aGc, const TItem& aItem, TBool aHighlighted) const
     {
     const TRect button(ItemRect(aItem));
-    const TRgb border(aHighlighted ? KHiBorderColor() : KButtonBorderColor());
-    FillRoundGradient(aGc, button, border, border, KCornerRadius);
-    TRect inner(button);
-    inner.Shrink(1, 1);
-    FillRoundGradient(aGc, inner,
-                      aHighlighted ? KHiTopColor() : KButtonTopColor(),
-                      aHighlighted ? KHiBottomColor() : KButtonBottomColor(),
-                      KCornerRadius - 1);
+    DrawMenuRow(aGc, button, aHighlighted, KCornerRadius);
 
     const CFont* font = ButtonFont();
     TBuf<KMaxDrawnText> text(aItem.iText.Left(KMaxDrawnText));
@@ -1015,7 +1000,7 @@ void CWunderlandFormPage::DrawButton(CWindowGc& aGc, const TItem& aItem, TBool a
     aGc.UseFont(font);
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
-    aGc.SetPenColor(aHighlighted ? KHiTextColor() : KButtonTextColor());
+    aGc.SetPenColor(MenuRowTextColor(aHighlighted));
     const TInt baseline = WunderlandDraw::CentredBaseline(*font, button.Height());
     aGc.DrawText(text, button, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();

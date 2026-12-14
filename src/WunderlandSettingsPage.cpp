@@ -4,7 +4,8 @@
 #include "WunderlandDrawUtils.h"
 #include "WunderlandSettingsPage.h"
 
-using WunderlandDraw::FillRoundGradient;
+using WunderlandDraw::DrawMenuRow;
+using WunderlandDraw::MenuRowTextColor;
 using WunderlandDraw::Px;
 
 namespace
@@ -23,16 +24,8 @@ namespace
     _LIT(KInstallTo, "Install to");
     _LIT(KPlatform, "Show apps for");
 
-    // Rows: the same look as on the Categories page
-    const TRgb KRowTopColor()        { return KRgbWhite; }
-    const TRgb KRowBottomColor()     { return TRgb(0xF7, 0xF8, 0xF9); }
-    const TRgb KRowBorderColor()     { return TRgb(0xC4, 0xC9, 0xCE); }
-    const TRgb KLabelColor()         { return TRgb(0x3A, 0x3D, 0x40); }
+    // Rows: WunderlandDraw::DrawMenuRow, the label in its text colour; the value grey
     const TRgb KValueColor()         { return TRgb(0x80, 0x84, 0x8A); }
-    const TRgb KHiTopColor()         { return WunderlandDraw::MenuHighlightTop(); }
-    const TRgb KHiBottomColor()      { return WunderlandDraw::MenuHighlightBottom(); }
-    const TRgb KHiBorderColor()      { return TRgb(0x33, 0x36, 0x3A); }
-    const TRgb KHiLabelColor()       { return KRgbWhite; }
     const TRgb KHiValueColor()       { return TRgb(0xDD, 0xDF, 0xE2); }
     }
 
@@ -210,15 +203,7 @@ void CWunderlandSettingsPage::DrawRow(CWindowGc& aGc, TInt aIndex) const
     const TRect row(RowRect(aIndex));
     const TBool highlighted = (aIndex == iHighlighted);
 
-    // 1px border: the outer shape in the border colour, the gradient inside it
-    const TRgb border(highlighted ? KHiBorderColor() : KRowBorderColor());
-    FillRoundGradient(aGc, row, border, border, KCornerRadius);
-    TRect inner(row);
-    inner.Shrink(1, 1);
-    FillRoundGradient(aGc, inner,
-                      highlighted ? KHiTopColor() : KRowTopColor(),
-                      highlighted ? KHiBottomColor() : KRowBottomColor(),
-                      KCornerRadius - 1);
+    DrawMenuRow(aGc, row, highlighted, KCornerRadius);
 
     const TDesC* value = iValues[aIndex];
     const TDesC* label = (aIndex == ERowPlatform) ? &KPlatform() : &KInstallTo();
@@ -241,7 +226,7 @@ void CWunderlandSettingsPage::DrawRow(CWindowGc& aGc, TInt aIndex) const
     TBuf<KMaxDrawnText> text(label->Left(KMaxDrawnText));
     AknTextUtils::ClipToFit(text, *labelFont, textWidth);
     aGc.UseFont(labelFont);
-    aGc.SetPenColor(highlighted ? KHiLabelColor() : KLabelColor());
+    aGc.SetPenColor(MenuRowTextColor(highlighted));
     aGc.DrawText(text, TPoint(textLeft, top + labelFont->AscentInPixels()));
     aGc.DiscardFont();
 

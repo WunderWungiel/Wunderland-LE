@@ -139,6 +139,24 @@ TRgb WunderlandDraw::MenuHighlightBottom()
     return TRgb(0x3E, 0x42, 0x48);
     }
 
+void WunderlandDraw::DrawMenuRow(CWindowGc& aGc, const TRect& aRect, TBool aHighlighted, TInt aRadius)
+    {
+    // 1px border: the outer shape in the border colour, the gradient inside it
+    const TRgb border(aHighlighted ? TRgb(0x33, 0x36, 0x3A) : TRgb(0xC4, 0xC9, 0xCE));
+    FillRoundGradient(aGc, aRect, border, border, aRadius);
+    TRect inner(aRect);
+    inner.Shrink(1, 1);
+    FillRoundGradient(aGc, inner,
+                      aHighlighted ? MenuHighlightTop() : KRgbWhite,
+                      aHighlighted ? MenuHighlightBottom() : TRgb(0xF7, 0xF8, 0xF9),   // still lighter than the page
+                      aRadius > 0 ? aRadius - 1 : 0);
+    }
+
+TRgb WunderlandDraw::MenuRowTextColor(TBool aHighlighted)
+    {
+    return aHighlighted ? KRgbWhite : TRgb(0x3A, 0x3D, 0x40);
+    }
+
 TRgb WunderlandDraw::Blend(const TRgb& aFrom, const TRgb& aTo, TInt aNum, TInt aDen)
     {
     if (aDen <= 0)

@@ -5,7 +5,9 @@
 #include "WunderlandCategoryList.h"
 #include "WunderlandDrawUtils.h"
 
-using WunderlandDraw::FillRoundGradient;
+using WunderlandDraw::DrawMenuRow;
+using WunderlandDraw::KChevron;
+using WunderlandDraw::MenuRowTextColor;
 using WunderlandDraw::Px;
 
 namespace
@@ -30,19 +32,10 @@ namespace
     const TInt KDotSize = 10;          // the chosen row's dot
 
     _LIT(KHeading, "Categories");
-    _LIT(KChevron, "\x00BB");          // »
 
     const TRgb KBackgroundColor()    { return WunderlandDraw::PageColor(); }
     const TRgb KHeadingColor()       { return TRgb(0x6A, 0x6E, 0x73); }
-    const TRgb KRowTopColor()        { return KRgbWhite; }
-    const TRgb KRowBottomColor()     { return TRgb(0xF7, 0xF8, 0xF9); }   // still lighter than the page
-    const TRgb KRowBorderColor()     { return TRgb(0xC4, 0xC9, 0xCE); }
-    const TRgb KRowTextColor()       { return TRgb(0x3A, 0x3D, 0x40); }
-    // Highlight: the focused tab's dark grey gradient
-    const TRgb KHiTopColor()         { return WunderlandDraw::MenuHighlightTop(); }
-    const TRgb KHiBottomColor()      { return WunderlandDraw::MenuHighlightBottom(); }
-    const TRgb KHiBorderColor()      { return TRgb(0x33, 0x36, 0x3A); }
-    const TRgb KHiTextColor()        { return KRgbWhite; }
+    // The rows: WunderlandDraw::DrawMenuRow, with these for the detail
     const TRgb KDetailColor()        { return TRgb(0x80, 0x84, 0x8A); }
     const TRgb KHiDetailColor()      { return TRgb(0xDD, 0xDF, 0xE2); }
     const TRgb KAccentColor()        { return TRgb(0x1E, 0x6E, 0xD2); }   // the buttons' blue
@@ -587,21 +580,13 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
     {
     const TBool highlighted = (aIndex == iHighlighted);
 
-    // 1px border: the outer shape in the border colour, the gradient inside it
-    const TRgb border(highlighted ? KHiBorderColor() : KRowBorderColor());
-    FillRoundGradient(aGc, aRow, border, border, KCornerRadius);
-    TRect inner(aRow);
-    inner.Shrink(1, 1);
-    FillRoundGradient(aGc, inner,
-                      highlighted ? KHiTopColor() : KRowTopColor(),
-                      highlighted ? KHiBottomColor() : KRowBottomColor(),
-                      KCornerRadius - 1);
+    DrawMenuRow(aGc, aRow, highlighted, KCornerRadius);
 
     const CFont* font = RowFont();
     aGc.UseFont(font);
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
-    aGc.SetPenColor(highlighted ? KHiTextColor() : KRowTextColor());
+    aGc.SetPenColor(MenuRowTextColor(highlighted));
     const TInt baseline = aRow.iTl.iY
         + WunderlandDraw::CentredBaseline(*font, aRow.Height());
 
@@ -616,8 +601,8 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
             {
             const TInt dotTop = aRow.iTl.iY + (aRow.Height() - dot) / 2;
             aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-            aGc.SetBrushColor(highlighted ? KHiTextColor() : KRowTextColor());
-            aGc.SetPenColor(highlighted ? KHiTextColor() : KRowTextColor());
+            aGc.SetBrushColor(MenuRowTextColor(highlighted));
+            aGc.SetPenColor(MenuRowTextColor(highlighted));
             aGc.DrawEllipse(TRect(TPoint(rightX, dotTop), TSize(dot, dot)));
             aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
             }
@@ -654,7 +639,7 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
         aGc.DrawText(detail, TPoint(rightX, baseline));
         aGc.DiscardFont();
         aGc.UseFont(font);
-        aGc.SetPenColor(highlighted ? KHiTextColor() : KRowTextColor());
+        aGc.SetPenColor(MenuRowTextColor(highlighted));
         }
 
     const TInt textLeft = aRow.iTl.iX + Px(KRowTextPad);

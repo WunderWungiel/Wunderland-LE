@@ -5,7 +5,9 @@
 #include "WunderlandContentTypePage.h"
 #include "WunderlandDrawUtils.h"
 
-using WunderlandDraw::FillRoundGradient;
+using WunderlandDraw::DrawMenuRow;
+using WunderlandDraw::KChevron;
+using WunderlandDraw::MenuRowTextColor;
 using WunderlandDraw::Px;
 
 namespace
@@ -24,18 +26,8 @@ namespace
     const TInt KMaxDrawnText = 64;
 
     _LIT(KSeeAll, "See all ");
-    _LIT(KChevron, "\x00BB");          // »
 
     const TRgb KBackgroundColor()    { return WunderlandDraw::PageColor(); }
-    // Rows: the same look as on the Categories page
-    const TRgb KRowTopColor()        { return KRgbWhite; }
-    const TRgb KRowBottomColor()     { return TRgb(0xF7, 0xF8, 0xF9); }   // still lighter than the page
-    const TRgb KRowBorderColor()     { return TRgb(0xC4, 0xC9, 0xCE); }
-    const TRgb KRowTextColor()       { return TRgb(0x3A, 0x3D, 0x40); }
-    const TRgb KHiTopColor()         { return WunderlandDraw::MenuHighlightTop(); }
-    const TRgb KHiBottomColor()      { return WunderlandDraw::MenuHighlightBottom(); }
-    const TRgb KHiBorderColor()      { return TRgb(0x33, 0x36, 0x3A); }
-    const TRgb KHiTextColor()        { return KRgbWhite; }
     const TRgb KTrackColor()         { return TRgb(0xE8, 0xE8, 0xE8); }
     const TRgb KThumbColor()         { return TRgb(0x8A, 0x8A, 0x8A); }
     }
@@ -417,21 +409,13 @@ void CWunderlandContentTypePage::DrawRow(CWindowGc& aGc, TInt aIndex, const TRec
     {
     const TBool highlighted = (aIndex == iHighlighted);
 
-    // 1px border: the outer shape in the border colour, the gradient inside it
-    const TRgb border(highlighted ? KHiBorderColor() : KRowBorderColor());
-    FillRoundGradient(aGc, aRow, border, border, aRadius);
-    TRect inner(aRow);
-    inner.Shrink(1, 1);
-    FillRoundGradient(aGc, inner,
-                      highlighted ? KHiTopColor() : KRowTopColor(),
-                      highlighted ? KHiBottomColor() : KRowBottomColor(),
-                      aRadius > 0 ? aRadius - 1 : 0);
+    DrawMenuRow(aGc, aRow, highlighted, aRadius);   // the Categories rows' look
 
     const CFont* font = RowFont();
     aGc.UseFont(font);
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
-    aGc.SetPenColor(highlighted ? KHiTextColor() : KRowTextColor());
+    aGc.SetPenColor(MenuRowTextColor(highlighted));
     const TInt baseline = aRow.iTl.iY
         + WunderlandDraw::CentredBaseline(*font, aRow.Height());
 
