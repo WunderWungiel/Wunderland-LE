@@ -8,8 +8,11 @@
 #include "WunderlandDrawUtils.h"
 #include "WunderlandSearchBar.h"
 
+using WunderlandDraw::Px;
+
 namespace
     {
+    // Pixel sizes for a 360 px short screen side; used through Px() (not KFocusFrame).
     const TInt KHeaderMargin = 9;   // around the field and button, inside the bar
     const TInt KFieldGap = 8;       // between the field and the button
     const TInt KFieldVPad = 5;      // text to the field's top/bottom edge
@@ -120,7 +123,7 @@ void CWunderlandSearchBar::UpdateEditorFontL()
 
 TInt CWunderlandSearchBar::PreferredHeight() const
     {
-    return FieldHeight() + 2 * KHeaderMargin;
+    return FieldHeight() + 2 * Px(KHeaderMargin);
     }
 
 CWunderlandSearchBar::TFocus CWunderlandSearchBar::FocusSpot() const
@@ -204,35 +207,35 @@ TInt CWunderlandSearchBar::FieldHeight() const
         {
         textH = buttonH;
         }
-    return (textH + 2 * KFieldVPad) * 13 / 10;   // roomier than a plain text line
+    return (textH + 2 * Px(KFieldVPad)) * 13 / 10;   // roomier than a plain text line
     }
 
 TRect CWunderlandSearchBar::GoRect() const
     {
     const TRect rect(Rect());
     const TInt h = FieldHeight();
-    TInt w = ButtonFont()->TextWidthInPixels(KGo) + 2 * KButtonHPad;
+    TInt w = ButtonFont()->TextWidthInPixels(KGo) + 2 * Px(KButtonHPad);
     if (w < h)
         {
         w = h;
         }
     w = w * 9 / 10;   // a bit narrower than that
-    const TInt right = rect.iBr.iX - KHeaderMargin;
-    const TInt top = rect.iTl.iY + KHeaderMargin;
+    const TInt right = rect.iBr.iX - Px(KHeaderMargin);
+    const TInt top = rect.iTl.iY + Px(KHeaderMargin);
     return TRect(right - w, top, right, top + h);
     }
 
 TRect CWunderlandSearchBar::FieldRect() const
     {
     const TRect go(GoRect());
-    return TRect(Rect().iTl.iX + KHeaderMargin, go.iTl.iY, go.iTl.iX - KFieldGap, go.iBr.iY);
+    return TRect(Rect().iTl.iX + Px(KHeaderMargin), go.iTl.iY, go.iTl.iX - Px(KFieldGap), go.iBr.iY);
     }
 
 // Inside the field's padding and focus frame, one text line high, centred.
 TRect CWunderlandSearchBar::EditorRect() const
     {
     const TRect field(FieldRect());
-    const TInt left = field.iTl.iX + KFieldHPad;
+    const TInt left = field.iTl.iX + Px(KFieldHPad);
     const TInt right = field.iBr.iX - KFocusFrame - 1;
     TInt h = FieldFont()->HeightInPixels() + FieldFont()->DescentInPixels();
     const TInt maxH = field.Height() - 2 * KFocusFrame;
@@ -407,7 +410,7 @@ void CWunderlandSearchBar::Draw(const TRect& /*aRect*/) const
 void CWunderlandSearchBar::DrawField(CWindowGc& aGc) const
     {
     const TRect field(FieldRect());
-    if (field.Width() <= 2 * KFieldHPad)
+    if (field.Width() <= 2 * Px(KFieldHPad))
         {
         return;
         }
@@ -437,14 +440,14 @@ void CWunderlandSearchBar::DrawField(CWindowGc& aGc) const
         }
     const CFont* font = FieldFont();
     TBuf<32> text(KPlaceholder);
-    AknTextUtils::ClipToFit(text, *font, field.Width() - 2 * KFieldHPad);
+    AknTextUtils::ClipToFit(text, *font, field.Width() - 2 * Px(KFieldHPad));
     aGc.UseFont(font);
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KPlaceholderColor());
     // Where the editor's own text will be, not CentredBaseline(): no jump when it opens
     const TInt baseline = (field.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
-    aGc.DrawText(text, field, baseline, CGraphicsContext::ELeft, KFieldHPad);
+    aGc.DrawText(text, field, baseline, CGraphicsContext::ELeft, Px(KFieldHPad));
     aGc.DiscardFont();
     }
 
