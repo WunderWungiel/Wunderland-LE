@@ -764,7 +764,7 @@ void CWunderlandReviewsPage::DrawComposer(CWindowGc& aGc) const
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KRgbWhite);
-    const TInt baseline = (button.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+    const TInt baseline = WunderlandDraw::CentredBaseline(*font, button.Height());
     aGc.DrawText(KSubmit, button, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
     }
@@ -782,7 +782,7 @@ void CWunderlandReviewsPage::DrawHeading(CWindowGc& aGc, const TRect& aContent, 
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KHeadingColor);
-    aGc.DrawText(text, TPoint(left, top + (height - font->HeightInPixels()) / 2 + font->AscentInPixels()));
+    aGc.DrawText(text, TPoint(left, top + WunderlandDraw::CentredBaseline(*font, height)));   // level with the stars
     aGc.DiscardFont();
     const TInt starX = left + font->TextWidthInPixels(text) + Px(KStarsGap);
     if (starX + stars.StarsWidth() <= aContent.iBr.iX - Px(KMargin))
@@ -810,8 +810,7 @@ void CWunderlandReviewsPage::DrawReview(CWindowGc& aGc, const CReview& aReview, 
         {
         TBuf<128> author(aReview.iAuthor->Left(128));
         AknTextUtils::ClipToFit(author, *font, authorWidth);
-        aGc.DrawText(author, TPoint(authorLeft, top + (authorH - font->HeightInPixels()) / 2
-                                                + font->AscentInPixels()));
+        aGc.DrawText(author, TPoint(authorLeft, top + WunderlandDraw::CentredBaseline(*font, authorH)));
         }
     TInt y = top + AuthorHeight();
     aGc.SetPenColor(KDateColor);

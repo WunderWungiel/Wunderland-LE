@@ -1016,7 +1016,7 @@ void CWunderlandFormPage::DrawButton(CWindowGc& aGc, const TItem& aItem, TBool a
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(aHighlighted ? KHiTextColor() : KButtonTextColor());
-    const TInt baseline = (button.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+    const TInt baseline = WunderlandDraw::CentredBaseline(*font, button.Height());
     aGc.DrawText(text, button, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
     }

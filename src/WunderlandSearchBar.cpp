@@ -442,6 +442,7 @@ void CWunderlandSearchBar::DrawField(CWindowGc& aGc) const
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KPlaceholderColor());
+    // Where the editor's own text will be, not CentredBaseline(): no jump when it opens
     const TInt baseline = (field.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
     aGc.DrawText(text, field, baseline, CGraphicsContext::ELeft, KFieldHPad);
     aGc.DiscardFont();
@@ -470,7 +471,7 @@ void CWunderlandSearchBar::DrawGoButton(CWindowGc& aGc) const
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KButtonTextColor());
-    const TInt baseline = (go.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+    const TInt baseline = WunderlandDraw::CentredBaseline(*font, go.Height());
     aGc.DrawText(KGo, go, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
     }

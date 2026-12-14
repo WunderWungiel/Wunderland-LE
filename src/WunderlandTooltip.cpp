@@ -1,6 +1,7 @@
 #include <aknutils.h>
 #include <gdi.h>
 #include <w32std.h>
+#include "WunderlandDrawUtils.h"
 #include "WunderlandTooltip.h"
 
 namespace
@@ -70,7 +71,7 @@ void CWunderlandTooltip::Draw(const TRect& /*aRect*/) const
     gc.SetBrushStyle(CGraphicsContext::ENullBrush);   // DrawText(box) must not clear
     gc.SetPenStyle(CGraphicsContext::ESolidPen);
     gc.SetPenColor(KTextColor());
-    const TInt baseline = (rect.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+    const TInt baseline = WunderlandDraw::CentredBaseline(*font, rect.Height());
     gc.DrawText(*iText, rect, baseline, CGraphicsContext::ECenter);
     gc.DiscardFont();
     }

@@ -603,7 +603,7 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(highlighted ? KHiTextColor() : KRowTextColor());
     const TInt baseline = aRow.iTl.iY
-        + (aRow.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+        + WunderlandDraw::CentredBaseline(*font, aRow.Height());
 
     // On the right: "»", or in a choice list the chosen row's dot (the
     // space is kept on the other rows, so the details line up)

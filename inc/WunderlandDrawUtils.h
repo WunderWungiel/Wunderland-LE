@@ -80,6 +80,13 @@ namespace WunderlandDraw
     TInt PageHeaderHeight();
     void DrawPageHeader(CWindowGc& aGc, const TRect& aRect, const TDesC& aTitle);
 
+    // Baseline, from the top of a box aHeight high, that centres aFont's
+    // capitals in it: what the eye takes for the middle of a one-line label.
+    // Descenders hang below, as on any button label. S60 fonts keep room for
+    // accents above the capitals, so centring ascent + descent puts the text
+    // low. A font without a capital height falls back to that.
+    TInt CentredBaseline(const CFont& aFont, TInt aHeight);
+
     // Grey status text ("Loading...", "Loading failed...") centred in aRect
     // in the secondary font, clipped with "..." when it doesn't fit.
     void DrawStatusText(CWindowGc& aGc, const TRect& aRect, const TDesC& aText);

@@ -263,9 +263,21 @@ void WunderlandDraw::DrawPageHeader(CWindowGc& aGc, const TRect& aRect, const TD
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KHeaderTextColor());
+    // Centred in the gradient, above the bottom line
     aGc.DrawText(text, TPoint(aRect.iTl.iX + HeaderTextInset(),
-                              aRect.iTl.iY + HeaderVPad(*font) + font->AscentInPixels()));
+                              aRect.iTl.iY + CentredBaseline(*font, aRect.Height() - 1)));
     aGc.DiscardFont();
+    }
+
+TInt WunderlandDraw::CentredBaseline(const CFont& aFont, TInt aHeight)
+    {
+    const TInt ascent = aFont.AscentInPixels();
+    const TInt capital = aFont.FontCapitalAscent();
+    if (capital <= 0 || capital > ascent)
+        {
+        return (aHeight + ascent - aFont.DescentInPixels()) / 2;
+        }
+    return (aHeight + capital) / 2;
     }
 
 void WunderlandDraw::DrawStatusText(CWindowGc& aGc, const TRect& aRect, const TDesC& aText)
@@ -283,8 +295,7 @@ void WunderlandDraw::DrawStatusText(CWindowGc& aGc, const TRect& aRect, const TD
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(TRgb(0x80, 0x80, 0x80));   // the lists' "No items" grey
-    const TInt baseline = (aRect.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
-    aGc.DrawText(text, aRect, baseline, CGraphicsContext::ECenter);
+    aGc.DrawText(text, aRect, CentredBaseline(*font, aRect.Height()), CGraphicsContext::ECenter);
     aGc.DiscardFont();
     }
 

@@ -603,8 +603,7 @@ void CWunderlandAccountPage::DrawButton(CWindowGc& aGc, const TRect& aButton) co
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KButtonTextColor());
-    // Centre the capitals; descenders hang below, as on any button label
-    const TInt baseline = (aButton.Height() + font->FontCapitalAscent()) / 2;
-    aGc.DrawText(text, aButton, baseline, CGraphicsContext::ECenter);
+    aGc.DrawText(text, aButton, WunderlandDraw::CentredBaseline(*font, aButton.Height()),
+                 CGraphicsContext::ECenter);
     aGc.DiscardFont();
     }

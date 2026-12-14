@@ -189,7 +189,7 @@ void CWunderlandScreenshotViewer::Draw(const TRect& /*aRect*/) const
         gc.SetBrushStyle(CGraphicsContext::ENullBrush);
         gc.SetPenStyle(CGraphicsContext::ESolidPen);
         gc.SetPenColor(KCounterColor());
-        const TInt baseline = (bar.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+        const TInt baseline = WunderlandDraw::CentredBaseline(*font, bar.Height());
         gc.DrawText(counter, bar, baseline, CGraphicsContext::ECenter);
         gc.DiscardFont();
         }

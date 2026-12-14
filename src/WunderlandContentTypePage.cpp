@@ -433,7 +433,7 @@ void CWunderlandContentTypePage::DrawRow(CWindowGc& aGc, TInt aIndex, const TRec
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(highlighted ? KHiTextColor() : KRowTextColor());
     const TInt baseline = aRow.iTl.iY
-        + (aRow.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+        + WunderlandDraw::CentredBaseline(*font, aRow.Height());
 
     // "»" stuck to the right, the name in the space left of it
     const TInt chevronW = font->TextWidthInPixels(KChevron);

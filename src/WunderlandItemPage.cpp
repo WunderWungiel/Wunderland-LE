@@ -1440,7 +1440,7 @@ void CWunderlandItemPage::DrawState(CWindowGc& aGc, const TPoint& aOrigin) const
     else
         {
         // The button's text baseline (see DrawButton), less the ascent
-        const TInt baseline = (button.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+        const TInt baseline = WunderlandDraw::CentredBaseline(*font, button.Height());
         top = button.iTl.iY + baseline - font->AscentInPixels();
         width = button.iTl.iX - Px(KPad) - textLeft;
         }
@@ -1529,7 +1529,7 @@ void CWunderlandItemPage::DrawButton(CWindowGc& aGc, const TRect& aButton) const
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KButtonTextColor());
-    const TInt baseline = (aButton.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+    const TInt baseline = WunderlandDraw::CentredBaseline(*font, aButton.Height());
     aGc.DrawText(ButtonText(), aButton, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
     }

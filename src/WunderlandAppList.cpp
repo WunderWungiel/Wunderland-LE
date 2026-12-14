@@ -881,7 +881,7 @@ void CWunderlandAppList::DrawIcon(CWindowGc& aGc, TInt aIndex, const TRect& aRec
     aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     aGc.SetPenStyle(CGraphicsContext::ESolidPen);
     aGc.SetPenColor(KIconTextColor());
-    const TInt baseline = (aRect.Height() + font->AscentInPixels() - font->DescentInPixels()) / 2;
+    const TInt baseline = WunderlandDraw::CentredBaseline(*font, aRect.Height());
     aGc.DrawText(aItem.iName.Left(1), aRect, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
     }
