@@ -17,10 +17,6 @@ for S60 phones. The store itself lives in
 
 From Symbian 9.1 (S60 3rd Edition, before FP1) up to Belle FP2.
 
-## Install
-
-The app is an **unsigned** SIS, so the phone needs a patched installer that accepts it.
-
 ## Build
 
 You need Windows, the S60 3rd Edition (9.1) SDK, GCCE (CSL Arm Toolchain) and Perl. Keep the project
