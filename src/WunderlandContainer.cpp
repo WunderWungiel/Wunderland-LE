@@ -1647,7 +1647,7 @@ void CWunderlandContainer::OpenContentTypeL(TInt aType)
         {
         load = ETrue;
         }
-    SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_STOREMENU_BACK);
+    SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_BACK);
     iOverlay = EOverlayContentType;
     iOpenType = aType;
     HideTooltip();
@@ -1712,7 +1712,7 @@ void CWunderlandContainer::OpenContentListL(TInt aType, TInt aCategory, const TD
         }
     else
         {
-        SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_STOREMENU_BACK);
+        SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_BACK);
         HideTooltip();
         }
     iListType = aType;
@@ -1773,7 +1773,7 @@ void CWunderlandContainer::OpenSearchResultsL(const TDesC& aQuery)
     if (iOverlay != EOverlaySearchResults)
         {
         iSearchPage->SetHighlighted(-1);   // only one editor may have the focus
-        SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_STOREMENU_BACK);
+        SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_BACK);
         iOverlay = EOverlaySearchResults;
         HideTooltip();
         iResultsPage->MakeVisible(ETrue);
@@ -1907,7 +1907,7 @@ void CWunderlandContainer::OpenMyStuffL()
         {
         return;
         }
-    SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_STOREMENU_BACK);
+    SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_BACK);
     iOverlay = EOverlayMyStuff;
     HideTooltip();
     iMyStuffPage->MakeVisible(ETrue);
@@ -1941,7 +1941,7 @@ void CWunderlandContainer::OpenMyRatingsL()
         {
         return;
         }
-    SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_STOREMENU_BACK);
+    SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_BACK);
     iOverlay = EOverlayMyRatings;   // first: its page goes before the others
     HideTooltip();
     iMyRatingsStale = EFalse;
@@ -3766,7 +3766,7 @@ void CWunderlandContainer::OpenItemL(TInt aId, const TDesC& aTitle)
             default:   // a tab: Home, or the Account tab's My stuff
                 iItemReturn = EOverlayNone;
                 iItemReturnRow = Page().Highlighted();
-                SetSoftkeysL(R_WUNDERLAND_SOFTKEYS_STOREMENU_BACK);
+                SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_BACK);
                 HideTooltip();
                 break;
             }
@@ -4042,7 +4042,7 @@ void CWunderlandContainer::HandleItemButtonL(CWunderlandItemPage::TButton aButto
     }
 
 // The open item's download info and web page from GET /content/{id}, kept
-// for StartInstallL() and the Store menu: the response is gone by the time
+// for StartInstallL() and the Options menu: the response is gone by the time
 // the button is pressed.
 void CWunderlandContainer::KeepDownloadL(const TWunderlandContent& aItem)
     {
@@ -4081,7 +4081,7 @@ void CWunderlandContainer::KeepDownloadL(const TWunderlandContent& aItem)
 
 // Download or Update: the file of the open item, downloaded in the
 // background (its progress on the item page, see ShowDownload()), then
-// into the phone's installer; or, aSaveOnly (the Store menu's Download),
+// into the phone's installer; or, aSaveOnly (the Options menu's Download),
 // kept in download\ (C:\Data\download\, E:\download\). One at a time.
 void CWunderlandContainer::StartInstallL(TBool aSaveOnly)
     {
@@ -4270,7 +4270,7 @@ void CWunderlandContainer::HandleInstallDoneL()
         }
     }
 
-// The package the Store menu's "Uninstall" would remove: the open item's,
+// The package the Options menu's "Uninstall" would remove: the open item's,
 // if it's installed, or the highlighted My stuff row's. 0: none (or
 // Wunderland Store itself, which can't remove itself while it runs).
 static TUint32 UninstallUid(TInt aItemId, TInt aInstalledItem, TUint32 aItemUid,
@@ -4368,7 +4368,7 @@ void CWunderlandContainer::HandleItemScreenshotL(TInt aIndex)
     OpenScreenshotL(aIndex);
     }
 
-// Covers the item page; its softkeys ("Store menu" / "Back") stay. The
+// Covers the item page; its softkeys ("Options" / "Back") stay. The
 // screenshots load at screen size from here on, the shown one first.
 void CWunderlandContainer::OpenScreenshotL(TInt aIndex)
     {

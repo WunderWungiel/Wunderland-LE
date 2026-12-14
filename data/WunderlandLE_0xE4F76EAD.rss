@@ -44,16 +44,6 @@ RESOURCE MENU_PANE r_wunderland_menu
         };
     }
 
-// Content type page: the left softkey opens the same menu as "Options"
-RESOURCE CBA r_wunderland_softkeys_storemenu_back
-    {
-    buttons =
-        {
-        CBA_BUTTON { id = EAknSoftkeyOptions; txt = "Store menu"; },
-        CBA_BUTTON { id = EAknSoftkeyBack; txt = "Back"; }
-        };
-    }
-
 // Sign-in page: Sign in (POST /auth/token) / Cancel (closes it)
 RESOURCE CBA r_wunderland_softkeys_signin_cancel
     {

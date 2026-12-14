@@ -6,15 +6,15 @@
 // Command IDs shared by C++ and resources
 enum TWunderlandCommands
     {
-    EWunderlandCmdHome = 0x6001,   // Store menu: back to the Home tab
+    EWunderlandCmdHome = 0x6001,   // Options menu: back to the Home tab
     EWunderlandCmdSignIn,          // sign-in page's left softkey: POST /auth/token
     EWunderlandCmdSignUp,          // sign-up page's left softkey: POST /auth/register
-    EWunderlandCmdSaveItem,        // Store menu on an item page: its file into Downloads
-    EWunderlandCmdItemWebPage,    // Store menu on an item page: links.web in the browser
-    EWunderlandCmdSortBy,         // Store menu on an entry list or search results: the sort query
-    EWunderlandCmdDeleteRating,   // Store menu on the Reviews page: DELETE /content/{id}/rating
+    EWunderlandCmdSaveItem,        // Options menu on an item page: its file into Downloads
+    EWunderlandCmdItemWebPage,    // Options menu on an item page: links.web in the browser
+    EWunderlandCmdSortBy,         // Options menu on an entry list or search results: the sort query
+    EWunderlandCmdDeleteRating,   // Options menu on the Reviews page: DELETE /content/{id}/rating
     EWunderlandCmdChangePassword, // Change password page's left softkey: POST /me/password
-    EWunderlandCmdUninstall       // Store menu on an item page or My stuff: the installer's uninstall
+    EWunderlandCmdUninstall       // Options menu on an item page or My stuff: the installer's uninstall
     };
 
 // Dialog control IDs

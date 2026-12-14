@@ -41,7 +41,7 @@ class MWunderlandPage;
 // content types on Categories, the search bar on Search, a blank page on
 // Account (a sign-in panel and a My account list). While the tab bar has the
 // d-pad focus, a tooltip under the focused tab shows its name for a moment.
-// Full-screen pages cover the whole view (no tab bar), with "Store menu" /
+// Full-screen pages cover the whole view (no tab bar), with "Options" /
 // "Back" softkeys: a content type selected on Categories, the entries of one
 // of its categories (or all of them, "See all") opened from there, and the
 // search results after a search. Back returns to where they were opened
@@ -77,13 +77,13 @@ class MWunderlandPage;
 // batches of 100), loaded the first time the tab is shown and again after
 // an install or a new platform. It shows the first three updates (or, with
 // none, the first three apps); "See all" opens the My stuff page
-// full-screen (a CWunderlandContentListPage, "Store menu" / "Back"): all of
+// full-screen (a CWunderlandContentListPage, "Options" / "Back"): all of
 // them, updates first with a badge on the icon. A row opens its item page.
 // Signed in, the Account tab's My ratings row opens the My ratings page
-// full-screen (a CWunderlandContentListPage, "Store menu" / "Back"): the
+// full-screen (a CWunderlandContentListPage, "Options" / "Back"): the
 // items the user has rated (GET /me/ratings, page by page) with their own
 // stars, loaded again each time it opens and after a rating changes. A row
-// opens its item page; the Store menu's "Delete rating" deletes the
+// opens its item page; the Options menu's "Delete rating" deletes the
 // highlighted row's rating. Signing out closes it.
 // The Account tab's "Sign in or register" button (OK or a tap) opens the
 // sign-in page full-screen (a CWunderlandFormPage) with "Sign in" / "Cancel"
@@ -141,7 +141,7 @@ public:
     // The "Select" softkey: changes the highlighted setting (Settings page),
     // signs the highlighted device out or retries a failed load (My devices).
     void HandleSelectL();
-    // The Store menu's item commands, for the open item page: its file can
+    // The Options menu's item commands, for the open item page: its file can
     // be saved (it has one and no download runs), it has a web page.
     TBool CanSaveItem() const;
     TBool HasItemWebPage() const;
@@ -149,18 +149,18 @@ public:
     void SaveItemL();
     // Opens the open item's web page (links.web) in the browser.
     void OpenItemWebPageL();
-    // The Store menu's "Uninstall": over an installed item's page or the My
+    // The Options menu's "Uninstall": over an installed item's page or the My
     // stuff page's highlighted row, not Wunderland Store itself, while no
     // install or uninstall runs.
     TBool CanUninstall() const;
     // Opens the installer's uninstall (it asks the user) for that package.
     void UninstallL();
-    // The Store menu's "Sort by": over an entry list or the search results.
+    // The Options menu's "Sort by": over an entry list or the search results.
     TBool CanSortList() const;
     // Asks for the order of the entry lists and search results; a new one
     // is saved and the open list loads again from its first page.
     void SortListL();
-    // The Store menu's "Delete rating": the Reviews page of an item the
+    // The Options menu's "Delete rating": the Reviews page of an item the
     // signed-in user has rated (the server's rating, not stars picked but
     // not submitted), or My ratings with a row highlighted.
     TBool CanDeleteRating() const;
@@ -324,7 +324,7 @@ private:
     // The open item's file, for StartInstallL, and its web page
     void KeepDownloadL(const TWunderlandContent& aItem);
     // Downloads the open item's file, then installs it, or with aSaveOnly
-    // keeps it in download\ (C:\Data\download\, E:\download\) (the Store menu's Download)
+    // keeps it in download\ (C:\Data\download\, E:\download\) (the Options menu's Download)
     void StartInstallL(TBool aSaveOnly);
     void ShowDownload();                // iInstallItem's download on the item page, if it's open there
     void LoadUpdate();                  // POST /updates for the open item, when the client is idle

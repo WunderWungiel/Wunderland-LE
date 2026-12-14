@@ -11,7 +11,7 @@ class CFbsBitmap;
 class CWunderlandItemPage;
 
 // The screenshots of an item page, one at a time, on the whole view (over
-// the item page, with its "Store menu" / "Back" softkeys): the screenshot
+// the item page, with its "Options" / "Back" softkeys): the screenshot
 // fitted into the screen on black, "2 / 5" under it.
 // It's an MWunderlandIconTarget: row i is screenshot i, loaded at the size
 // that fills the screen (the owner adds the URLs to a loader of its own).

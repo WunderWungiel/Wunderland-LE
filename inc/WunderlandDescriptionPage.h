@@ -7,7 +7,7 @@
 #include "WunderlandDrawUtils.h"
 
 // An item's whole description, opened from the item page's ">>" (over the
-// item page, with its "Store menu" / "Back" softkeys): the page header with
+// item page, with its "Options" / "Back" softkeys): the page header with
 // the item's name (fixed), then, scrolling, the "Description" heading (as
 // the item page's "Related items") and a white box with the text. Line
 // breaks in the text are kept; a run of empty lines shows as one.

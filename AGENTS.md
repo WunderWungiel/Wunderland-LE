@@ -14,7 +14,7 @@ with typed views in `inc/WunderlandApiTypes.h`.
   (`GET /content?category=` / `?type=`, page by page, `CWunderlandContentListPage`) and the search
   results (`GET /content?q=`, page by page). All entry lists show icons (`icon_url`, PNG, fetched through
   `StartFileL` and decoded/scaled by `CWunderlandIconLoader`).
-- Sorting: over an entry list or the search results the Store menu has "Sort by" (only there), a
+- Sorting: over an entry list or the search results the Options menu has "Sort by" (only there), a
   list query (`R_WUNDERLAND_SORT_QUERY`, `CWunderlandContainer::SortListL`) of Recently updated
   (`sort=updated_at&order=desc`, the default), Newest (`created_at`, desc), Name A–Z (`title`, asc)
   and Top rated (`rating`, desc), the current one highlighted. One order for both kinds of list;
@@ -53,13 +53,13 @@ with typed views in `inc/WunderlandApiTypes.h`.
   (+WriteDeviceData, ReadUserData, WriteUserData, UserEnvironment). Likely cause, unproven: the
   packages' signatures expired (Nokia / Symbian Signed, 2016-2017) and a silent install can't accept
   that; a test with the phone's date set back would tell. Once it's over the file is deleted and the
-  install state is read again. The item page's Store menu adds Download (only with a file and no
+  install state is read again. The item page's Options menu adds Download (only with a file and no
   download running) and Web page (only with `links.web`). Download is the same download (drive, space
   check: the file's size, progress, Cancel) without the install: the finished file moves from
   `downloads\` to `download\` under the drive's user root (`C:\Data\download\`, from
   `PathInfo::PhoneMemoryRootPath`; `E:\download\` on other drives) (`RFs::Replace`, an older copy of the same name replaced) and a
   note says where. Web page opens `links.web` in the standalone browser like the legal pages.
-  Uninstall (Store menu, over an installed item's page or the My stuff page's highlighted row;
+  Uninstall (Options menu, over an installed item's page or the My stuff page's highlighted row;
   never Wunderland Store itself, and not while a download, install or uninstall runs) opens the
   installer's own uninstall (`CWunderlandUninstaller`: `SwiUI::RSWInstLauncher::Connect` /
   `Uninstall` with `x-epoc/x-sisx-app`, ordinals 14, 23, 25 of `lib/swinstcliu.def`; no capability):
@@ -76,7 +76,7 @@ with typed views in `inc/WunderlandApiTypes.h`.
   under a wait note. Text goes in `review_text` only when edited. Clearing it keeps the stars.
   The page stays open, updates the average and reloads the published reviews from page one.
   Signed out, Submit asks the user to sign in. With a saved rating of the user's (the server's,
-  not stars picked but not submitted) the Store menu has "Delete rating": a Yes/No query, then
+  not stars picked but not submitted) the Options menu has "Delete rating": a Yes/No query, then
   `DELETE /content/{id}/rating` (`StartDeleteRatingL`, as `POST` + `X-HTTP-Method-Override`) under
   a "Deleting" wait note; stars and field empty, the average updated, the published reviews
   reloaded, a "Rating deleted" note. Closing the page cancels it like the rating.
@@ -99,17 +99,17 @@ with typed views in `inc/WunderlandApiTypes.h`.
   "Other version" (`string` comparison), then the rest, by title. The tab shows the first three
   updates, or with none the first three apps (fewer if there are fewer), without "»", "Update" /
   "Other version" in blue on the right; then "See all" with "n updates", which opens the My stuff
-  page (a `CWunderlandContentListPage`, Store menu / Back): every app with its icon, an update's
+  page (a `CWunderlandContentListPage`, Options / Back): every app with its icon, an update's
   subtitle "Update: <version>" and a blue up-arrow badge on its icon. Before the first load ends,
   one status row instead ("Loading...", a failure that retries when opened, "No store apps
   installed"). Any app row opens its item page. Then "My account": My ratings, My devices and Change password
   (signed in only), Settings, Terms of use, Privacy policy, Copyright. My ratings opens a `CWunderlandContentListPage`
-  ("My ratings", Store menu / Back, its own icon loader and feed) of `GET /me/ratings`
+  ("My ratings", Options / Back, its own icon loader and feed) of `GET /me/ratings`
   (`StartMyRatingsL`, page by page, `TWunderlandMyRating`): each rated item's icon, title and the
   user's own stars, subtitle "Review hidden by a moderator", "With review" or the category; none:
   "You haven't rated anything yet". Loaded again from page one each time it opens. A row opens its
   item page; Back returns to the same row, reloaded first if a rating was submitted or deleted
-  meanwhile. The Store menu's "Delete rating" (with a row highlighted) deletes that row's rating
+  meanwhile. The Options menu's "Delete rating" (with a row highlighted) deletes that row's rating
   as on the Reviews page (query, "Deleting", "Rating deleted"); the list reloads with the highlight
   on the same index (the last row if fewer are left, none if empty). Signing out (or a
   `401 invalid_token`) closes it back to the Account tab and stops its loads; an item page opened
@@ -189,6 +189,10 @@ with typed views in `inc/WunderlandApiTypes.h`.
   `RApaLsSession::StartDocument("4 <url>", uid)`. The app stays open behind it. They come from
   the Account list and the sign-up page's links. They're never shown inside the app: the web
   copy is the current one.
+- Softkeys follow S60: Avkon's own sets wherever they fit, so the labels come translated. The tabs
+  are Options / Exit, a page with a menu Options / Back (`R_AVKON_SOFTKEYS_OPTIONS_BACK`), a page
+  whose left key does one thing Select / Back. Own labels only on forms with one action (Sign in,
+  Sign up, Change / Cancel).
 
 **Read `.claude/rules/symbian-cpp.md` and `docs/symbian-cpp-docs/AGENTS.md` before touching code.**
 
