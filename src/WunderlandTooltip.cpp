@@ -6,6 +6,7 @@
 
 namespace
     {
+    // Pixel sizes for a 360 px short screen side; used through Px().
     const TInt KHPad = 5;
     const TInt KVPad = 2;
 
@@ -53,8 +54,8 @@ const CFont* CWunderlandTooltip::Font() const
 TSize CWunderlandTooltip::PreferredSize() const
     {
     const CFont* font = Font();
-    return TSize(font->TextWidthInPixels(*iText) + 2 * KHPad,
-                 font->HeightInPixels() + font->DescentInPixels() + 2 * KVPad);
+    return TSize(font->TextWidthInPixels(*iText) + 2 * WunderlandDraw::Px(KHPad),
+                 font->HeightInPixels() + font->DescentInPixels() + 2 * WunderlandDraw::Px(KVPad));
     }
 
 void CWunderlandTooltip::Draw(const TRect& /*aRect*/) const
