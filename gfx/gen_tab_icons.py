@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Wunder Wungiel
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Usage: python gfx/gen_tab_icons.py gfx
 # Generates gfx/tab_*.svg. The phone's SVG-T engine mis-renders transforms on
 # shapes, strokes and compound (holed) paths, so every shape here is a simple

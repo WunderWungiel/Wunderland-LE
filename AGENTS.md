@@ -200,6 +200,8 @@ with typed views in `inc/WunderlandApiTypes.h`.
 - `sis/` — `WunderlandLE.pkg` (packaged unsigned)
 - `lib/` — `sisregistryclient.dso` (missing from the 9.1 SDK; build.bat copies it in)
 - `docs/symbian-cpp-docs/` — documentation submodule
+- `README.md`, `LICENSE` (GPL-3.0-or-later). A new source or build file starts with the two `SPDX-`
+  comment lines the others have.
 
 ## Build
 From an SDK command prompt (`EPOCROOT` set, project on the same drive as the SDK):

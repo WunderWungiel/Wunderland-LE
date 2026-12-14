@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Wunder Wungiel
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Builds the small rating stars (star_p_s / star_g_s, 9x8) used by the app list
 from the full-size web store stars (star_p / star_g, 14x13).
 

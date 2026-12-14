@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Wunder Wungiel
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include <aknlistquerydialog.h>
 #include <aknnotewrappers.h>
 #include <badesca.h>

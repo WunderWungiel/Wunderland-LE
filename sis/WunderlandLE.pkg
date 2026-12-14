@@ -1,3 +1,5 @@
+; SPDX-FileCopyrightText: 2026 Wunder Wungiel
+; SPDX-License-Identifier: GPL-3.0-or-later
 ; WunderlandLE.pkg - Wunderland Store native client
 ; Paths use Carbide.c++ variables $(EPOCROOT), $(PLATFORM), $(TARGET).
 ; build.bat substitutes them for command-line builds (e.g. \Symbian\9.1\S60_3rd_MR\, gcce, urel).

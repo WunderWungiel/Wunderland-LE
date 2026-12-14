@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Wunder Wungiel
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include <f32file.h>
 #include <s32file.h>
 #include "WunderlandAccountStore.h"

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Wunder Wungiel
+// SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef __WUNDERLANDSISREGISTRY_H__
 #define __WUNDERLANDSISREGISTRY_H__
 

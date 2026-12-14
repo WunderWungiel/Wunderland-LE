@@ -1,4 +1,6 @@
 @echo off
+:: SPDX-FileCopyrightText: 2026 Wunder Wungiel
+:: SPDX-License-Identifier: GPL-3.0-or-later
 :: build.bat - build WunderlandLE and package it as an unsigned .sis
 ::
 :: Usage (from an SDK command prompt, project on the same drive as the SDK):

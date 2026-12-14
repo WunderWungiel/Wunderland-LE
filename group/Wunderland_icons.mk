@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Wunder Wungiel
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Builds WunderlandLE_0xE4F76EAD.mif from ..\gfx\qgn_menu_wunderland.svg (app icon), and
 # WunderlandLE_0xE4F76EAD_tabs.mif + its .mbg header from the ..\gfx\tab_*.svg tab icons.
 # Recipe lines MUST start with a TAB character.

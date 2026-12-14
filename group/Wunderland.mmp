@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Wunder Wungiel
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Wunderland.mmp - Wunderland Store native client (S60 3rd/5th Edition GUI app)
 // UID3 0xE4F76EAD is in the unprotected test range (OK for unsigned packages).
 // It must match: _reg.rss, KUidWunderlandApp, the PKG header and any \private\ paths.

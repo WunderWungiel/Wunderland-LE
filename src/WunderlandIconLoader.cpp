@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Wunder Wungiel
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include <coemain.h>
 #include <fbs.h>
 #include <imageconversion.h>
