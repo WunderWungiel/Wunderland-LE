@@ -4,6 +4,7 @@
 #include <gdi.h>
 #include <w32std.h>
 #include "WunderlandAccountPage.h"
+#include "WunderlandMyStuff.h"
 
 using WunderlandDraw::FillGradient;
 using WunderlandDraw::Px;
@@ -33,9 +34,9 @@ namespace
     _LIT(KSeeAll, "See all");
     _LIT(KOneUpdate, "1 update");
     _LIT(KUpdates, "%d updates");
+    _LIT(KOtherVersion, "Other version");
     _LIT(KStuffFailed, "Loading failed. Select to retry");
     _LIT(KStuffEmpty, "No store apps installed");
-    const TInt KStuffGranularity = 3;
     const TInt KAccountRows = 4;   // Settings to Copyright
     _LIT(KAccountTitle, "My account");
     _LIT(KMyRatings, "My ratings");
@@ -82,8 +83,7 @@ void CWunderlandAccountPage::ConstructL(const CCoeControl& aParent)
     iTitleLines = new (ELeave) CArrayFixFlat<TPtrC>(KMaxTitleLines);
     iSubtitle = KSubtitle().AllocL();
     iSubtitleLines = new (ELeave) CArrayFixFlat<TPtrC>(KMaxSubtitleLines);
-    iStuffNames = new (ELeave) CDesCArrayFlat(KStuffGranularity);
-    iStuffDetails = new (ELeave) CDesCArrayFlat(KStuffGranularity);
+    iStuffNames = new (ELeave) CDesCArrayFlat(KStuffPreviewRows);
     UpdateFonts();
     iList = CWunderlandCategoryList::NewL(*this);
     iList->SetObserver(this);
@@ -101,12 +101,9 @@ void CWunderlandAccountPage::SetRowsL()
         {
         for (TInt i = 0; i < apps; ++i)
             {
-            const TPtrC detail(iStuffDetails->MdcaPoint(i));
-            TUint flags = CWunderlandCategoryList::ERowNoChevron;
-            if (detail.Length() > 0)
-                {
-                flags |= CWunderlandCategoryList::ERowAccentDetail;
-                }
+            const TUint flags = iStuffFlags[i];
+            const TDesC& detail = (flags & CWunderlandCategoryList::ERowAccentDetail)
+                ? KOtherVersion() : KNullDesC();
             iList->AppendL(iStuffNames->MdcaPoint(i), detail, flags);
             }
         TBuf<32> updates;
@@ -204,7 +201,6 @@ void CWunderlandAccountPage::SetRowsKeepingHighlightL()
 void CWunderlandAccountPage::SetStuffStatusL(TStuffStatus aStatus)
     {
     iStuffNames->Reset();
-    iStuffDetails->Reset();
     iStuffUpdates = 0;
     iStuffStatus = aStatus;
     SetRowsKeepingHighlightL();
@@ -216,26 +212,35 @@ CWunderlandAccountPage::TStuffStatus CWunderlandAccountPage::StuffStatus() const
     }
 
 // Copies first: a failure keeps what was shown
-void CWunderlandAccountPage::SetStuffL(const MDesCArray& aNames, const MDesCArray& aDetails,
-                                       TInt aUpdates)
+void CWunderlandAccountPage::SetStuffL(const CWunderlandMyStuff& aStuff)
     {
-    const TInt count = aNames.MdcaCount();
-    CDesCArrayFlat* names = new (ELeave) CDesCArrayFlat(KStuffGranularity);
+    const TInt updates = aStuff.UpdateCount();
+    const TInt count = Min(TInt(KStuffPreviewRows), updates > 0 ? updates : aStuff.Count());
+    CDesCArrayFlat* names = new (ELeave) CDesCArrayFlat(KStuffPreviewRows);
     CleanupStack::PushL(names);
-    CDesCArrayFlat* details = new (ELeave) CDesCArrayFlat(KStuffGranularity);
-    CleanupStack::PushL(details);
+    TUint flags[KStuffPreviewRows];
     for (TInt i = 0; i < count; ++i)
         {
-        names->AppendL(aNames.MdcaPoint(i));
-        details->AppendL(i < aDetails.MdcaCount() ? aDetails.MdcaPoint(i) : KNullDesC());
+        const CWunderlandMyStuff::CEntry& entry = aStuff.At(i);
+        names->AppendL(*entry.iTitle);
+        flags[i] = CWunderlandCategoryList::ERowNoChevron;
+        if (entry.iUpdate == CWunderlandMyStuff::EUpdateNewer)
+            {
+            flags[i] |= CWunderlandCategoryList::ERowUpdateBadge;
+            }
+        else if (entry.iUpdate == CWunderlandMyStuff::EUpdateDifferent)
+            {
+            flags[i] |= CWunderlandCategoryList::ERowAccentDetail;
+            }
         }
-    CleanupStack::Pop(details);
     CleanupStack::Pop(names);
     delete iStuffNames;
     iStuffNames = names;
-    delete iStuffDetails;
-    iStuffDetails = details;
-    iStuffUpdates = aUpdates;
+    for (TInt i = 0; i < count; ++i)
+        {
+        iStuffFlags[i] = flags[i];
+        }
+    iStuffUpdates = updates;
     SetRowsKeepingHighlightL();
     }
 
@@ -340,7 +345,6 @@ CWunderlandAccountPage::~CWunderlandAccountPage()
     delete iTitleLines;
     delete iTitle;
     delete iUsername;
-    delete iStuffDetails;
     delete iStuffNames;
     iTitleFont.Close();
     iSubtitleFont.Close();

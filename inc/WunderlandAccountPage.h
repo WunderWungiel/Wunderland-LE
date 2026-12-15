@@ -12,13 +12,14 @@
 
 class CFont;
 class CWindowGc;
+class CWunderlandMyStuff;
 
 // Account tab. On top, a dark grey panel: "You are not signed into
 // Wunderland", a line on what an account is for, and a blue "Sign in or
 // register" button. Under it a list in the Categories style in two sections:
 // "My stuff" and "My account" (Settings, Terms of use, Privacy policy,
 // Copyright). My stuff shows up to three installed store apps without "»"
-// (an update in blue on the right), then "See all" with the number of
+// (a blue badge for an update), then "See all" with the number of
 // updates, which opens the My stuff page; or, before they're known, one
 // status row ("Loading...", a failure, none installed) and no "See all".
 // The page is a CWunderlandCategoryList with the panel as its header, so it
@@ -70,10 +71,9 @@ public:
     // My stuff: the status row instead of apps and "See all"
     void SetStuffStatusL(TStuffStatus aStatus);
     TStuffStatus StuffStatus() const;   // meaningful only while no apps are shown
-    // My stuff: the apps (at least one) and, at the same index, their update
-    // text ("Update", or empty), then "See all" with aUpdates. The
-    // highlight stays on the same kind of row.
-    void SetStuffL(const MDesCArray& aNames, const MDesCArray& aDetails, TInt aUpdates);
+    // My stuff: up to three apps from the sorted list, then "See all".
+    // The highlight stays on the same kind of row.
+    void SetStuffL(const CWunderlandMyStuff& aStuff);
     // The kind of row at aIndex (as Highlighted() gives it); for ERowStuff,
     // aStuff is which app (0-2). ERowSignIn for an index out of range.
     TRow RowAt(TInt aIndex, TInt& aStuff) const;
@@ -136,8 +136,9 @@ private:
     RWunderlandFont iButtonFont;
     RWunderlandFont iUsernameFont;          // the subtitle's font, bold
     HBufC* iUsername;                       // owned; NULL: signed out
-    CDesCArrayFlat* iStuffNames;            // owned; empty: the status row
-    CDesCArrayFlat* iStuffDetails;          // owned; parallel to iStuffNames
+    enum { KStuffPreviewRows = 3 };
+    CDesCArrayFlat* iStuffNames;             // owned; empty: the status row
+    TUint iStuffFlags[KStuffPreviewRows];   // row flags, parallel to iStuffNames
     TInt iStuffUpdates;                     // for "See all"
     TStuffStatus iStuffStatus;
     HBufC* iTitle;                          // owned; writable copy for WrapToArrayL

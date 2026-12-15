@@ -2548,9 +2548,6 @@ void CWunderlandContainer::ShowMyStuffL()
     {
     _LIT(KUpdateTo, "Update: ");
     _LIT(KOtherVersion, "Other version: ");
-    _LIT(KUpdateDetail, "Update");
-    _LIT(KOtherDetail, "Other version");
-    const TInt KPreviewRows = 3;
     const TInt KSubtitleLength = 40;   // as the list keeps it
 
     CWunderlandAppList& list = iMyStuffPage->List();
@@ -2587,32 +2584,7 @@ void CWunderlandContainer::ShowMyStuffL()
         iAccountPage->SetStuffStatusL(CWunderlandAccountPage::EStuffEmpty);
         return;
         }
-    const TInt updates = iMyStuff->UpdateCount();
-    const TInt preview = Min(KPreviewRows, updates > 0 ? updates : count);
-    CDesCArrayFlat* names = new (ELeave) CDesCArrayFlat(KPreviewRows);
-    CleanupStack::PushL(names);
-    CDesCArrayFlat* details = new (ELeave) CDesCArrayFlat(KPreviewRows);
-    CleanupStack::PushL(details);
-    for (TInt i = 0; i < preview; ++i)
-        {
-        const CWunderlandMyStuff::CEntry& entry = iMyStuff->At(i);
-        names->AppendL(*entry.iTitle);
-        switch (entry.iUpdate)
-            {
-            case CWunderlandMyStuff::EUpdateNewer:
-                details->AppendL(KUpdateDetail);
-                break;
-            case CWunderlandMyStuff::EUpdateDifferent:
-                details->AppendL(KOtherDetail);
-                break;
-            default:
-                details->AppendL(KNullDesC);
-                break;
-            }
-        }
-    iAccountPage->SetStuffL(*names, *details, updates);
-    CleanupStack::PopAndDestroy(details);
-    CleanupStack::PopAndDestroy(names);
+    iAccountPage->SetStuffL(*iMyStuff);
     }
 
 // A drive that isn't in the phone now (a card taken out) is still shown by

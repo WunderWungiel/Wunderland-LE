@@ -32,6 +32,8 @@ namespace
     const TInt KMaxDrawnText = 64;
     const TInt KDetailGap = 10;        // between the name and its detail
     const TInt KDotSize = 10;          // the chosen row's dot
+    const TInt KUpdateBadgeSize = 20;
+    const TInt KUpdateBadgeInset = 6;
 
     _LIT(KHeading, "Categories");
 
@@ -44,6 +46,39 @@ namespace
     const TRgb KHiAccentColor()      { return TRgb(0xA8, 0xD0, 0xFF); }
     const TRgb KTrackColor()         { return TRgb(0xE8, 0xE8, 0xE8); }
     const TRgb KThumbColor()         { return TRgb(0x8A, 0x8A, 0x8A); }
+
+    void DrawUpdateBadge(CWindowGc& aGc, const TRect& aBadge, const TRgb& aColor)
+        {
+        const TInt left = aBadge.iTl.iX;
+        const TInt top = aBadge.iTl.iY;
+        const TInt right = aBadge.iBr.iX;
+        const TInt bottom = aBadge.iBr.iY;
+        const TInt stroke = Px(2);
+        const TInt corner = Px(1);
+        aGc.SetPenStyle(CGraphicsContext::ENullPen);
+        aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+        aGc.SetBrushColor(aColor);
+        aGc.DrawRect(TRect(left + corner, top, right - corner, top + stroke));
+        aGc.DrawRect(TRect(left + corner, bottom - stroke, right - corner, bottom));
+        aGc.DrawRect(TRect(left, top + corner, left + stroke, bottom - corner));
+        aGc.DrawRect(TRect(right - stroke, top + corner, right, bottom - corner));
+
+        // The diagonal arrow points into the frame from its upper-right corner.
+        const TPoint arrow[] =
+            {
+            TPoint(left + Px(12), top + stroke),
+            TPoint(right - stroke, top + stroke),
+            TPoint(right - stroke, top + Px(8)),
+            TPoint(left + Px(12), top + Px(13)),
+            TPoint(left + Px(15), top + Px(15)),
+            TPoint(left + Px(5), top + Px(15)),
+            TPoint(left + Px(5), top + Px(5)),
+            TPoint(left + Px(8), top + Px(8))
+            };
+        aGc.DrawPolygon(arrow, sizeof(arrow) / sizeof(arrow[0]));
+        aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
+        aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+        }
     }
 
 CWunderlandCategoryList* CWunderlandCategoryList::NewL(const CCoeControl& aParent)
@@ -592,7 +627,8 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
     const TInt baseline = aRow.iTl.iY
         + WunderlandDraw::CentredBaseline(*font, aRow.Height());
 
-    // On the right: "»", or in a choice list the chosen row's dot (the
+    const TUint flags = aIndex < iFlags.Count() ? iFlags[aIndex] : 0;
+    // On the right: an update badge, "»", or in a choice list the chosen row's dot (the
     // space is kept on the other rows, so the details line up)
     TInt rightX;
     if (iChoice)
@@ -609,7 +645,15 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
             aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
             }
         }
-    else if (aIndex < iFlags.Count() && (iFlags[aIndex] & ERowNoChevron))
+    else if (flags & ERowUpdateBadge)
+        {
+        const TInt size = Px(KUpdateBadgeSize);
+        const TInt inset = Px(KUpdateBadgeInset);
+        rightX = aRow.iBr.iX - inset - size;
+        const TRect badge(TPoint(rightX, aRow.iTl.iY + inset), TSize(size, size));
+        DrawUpdateBadge(aGc, badge, highlighted ? KHiAccentColor() : KAccentColor());
+        }
+    else if (flags & ERowNoChevron)
         {
         rightX = aRow.iBr.iX - Px(KRowTextPad) + Px(KDetailGap);   // the detail ends at the padding
         }
@@ -629,7 +673,7 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
         rightX -= Px(KDetailGap) + detailW;   // the detail's left edge
         aGc.DiscardFont();
         aGc.UseFont(detailFont);
-        const TBool accent = aIndex < iFlags.Count() && (iFlags[aIndex] & ERowAccentDetail);
+        const TBool accent = flags & ERowAccentDetail;
         if (accent)
             {
             aGc.SetPenColor(highlighted ? KHiAccentColor() : KAccentColor());

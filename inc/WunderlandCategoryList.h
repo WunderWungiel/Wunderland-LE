@@ -47,7 +47,8 @@ public:
     enum TRowFlag
         {
         ERowNoChevron = 0x01,     // no "»" on the right
-        ERowAccentDetail = 0x02   // the detail in blue, not grey
+        ERowAccentDetail = 0x02,  // the detail in blue, not grey
+        ERowUpdateBadge = 0x04    // a blue update arrow in the top-right corner
         };
 
     static CWunderlandCategoryList* NewL(const CCoeControl& aParent);
