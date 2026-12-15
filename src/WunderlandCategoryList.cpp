@@ -7,7 +7,9 @@
 #include "WunderlandCategoryList.h"
 #include "WunderlandDrawUtils.h"
 
+using WunderlandDraw::AccentColor;
 using WunderlandDraw::DrawMenuRow;
+using WunderlandDraw::HiAccentColor;
 using WunderlandDraw::KChevron;
 using WunderlandDraw::MenuRowTextColor;
 using WunderlandDraw::Px;
@@ -42,8 +44,6 @@ namespace
     // The rows: WunderlandDraw::DrawMenuRow, with these for the detail
     const TRgb KDetailColor()        { return TRgb(0x80, 0x84, 0x8A); }
     const TRgb KHiDetailColor()      { return TRgb(0xDD, 0xDF, 0xE2); }
-    const TRgb KAccentColor()        { return TRgb(0x1E, 0x6E, 0xD2); }   // the buttons' blue
-    const TRgb KHiAccentColor()      { return TRgb(0xA8, 0xD0, 0xFF); }
     const TRgb KTrackColor()         { return TRgb(0xE8, 0xE8, 0xE8); }
     const TRgb KThumbColor()         { return TRgb(0x8A, 0x8A, 0x8A); }
 
@@ -651,7 +651,7 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
         const TInt inset = Px(KUpdateBadgeInset);
         rightX = aRow.iBr.iX - inset - size;
         const TRect badge(TPoint(rightX, aRow.iTl.iY + inset), TSize(size, size));
-        DrawUpdateBadge(aGc, badge, highlighted ? KHiAccentColor() : KAccentColor());
+        DrawUpdateBadge(aGc, badge, highlighted ? HiAccentColor() : AccentColor());
         }
     else if (flags & ERowNoChevron)
         {
@@ -661,7 +661,9 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
         {
         const TInt chevronW = font->TextWidthInPixels(KChevron);
         rightX = aRow.iBr.iX - Px(KRowTextPad) - chevronW;
+        aGc.SetPenColor(highlighted ? HiAccentColor() : AccentColor());
         aGc.DrawText(KChevron, TPoint(rightX, baseline));
+        aGc.SetPenColor(MenuRowTextColor(highlighted));
         }
 
     // The detail left of that, whole; the name gets the space that's left
@@ -676,7 +678,7 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
         const TBool accent = flags & ERowAccentDetail;
         if (accent)
             {
-            aGc.SetPenColor(highlighted ? KHiAccentColor() : KAccentColor());
+            aGc.SetPenColor(highlighted ? HiAccentColor() : AccentColor());
             }
         else
             {

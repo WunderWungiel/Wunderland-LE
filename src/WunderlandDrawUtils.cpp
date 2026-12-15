@@ -159,6 +159,16 @@ TRgb WunderlandDraw::MenuRowTextColor(TBool aHighlighted)
     return aHighlighted ? KRgbWhite : TRgb(0x3A, 0x3D, 0x40);
     }
 
+TRgb WunderlandDraw::AccentColor()
+    {
+    return TRgb(0x1E, 0x6E, 0xD2);
+    }
+
+TRgb WunderlandDraw::HiAccentColor()
+    {
+    return TRgb(0xA8, 0xD0, 0xFF);
+    }
+
 TRgb WunderlandDraw::Blend(const TRgb& aFrom, const TRgb& aTo, TInt aNum, TInt aDen)
     {
     if (aDen <= 0)

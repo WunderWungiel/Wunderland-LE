@@ -10,8 +10,10 @@
 #include "WunderlandDrawUtils.h"
 #include "WunderlandItemPage.h"
 
+using WunderlandDraw::AccentColor;
 using WunderlandDraw::DrawImage;
 using WunderlandDraw::FillGradient;
+using WunderlandDraw::HiAccentColor;
 using WunderlandDraw::FitSize;
 using WunderlandDraw::Px;
 
@@ -1566,7 +1568,7 @@ void CWunderlandItemPage::DrawDescription(CWindowGc& aGc, const TRect& aSection)
         }
     // Bottom aligned with the last line
     const CFont* bold = BoldFont();
-    DrawTextLine(aGc, *bold, KMore, focused ? KHiTextColor() : KGreyColor(),
+    DrawTextLine(aGc, *bold, KMore, focused ? HiAccentColor() : AccentColor(),
                  TPoint(right - moreW, y + font->HeightInPixels() - bold->HeightInPixels()), moreW);
     }
 
@@ -1594,7 +1596,7 @@ void CWunderlandItemPage::DrawReviews(CWindowGc& aGc, const TRect& aSection) con
         {
         iList->DrawStars(aGc, iRating, TPoint(starX, centre - iList->StarsHeight() / 2));
         }
-    DrawTextLine(aGc, *bold, KMore, focused ? KHiTextColor() : KGreyColor(), TPoint(moreLeft, boldTop), moreW);
+    DrawTextLine(aGc, *bold, KMore, focused ? HiAccentColor() : AccentColor(), TPoint(moreLeft, boldTop), moreW);
     }
 
 // One row of slots, scrolled sideways by iShotScroll and clipped to the

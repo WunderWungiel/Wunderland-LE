@@ -7,7 +7,9 @@
 #include "WunderlandContentTypePage.h"
 #include "WunderlandDrawUtils.h"
 
+using WunderlandDraw::AccentColor;
 using WunderlandDraw::DrawMenuRow;
+using WunderlandDraw::HiAccentColor;
 using WunderlandDraw::KChevron;
 using WunderlandDraw::MenuRowTextColor;
 using WunderlandDraw::Px;
@@ -424,7 +426,9 @@ void CWunderlandContentTypePage::DrawRow(CWindowGc& aGc, TInt aIndex, const TRec
     // "»" stuck to the right, the name in the space left of it
     const TInt chevronW = font->TextWidthInPixels(KChevron);
     const TInt chevronX = aRow.iBr.iX - Px(KRowTextPad) - chevronW;
+    aGc.SetPenColor(highlighted ? HiAccentColor() : AccentColor());
     aGc.DrawText(KChevron, TPoint(chevronX, baseline));
+    aGc.SetPenColor(MenuRowTextColor(highlighted));
 
     const TInt textLeft = aRow.iTl.iX + Px(KRowTextPad);
     const TInt textWidth = chevronX - Px(KRowTextPad) - textLeft;

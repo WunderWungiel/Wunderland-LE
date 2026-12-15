@@ -55,6 +55,10 @@ namespace WunderlandDraw
     void DrawMenuRow(CWindowGc& aGc, const TRect& aRect, TBool aHighlighted, TInt aRadius);
     // Text on such a row: dark grey, white on the highlight.
     TRgb MenuRowTextColor(TBool aHighlighted);
+    // The store's accent blue for details, badges and the "»" / ">>" marks;
+    // the lighter one is for the dark highlighted rows.
+    TRgb AccentColor();
+    TRgb HiAccentColor();
     _LIT(KChevron, "\x00BB");   // » on the right of a row that opens a page
 
     // Status rows and texts shared by the pages
