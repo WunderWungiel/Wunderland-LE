@@ -5,6 +5,7 @@
 
 #include <aknappui.h>
 
+class CPeriodic;
 class CSendUi;
 class CWunderlandContainer;
 
@@ -16,6 +17,12 @@ public:
 private: // from CEikAppUi
     void HandleCommandL(TInt aCommand);
     void HandleResourceChangeL(TInt aType);
+    // A wunderland:// link that starts the app, as the command line's tail
+    TBool ProcessCommandParametersL(TApaCommand aCommand, TFileName& aDocumentName, const TDesC8& aTail);
+private: // from MCoeMessageObserver
+    // A wunderland:// link while the app runs
+    MCoeMessageObserver::TMessageResponse HandleMessageL(TUint32 aClientHandleOfTargetWindowGroup,
+                                                         TUid aMessageUid, const TDesC8& aMessageParameters);
 private: // from MEikMenuObserver
     void DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPane);
 private:
@@ -24,9 +31,16 @@ private:
     // The system's "Send" query, then the chosen service's editor with the
     // open item's name and web page.
     void SendItemL();
+    // Opens the link's item, now or once no menu, query or wait note is open.
+    // Does nothing if the link isn't valid.
+    void OpenLinkL(const TDesC8& aLink);
+    TBool OpenWaitingLinkL();   // EFalse: something is still open
+    static TInt LinkTimerCallBack(TAny* aSelf);
 private:
     CWunderlandContainer* iContainer;   // owned
     CSendUi* iSendUi;                   // owned; NULL until an item page's menu first opens
+    CPeriodic* iLinkTimer;              // owned; runs while a link waits
+    TInt iLinkedItem;                   // the waiting link's item; 0: none
     };
 
 #endif // __WUNDERLANDAPPUI_H__

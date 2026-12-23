@@ -205,6 +205,21 @@ with typed views in `inc/WunderlandApiTypes.h`.
   `RApaLsSession::StartDocument("4 <url>", uid)`. The app stays open behind it. They come from
   the Account list and the sign-up page's links. They're never shown inside the app: the web
   copy is the current one.
+- Links: `wunderland://item/<id>` (or `wunderland:item/<id>`; the scheme and `item` in any case, one
+  trailing `/` allowed, the id decimal, 1 to 2147483647; `WunderlandLink::ItemId`) opens that item;
+  any other `wunderland:` link only starts the app or brings it forward. The scheme handler is an ECom
+  plug-in in the same SIS (`WunderlandScheme.mmp`, `CWunderlandSchemeHandler`: interface `0x101F8534`,
+  DLL UID `0xE4F76EAE`, implementation `0xE4F76EAF`, `default_data` "wunderland"). The browser loads
+  it, so it has `ALL -TCB` to cover the browser's capabilities; `CSchemeHandler` is declared in our
+  header because the 9.1 SDK has none (don't change its members or their order). It hands the link
+  over: to a running app with `TApaTask::SendMessage` (UID 0, `HandleMessageL`), otherwise as the command
+  line's tail (`ProcessCommandParametersL`). While a menu, query or wait note is open the link waits
+  (`CWunderlandAppUi::iLinkTimer`, twice a second; a newer link replaces it).
+  `CWunderlandContainer::OpenLinkedItemL` opens the item over a tab, a list or another item, and Back
+  returns there; a full-screen screenshot, description or reviews close first; a content type
+  page, Settings, My devices or a form closes, and Back then goes to Home. The item page's header is
+  empty until the details arrive. Any web page can send a link: it may only open a page, never
+  download, install or change anything.
 - Softkeys follow S60: Avkon's own sets wherever they fit, so the labels come translated. The tabs
   are Options / Exit, a page with a menu Options / Back (`R_AVKON_SOFTKEYS_OPTIONS_BACK`), a page
   whose left key does one thing Select / Back. Own labels only on forms with one action (Sign in,
@@ -213,9 +228,10 @@ with typed views in `inc/WunderlandApiTypes.h`.
 **Read `.claude/rules/symbian-cpp.md` and `docs/symbian-cpp-docs/AGENTS.md` before touching code.**
 
 ## Layout
-- `group/` — `bld.inf`, `Wunderland.mmp`, `Wunderland_icons.mk` (SVG → MIF; 9.1 SDK mifconv has no `/X`)
+- `group/` — `bld.inf`, `Wunderland.mmp`, `WunderlandScheme.mmp` (the link plug-in), `Wunderland_icons.mk` (SVG → MIF; 9.1 SDK mifconv has no `/X`)
 - `inc/`, `src/` — Avkon app: Application → Document → AppUi → Container
-- `data/` — `WunderlandLE_0xE4F76EAD.rss` (main) and `_reg.rss` (menu registration)
+- `data/` — `WunderlandLE_0xE4F76EAD.rss` (main) and `_reg.rss` (menu registration);
+  `WunderlandScheme_0xE4F76EAE.rss` (the plug-in's ECom registration)
 - `gfx/` — SVG-Tiny app icon
 - `sis/` — `WunderlandLE.pkg` (packaged unsigned)
 - `lib/` — `sisregistryclient.dso` and `swinstcli.dso` (missing from the 9.1 SDK; build.bat copies

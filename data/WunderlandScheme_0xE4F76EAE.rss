@@ -1,0 +1,27 @@
+// SPDX-FileCopyrightText: 2026 Wunder Wungiel
+// SPDX-License-Identifier: GPL-3.0-or-later
+// WunderlandScheme_0xE4F76EAE.rss - ECom registration of the wunderland: scheme handler
+#include <registryinfo.rh>
+
+RESOURCE REGISTRY_INFO theInfo
+    {
+    dll_uid = 0xE4F76EAE;
+    interfaces =
+        {
+        INTERFACE_INFO
+            {
+            interface_uid = 0x101F8534;   // S60 scheme handlers
+            implementations =
+                {
+                IMPLEMENTATION_INFO
+                    {
+                    implementation_uid = 0xE4F76EAF;
+                    version_no = 1;
+                    display_name = "wunderland: links";
+                    default_data = "wunderland";   // the scheme, lower case
+                    opaque_data = "";
+                    }
+                };
+            }
+        };
+    }

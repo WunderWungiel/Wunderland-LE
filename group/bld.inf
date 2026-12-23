@@ -9,3 +9,4 @@ DEFAULT
 PRJ_MMPFILES
 gnumakefile Wunderland_icons.mk   // builds the MIF icon; must come before the MMP
 Wunderland.mmp
+WunderlandScheme.mmp                // wunderland: links

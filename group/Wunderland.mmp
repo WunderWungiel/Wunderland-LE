@@ -26,6 +26,7 @@ SOURCE            Wunderland.cpp
 SOURCE            WunderlandApplication.cpp
 SOURCE            WunderlandDocument.cpp
 SOURCE            WunderlandAppUi.cpp
+SOURCE            WunderlandLink.cpp
 SOURCE            WunderlandContainer.cpp
 SOURCE            WunderlandTabBar.cpp
 SOURCE            WunderlandTooltip.cpp

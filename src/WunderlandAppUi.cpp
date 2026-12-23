@@ -11,8 +11,14 @@
 #include <ecom/ecom.h>
 #include "WunderlandAppUi.h"
 #include "WunderlandContainer.h"
+#include "WunderlandLink.h"
 #include "Wunderland.hrh"
 #include "WunderlandLE_0xE4F76EAD.rsg"
+
+namespace
+    {
+    const TInt KLinkCheckInterval = 500000;   // microseconds
+    }
 
 void CWunderlandAppUi::ConstructL()
     {
@@ -24,12 +30,14 @@ void CWunderlandAppUi::ConstructL()
         {
         statusPane->MakeVisible(EFalse);
         }
+    iLinkTimer = CPeriodic::NewL(CActive::EPriorityStandard);
     iContainer = CWunderlandContainer::NewL(ClientRect());
     AddToStackL(iContainer);   // receive key events
     }
 
 CWunderlandAppUi::~CWunderlandAppUi()
     {
+    delete iLinkTimer;   // uses the container
     if (iContainer)
         {
         RemoveFromStack(iContainer);
@@ -90,6 +98,64 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         default:
             break;
         }
+    }
+
+TBool CWunderlandAppUi::ProcessCommandParametersL(TApaCommand aCommand, TFileName& aDocumentName,
+                                                  const TDesC8& aTail)
+    {
+    TRAP_IGNORE(OpenLinkL(aTail));   // the app starts without it
+    return CAknAppUi::ProcessCommandParametersL(aCommand, aDocumentName, aTail);
+    }
+
+MCoeMessageObserver::TMessageResponse CWunderlandAppUi::HandleMessageL(
+    TUint32 aClientHandleOfTargetWindowGroup, TUid aMessageUid, const TDesC8& aMessageParameters)
+    {
+    if (aMessageUid.iUid == 0)   // the scheme handler's
+        {
+        OpenLinkL(aMessageParameters);
+        return MCoeMessageObserver::EMessageHandled;
+        }
+    return CAknAppUi::HandleMessageL(aClientHandleOfTargetWindowGroup, aMessageUid, aMessageParameters);
+    }
+
+void CWunderlandAppUi::OpenLinkL(const TDesC8& aLink)
+    {
+    const TInt id = WunderlandLink::ItemId(aLink);
+    if (id <= 0)
+        {
+        return;
+        }
+    iLinkedItem = id;   // replaces one that still waits
+    if (!OpenWaitingLinkL() && !iLinkTimer->IsActive())
+        {
+        iLinkTimer->Start(KLinkCheckInterval, KLinkCheckInterval,
+                          TCallBack(CWunderlandAppUi::LinkTimerCallBack, this));
+        }
+    }
+
+TBool CWunderlandAppUi::OpenWaitingLinkL()
+    {
+    // A wait note only counts as displayed once it's visible, so it's asked for too
+    if (IsDisplayingMenuOrDialog() || iContainer->IsWaitNoteOpen())
+        {
+        return EFalse;
+        }
+    const TInt id = iLinkedItem;
+    iLinkedItem = 0;
+    iLinkTimer->Cancel();
+    iContainer->OpenLinkedItemL(id);
+    return ETrue;
+    }
+
+TInt CWunderlandAppUi::LinkTimerCallBack(TAny* aSelf)
+    {
+    CWunderlandAppUi* self = static_cast<CWunderlandAppUi*>(aSelf);
+    TRAPD(err, self->OpenWaitingLinkL());
+    if (err != KErrNone)
+        {
+        CEikonEnv::Static()->HandleError(err);
+        }
+    return KErrNone;   // the timer is cancelled once the link has opened
     }
 
 void CWunderlandAppUi::AddSendItemL(CEikMenuPane& aMenuPane)

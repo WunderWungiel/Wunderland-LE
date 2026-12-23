@@ -133,6 +133,11 @@ public:
     // Closes every full-screen page (the item history too) and shows the
     // Home tab with its first row highlighted.
     void GoHomeL();
+    // Opens item aId from a wunderland:// link, over the page that is open
+    // (Back returns to it) or over Home. Does nothing if it's already shown.
+    void OpenLinkedItemL(TInt aId);
+    // A "Signing in" or similar note runs, even if it isn't on screen yet.
+    TBool IsWaitNoteOpen() const;
     // The sign-in page's "Sign in" softkey: signs in with its fields.
     void SignInL();
     // The sign-up page's "Sign up" softkey: creates an account with its fields.
@@ -321,6 +326,7 @@ private:
     // Item pages. aRow of aList: does nothing for a row without an id.
     void OpenItemL(const CWunderlandAppList& aList, TInt aRow);
     void OpenItemL(TInt aId, const TDesC& aTitle);   // on top of the history
+    void CloseItemCovers();             // the screenshot, description or reviews over an item page
     void ShowItemL();                   // the history's last entry; loads it
     void CloseItemL();                  // back one item, or to the list it came from
     TInt ItemId() const;                // of the open item page; 0: none

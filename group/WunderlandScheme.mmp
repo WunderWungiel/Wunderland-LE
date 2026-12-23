@@ -1,0 +1,27 @@
+// SPDX-FileCopyrightText: 2026 Wunder Wungiel
+// SPDX-License-Identifier: GPL-3.0-or-later
+// WunderlandScheme.mmp - ECom plug-in that opens wunderland: links in WunderlandLE
+// UID3 0xE4F76EAE must match dll_uid in the .rss; the implementation is 0xE4F76EAF.
+
+TARGET            WunderlandScheme_0xE4F76EAE.dll
+TARGETTYPE        PLUGIN
+UID               0x10009D8D 0xE4F76EAE
+VENDORID          0
+// Loaded into the browser (or another app with a link), so it must cover that
+// app's capabilities. It gets none of them for itself: the caller's apply.
+CAPABILITY        ALL -TCB
+
+SOURCEPATH        ..\src
+SOURCE            WunderlandSchemeHandler.cpp
+
+SOURCEPATH        ..\data
+START RESOURCE    WunderlandScheme_0xE4F76EAE.rss
+TARGETPATH        \resource\plugins
+END
+
+USERINCLUDE       ..\inc
+SYSTEMINCLUDE     \epoc32\include \epoc32\include\ecom
+SYSTEMINCLUDE     \epoc32\include\mw \epoc32\include\platform \epoc32\include\platform\mw   // Symbian^3 SDK
+
+LIBRARY           euser.lib ecom.lib
+LIBRARY           apgrfx.lib apparc.lib ws32.lib   // RApaLsSession, TApaTaskList, CApaCommandLine

@@ -1540,18 +1540,7 @@ TBool CWunderlandContainer::IsPageOpen() const
 // bar's event). Home's list is kept as it is.
 void CWunderlandContainer::GoHomeL()
     {
-    if (iViewerOpen)
-        {
-        CloseScreenshot();
-        }
-    if (iDescOpen)
-        {
-        CloseDescription();
-        }
-    if (iReviewsOpen)
-        {
-        CloseReviews();
-        }
+    CloseItemCovers();
     if (iOverlay == EOverlayItem)
         {
         // Only the first item page left: CloseItemL leaves the item pages
@@ -3709,6 +3698,56 @@ void CWunderlandContainer::OpenItemL(const CWunderlandAppList& aList, TInt aRow)
         }
     }
 
+// From a wunderland:// link: over whatever is open, except the pages an item
+// page can't return to (OpenItemL), which close.
+void CWunderlandContainer::OpenLinkedItemL(TInt aId)
+    {
+    if (aId <= 0)
+        {
+        return;
+        }
+    CloseItemCovers();
+    if (aId == ItemId())
+        {
+        return;   // already shown
+        }
+    switch (iOverlay)
+        {
+        case EOverlayNone:
+        case EOverlayContentList:
+        case EOverlaySearchResults:
+        case EOverlayMyStuff:
+        case EOverlayMyRatings:
+        case EOverlayItem:
+            break;
+        default:   // a content type page, Settings, My devices or a form
+            GoHomeL();
+            break;
+        }
+    OpenItemL(aId, KNullDesC);   // a link has no name: ItemLoadedL sets it
+    }
+
+TBool CWunderlandContainer::IsWaitNoteOpen() const
+    {
+    return iWaitNote != NULL;
+    }
+
+void CWunderlandContainer::CloseItemCovers()
+    {
+    if (iViewerOpen)
+        {
+        CloseScreenshot();
+        }
+    if (iDescOpen)
+        {
+        CloseDescription();
+        }
+    if (iReviewsOpen)
+        {
+        CloseReviews();
+        }
+    }
+
 // The first item page covers the list it was opened from (Home, an entry
 // list or the search results), which stays underneath with its row
 // highlighted, ready for Back. Items opened from the related items go on
@@ -3755,9 +3794,10 @@ void CWunderlandContainer::OpenItemL(TInt aId, const TDesC& aTitle)
                 iItemReturnRow = iMyRatingsPage->Highlighted();
                 iMyRatingsPage->MakeVisible(EFalse);
                 break;
-            default:   // a tab: Home, or the Account tab's My stuff
+            default:   // a tab: Home, the Account tab's My stuff, or any with a link
                 iItemReturn = EOverlayNone;
                 iItemReturnRow = Page().Highlighted();
+                iSearchPage->SetHighlighted(-1);   // drops the search bar's focus
                 SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_BACK);
                 HideTooltip();
                 break;
@@ -3829,10 +3869,16 @@ void CWunderlandContainer::CloseItemL()
         case EOverlayContentList:
             iListPage->MakeVisible(ETrue);
             iListPage->SetHighlighted(iItemReturnRow);
+            // A link may have come before the first page: no row to return to
+            FocusFirstRow(iListFeed);
             break;
         case EOverlaySearchResults:
             iResultsPage->MakeVisible(ETrue);
             iResultsPage->SetHighlighted(iItemReturnRow);
+            if (iResultsPage->Count() > 1)   // not while they load: the bar would take the focus
+                {
+                FocusFirstRow(iResultsFeed);
+                }
             break;
         case EOverlayMyStuff:
             iMyStuffPage->MakeVisible(ETrue);
@@ -3854,6 +3900,10 @@ void CWunderlandContainer::CloseItemL()
             else
                 {
                 iMyRatingsPage->SetHighlighted(iItemReturnRow);
+                if (iItemReturnRow < 0)
+                    {
+                    FocusMyRatingsRow(ETrue, EFalse);
+                    }
                 }
             break;
         default:   // a tab
@@ -3864,6 +3914,7 @@ void CWunderlandContainer::CloseItemL()
                 break;   // it kept its highlight through any change of its rows
                 }
             Page().SetHighlighted(iItemReturnRow);
+            FocusFirstRow(iHomeFeed);   // Home, if it had no row yet
             break;
         }
     StartNextRequest();   // the cancelled request may have kept something waiting
@@ -3905,6 +3956,16 @@ void CWunderlandContainer::ItemLoadedL(TInt aId, const CWunderlandApiResponse& a
         User::Leave(KErrCorrupt);
         }
     iItemPage->SetContentL(item);
+    const TInt last = iItemTitles->Count() - 1;
+    if (iItemTitles->MdcaPoint(last).Length() == 0 && item.Title().Length() > 0)
+        {
+        // Opened by a link: coming Back to it shows the name at once
+        TRAPD(err, iItemTitles->InsertL(last, item.Title()));
+        if (err == KErrNone)
+            {
+            iItemTitles->Delete(last + 1);
+            }
+        }
     TRAP_IGNORE(KeepDownloadL(item));   // without it, Download says there's no file
     CheckInstalled(item);
     ShowDownload();   // a download of this item that runs on from before

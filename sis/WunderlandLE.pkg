@@ -20,3 +20,6 @@
 "$(EPOCROOT)Epoc32\data\z\resource\apps\WunderlandLE_0xE4F76EAD_stars.mbm"       - "!:\resource\apps\WunderlandLE_0xE4F76EAD_stars.mbm"
 "$(EPOCROOT)Epoc32\data\z\resource\apps\WunderlandLE_0xE4F76EAD_tabs.mif"        - "!:\resource\apps\WunderlandLE_0xE4F76EAD_tabs.mif"
 "$(EPOCROOT)Epoc32\data\z\private\10003a3f\apps\WunderlandLE_0xE4F76EAD_reg.rsc" - "!:\private\10003a3f\import\apps\WunderlandLE_0xE4F76EAD_reg.rsc"
+; The wunderland: scheme handler (ECom plug-in)
+"$(EPOCROOT)Epoc32\release\$(PLATFORM)\$(TARGET)\WunderlandScheme_0xE4F76EAE.dll" - "!:\sys\bin\WunderlandScheme_0xE4F76EAE.dll"
+"$(EPOCROOT)Epoc32\data\z\resource\plugins\WunderlandScheme_0xE4F76EAE.rsc"      - "!:\resource\plugins\WunderlandScheme_0xE4F76EAE.rsc"
