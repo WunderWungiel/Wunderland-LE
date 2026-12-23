@@ -31,4 +31,4 @@ two-phase construction, descriptors, active objects). General C++ knowledge is o
      touch (`HandleResourceChangeL` / `KEikDynamicLayoutVariantSwitch`).
 4. **Keep UID3 `0xE4F76EAD` consistent** across the MMP, `_reg.rss`, `KUidWunderlandApp`, the PKG
    header and any `\private\E4F76EAD\` paths.
-5. Before saying code is done, go through the checklist in `AGENTS.md` §4.
+5. Before saying code is done, go through the checklist in `docs/symbian-cpp-docs/AGENTS.md` §4.

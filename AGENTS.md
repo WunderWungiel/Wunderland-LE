@@ -83,7 +83,7 @@ with typed views in `inc/WunderlandApiTypes.h`.
   a "Deleting" wait note; stars and field empty, the average updated, the published reviews
   reloaded, a "Rating deleted" note. Closing the page cancels it like the rating.
 - The fourth tab, Account (`CWunderlandAccountPage`): a dark grey sign-in panel ("Sign in or
-  register" button) above a "My account" list (Settings, Privacy policy) in the Categories style; the
+  register" button) above a list in the Categories style; the
   page is a `CWunderlandCategoryList` with the panel as its scrolling header. The list has two
   sections (`AppendHeadingL`): "My stuff", then "My account". My stuff is every installed package
   the store has (`CWunderlandMyStuff`): the SIS registry's `InstalledUidsL` (ordinal 74, declared
@@ -173,10 +173,10 @@ with typed views in `inc/WunderlandApiTypes.h`.
   everywhere, which reaches the phone as `401 invalid_token`.
 - Settings (Account list): `CWunderlandSettingsPage`, full-screen, a "Settings" header and two rows,
   "Install to" and "Show apps for", each with its value under it; softkeys Select / Back. OK, Select or a tap opens its
-  choices over it (`CWunderlandChoicePage`, full-screen: an "Install to" header, then a
-  `CWunderlandCategoryList` in its choice look: no "»", a dot on the saved value, the free space
-  right-aligned in each row); picking one saves it and returns, Back keeps the old one. The
-  choices: "Ask every time", then the drives (`WunderlandDrives`: Phone memory C:, Mass memory
+  choices over it (`CWunderlandChoicePage`, full-screen: the setting's name as header, then a
+  `CWunderlandCategoryList` in its choice look: no "»", a dot on the saved value); picking one
+  saves it and returns, Back keeps the old one. "Install to" choices, each drive with its free
+  space right-aligned: "Ask every time", then the drives (`WunderlandDrives`: Phone memory C:, Mass memory
   for internal non-removable drives, Memory card for removable ones; ROM, RAM disks, locked and
   write-protected drives left out; S60 3rd Ed. has no `DriveInfo`, so `RFs::Drive` attributes).
   Default: the app's own drive (C: if Z:). Kept in `C:\private\E4F76EAD\settings.dat`
@@ -210,7 +210,8 @@ with typed views in `inc/WunderlandApiTypes.h`.
 - `data/` — `WunderlandLE_0xE4F76EAD.rss` (main) and `_reg.rss` (menu registration)
 - `gfx/` — SVG-Tiny app icon
 - `sis/` — `WunderlandLE.pkg` (packaged unsigned)
-- `lib/` — `sisregistryclient.dso` (missing from the 9.1 SDK; build.bat copies it in)
+- `lib/` — `sisregistryclient.dso` and `swinstcli.dso` (missing from the 9.1 SDK; build.bat copies
+  them in), and `swinstcliu.def`, which `swinstcli.dso` is made from
 - `docs/symbian-cpp-docs/` — documentation submodule
 - `README.md`, `LICENSE` (GPL-3.0-or-later). A new source or build file starts with the two `SPDX-`
   comment lines the others have.
