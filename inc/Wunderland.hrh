@@ -14,7 +14,8 @@ enum TWunderlandCommands
     EWunderlandCmdSortBy,         // Options menu on an entry list or search results: the sort query
     EWunderlandCmdDeleteRating,   // Options menu on the Reviews page: DELETE /content/{id}/rating
     EWunderlandCmdChangePassword, // Change password page's left softkey: POST /me/password
-    EWunderlandCmdUninstall       // Options menu on an item page or My stuff: the installer's uninstall
+    EWunderlandCmdUninstall,      // Options menu on an item page or My stuff: the installer's uninstall
+    EWunderlandCmdSend            // Options menu on an item page: Send UI's own item, links.web to a friend
     };
 
 // Dialog control IDs

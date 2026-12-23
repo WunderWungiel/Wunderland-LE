@@ -31,6 +31,7 @@ RESOURCE MENU_PANE r_wunderland_menu
         // (CWunderlandAppUi::DynInitMenuPaneL)
         MENU_ITEM { command = EWunderlandCmdSaveItem; txt = "Download"; },
         MENU_ITEM { command = EWunderlandCmdItemWebPage; txt = "Web page"; },
+        // "Send" comes here from Send UI (CWunderlandAppUi::AddSendItemL)
         // Only shown over an installed item's page or a My stuff row (not
         // Wunderland Store itself)
         MENU_ITEM { command = EWunderlandCmdUninstall; txt = "Uninstall"; },

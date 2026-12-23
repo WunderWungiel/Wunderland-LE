@@ -13,9 +13,11 @@ VENDORID          0
 // model for the sign-in's device_name (CTelephony::GetPhoneId). ReadUserData:
 // the installed packages for My stuff (RSisRegistrySession::InstalledUidsL). SwEvent:
 // handing a URL to a running browser (TApaTask::SendMessage). TrustedUI:
-// silent installs (RSWInstSilentLauncher). Not user capabilities: the
+// silent installs (RSWInstSilentLauncher). LocalServices, WriteDeviceData,
+// WriteUserData: with the ones above, what Send UI (CSendUi, the item page's
+// "Send") is documented to need. Not user capabilities: the
 // unsigned SIS needs a phone with a patched installer.
-CAPABILITY        NetworkServices ReadDeviceData ReadUserData SwEvent TrustedUI
+CAPABILITY        NetworkServices LocalServices ReadDeviceData WriteDeviceData ReadUserData WriteUserData SwEvent TrustedUI
 EPOCSTACKSIZE     0x5000             // GUI apps need >= 20 KB
 EPOCHEAPSIZE      0x10000 0x400000   // 64 KB min, 4 MB max
 
@@ -93,6 +95,7 @@ LIBRARY           efsrv.lib           // downloads: RFs, RFile, CFileMan
 LIBRARY           platformenv.lib     // the Options menu's Download: PathInfo (C:\Data)
 LIBRARY           commonui.lib apmime.lib   // the installer: CDocumentHandler, TDataType
 LIBRARY           eikdlg.lib eikctl.lib     // wait notes: CEikDialog; password field: CEikSecretEditor
+LIBRARY           sendui.lib                // "Send": CSendUi, CMessageData
 LIBRARY           etel3rdparty.lib          // device name: CTelephony
 LIBRARY           estor.lib                 // account file: RFileReadStream, RFileWriteStream
 // SIS registry. The 9.1 SDK has no ARMV5 dso for it: build.bat copies ..\lib\sisregistryclient.dso

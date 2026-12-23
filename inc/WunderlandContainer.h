@@ -147,6 +147,9 @@ public:
     // be saved (it has one and no download runs), it has a web page.
     TBool CanSaveItem() const;
     TBool HasItemWebPage() const;
+    // The open item's name and web page, for "Send"; only if HasItemWebPage().
+    const TDesC& ItemTitle() const;
+    const TDesC& ItemWebUrl() const;
     // Downloads the open item's file into download\ (C:\Data\download\, E:\download\), not installed.
     void SaveItemL();
     // Opens the open item's web page (links.web) in the browser.

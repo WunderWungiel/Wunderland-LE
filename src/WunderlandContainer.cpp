@@ -4123,6 +4123,16 @@ TBool CWunderlandContainer::HasItemWebPage() const
     return id > 0 && id == iWebItem && iWebUrl;
     }
 
+const TDesC& CWunderlandContainer::ItemTitle() const
+    {
+    return iItemPage->Title();
+    }
+
+const TDesC& CWunderlandContainer::ItemWebUrl() const
+    {
+    return *iWebUrl;
+    }
+
 void CWunderlandContainer::SaveItemL()
     {
     StartInstallL(ETrue);

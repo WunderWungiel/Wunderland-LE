@@ -59,6 +59,14 @@ with typed views in `inc/WunderlandApiTypes.h`.
   `downloads\` to `download\` under the drive's user root (`C:\Data\download\`, from
   `PathInfo::PhoneMemoryRootPath`; `E:\download\` on other drives) (`RFs::Replace`, an older copy of the same name replaced) and a
   note says where. Web page opens `links.web` in the standalone browser like the legal pages.
+  Send (after Web page, only with `links.web`) is the system's own: `CSendUi::AddSendMenuItemL` adds
+  the item with its translated label, `ShowQueryAndSendL` asks for the service and opens its editor
+  embedded, with the item's name as subject and the name and link as text. Services for
+  files (Bluetooth, infrared, postcard, audio message, MMS upload) are left out by UID. Don't filter
+  with `ESupportsBodyText`: since FP2 SMS and MMS are one "Message" service that doesn't report it, and
+  with no service left the list silently doesn't open (seen on the E52). `CSendUi` is slow to create: made
+  when an item page's menu first opens (`CWunderlandAppUi::AddSendItemL`); if it can't be, the menu
+  opens without Send.
   Uninstall (Options menu, over an installed item's page or the My stuff page's highlighted row;
   never Wunderland Store itself, and not while a download, install or uninstall runs) opens the
   installer's own uninstall (`CWunderlandUninstaller`: `SwiUI::RSWInstLauncher::Connect` /

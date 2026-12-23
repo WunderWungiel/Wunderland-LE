@@ -3,6 +3,11 @@
 #include <avkon.hrh>
 #include <eikmenup.h>
 #include <eikspane.h>
+#include <eikenv.h>
+#include <txtrich.h>
+#include <sendui.h>
+#include <senduiconsts.h>
+#include <cmessagedata.h>
 #include <ecom/ecom.h>
 #include "WunderlandAppUi.h"
 #include "WunderlandContainer.h"
@@ -30,8 +35,9 @@ CWunderlandAppUi::~CWunderlandAppUi()
         RemoveFromStack(iContainer);
         delete iContainer;
         }
+    delete iSendUi;
     // Once, after everything that may use ECom (the HTTP stack of the store
-    // API client) is gone.
+    // API client, Send UI) is gone.
     REComSession::FinalClose();
     }
 
@@ -69,6 +75,9 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         case EWunderlandCmdItemWebPage:
             iContainer->OpenItemWebPageL();
             break;
+        case EWunderlandCmdSend:
+            SendItemL();
+            break;
         case EWunderlandCmdUninstall:
             iContainer->UninstallL();
             break;
@@ -83,9 +92,56 @@ void CWunderlandAppUi::HandleCommandL(TInt aCommand)
         }
     }
 
+void CWunderlandAppUi::AddSendItemL(CEikMenuPane& aMenuPane)
+    {
+    if (!iSendUi)
+        {
+        iSendUi = CSendUi::NewL();   // slow, so not at start-up
+        }
+    TInt pos = 0;
+    if (aMenuPane.MenuItemExists(EWunderlandCmdItemWebPage, pos))
+        {
+        iSendUi->AddSendMenuItemL(aMenuPane, pos + 1, EWunderlandCmdSend);
+        }
+    }
+
+// Messages and e-mail; the services for files are left out by their UIDs, not
+// with ESupportsBodyText: since FP2 SMS and MMS are one "Message" service that
+// doesn't report it (its text parts are attachments), so the list would be
+// empty and not open at all. Send UI makes the text an attachment where needed.
+void CWunderlandAppUi::SendItemL()
+    {
+    if (!iSendUi || !iContainer->HasItemWebPage())
+        {
+        return;
+        }
+    const TDesC& title = iContainer->ItemTitle();
+    CMessageData* message = CMessageData::NewLC();
+    message->SetSubjectL(&title);
+    CRichText* body = CRichText::NewL(iEikonEnv->SystemParaFormatLayerL(),
+                                      iEikonEnv->SystemCharFormatLayerL());
+    CleanupStack::PushL(body);
+    body->InsertL(0, iContainer->ItemWebUrl());
+    body->InsertL(0, TChar(CEditableText::EParagraphDelimiter));
+    body->InsertL(0, title);
+    message->SetBodyTextL(body);   // copies it
+    CArrayFixFlat<TUid>* without = new (ELeave) CArrayFixFlat<TUid>(8);
+    CleanupStack::PushL(without);
+    without->AppendL(KSenduiMtmBtUid);
+    without->AppendL(KSenduiMtmIrUid);
+    without->AppendL(KSenduiMtmPostcardUid);
+    without->AppendL(KSenduiMtmAudioMessageUid);
+    without->AppendL(KMmsDirectUpload);     // picture uploads
+    without->AppendL(KMmsIndirectUpload);
+    iSendUi->ShowQueryAndSendL(message, KCapabilitiesForAllServices, without);
+    CleanupStack::PopAndDestroy(without);
+    CleanupStack::PopAndDestroy(body);
+    CleanupStack::PopAndDestroy(message);
+    }
+
 // "Home" only over a full-screen page: on the tabs the tab bar does the same.
 // "Download" and "Web page" only on an item page that has them (Download
-// also not while a download runs). "Sort by" only on an entry list or the
+// also not while a download runs), "Send" with "Web page". "Sort by" only on an entry list or the
 // search results. "Delete rating" only on the Reviews page of an item the
 // user has rated (signed in).
 // A dimmed item isn't shown in an Avkon options menu.
@@ -101,6 +157,10 @@ void CWunderlandAppUi::DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPan
         aMenuPane->SetItemDimmed(EWunderlandCmdSortBy, !(iContainer && iContainer->CanSortList()));
         aMenuPane->SetItemDimmed(EWunderlandCmdDeleteRating,
                                  !(iContainer && iContainer->CanDeleteRating()));
+        if (iContainer && iContainer->HasItemWebPage())
+            {
+            TRAP_IGNORE(AddSendItemL(*aMenuPane));   // the menu opens without it
+            }
         }
     }
 
