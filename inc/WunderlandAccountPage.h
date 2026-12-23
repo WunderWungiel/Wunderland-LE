@@ -16,17 +16,18 @@ class CWunderlandMyStuff;
 
 // Account tab. On top, a dark grey panel: "You are not signed into
 // Wunderland", a line on what an account is for, and a blue "Sign in or
-// register" button. Under it a list in the Categories style in two sections:
-// "My stuff" and "My account" (Settings, Terms of use, Privacy policy,
-// Copyright). My stuff shows up to three installed store apps without "»"
-// (a blue badge for an update), then "See all" with the number of
-// updates, which opens the My stuff page; or, before they're known, one
+// register" button. Under it a list in the Categories style: with updates,
+// an "Updates (n)" row with the update sign, which opens the Updates page;
+// then two sections, "My stuff" and "My account" (Settings, Terms of use, Privacy policy,
+// Copyright). My stuff shows the last three store apps installed without "»"
+// (the update sign for an update), then "See all", which opens the My stuff
+// page; or, before they're known, one
 // status row ("Loading...", a failure, none installed) and no "See all".
 // The page is a CWunderlandCategoryList with the panel as its header, so it
 // all scrolls together. The container opens the rows (the legal pages in
 // the browser).
-// Row numbers (Highlighted, SetHighlighted) depend on how many My stuff
-// rows there are: RowAt() and IndexOf() translate.
+// Row numbers (Highlighted, SetHighlighted) depend on the Updates row and
+// on how many My stuff rows there are: RowAt() and IndexOf() translate.
 // Rows: 0 is the button (white frame when highlighted, as the item page's
 // button), then the list's rows. A tap highlights a row or the button and
 // reports EEventStateChanged to the observer.
@@ -44,6 +45,7 @@ public:
     enum TRow
         {
         ERowSignIn,      // always index 0, signed out only
+        ERowUpdates,     // the Updates page; only with updates
         ERowStuff,       // a My stuff app
         ERowStuffStatus, // My stuff's status row
         ERowSeeAllStuff, // the My stuff page
@@ -71,7 +73,8 @@ public:
     // My stuff: the status row instead of apps and "See all"
     void SetStuffStatusL(TStuffStatus aStatus);
     TStuffStatus StuffStatus() const;   // meaningful only while no apps are shown
-    // My stuff: up to three apps from the sorted list, then "See all".
+    // The Updates row, if there are any; My stuff: the (up to three)
+    // most recently installed apps, then "See all".
     // The highlight stays on the same kind of row.
     void SetStuffL(const CWunderlandMyStuff& aStuff);
     // The kind of row at aIndex (as Highlighted() gives it); for ERowStuff,
@@ -112,7 +115,9 @@ private:
     void ConstructL(const CCoeControl& aParent);
 
     void SetRowsL();   // the list's rows for the current state; no highlight
-    void SetRowsKeepingHighlightL();
+    // aKind, aStuff: what RowAt() said of the highlighted row before the
+    // rows' data changed
+    void SetRowsKeepingHighlightL(TRow aKind, TInt aStuff);
     TInt StuffRows() const;   // list rows of My stuff, "See all" not counted
     TInt FirstRow() const;   // the first row that can take the highlight
     void UpdateFonts();
@@ -139,7 +144,7 @@ private:
     enum { KStuffPreviewRows = 3 };
     CDesCArrayFlat* iStuffNames;             // owned; empty: the status row
     TUint iStuffFlags[KStuffPreviewRows];   // row flags, parallel to iStuffNames
-    TInt iStuffUpdates;                     // for "See all"
+    TInt iStuffUpdates;                     // for the Updates row; 0: no row
     TStuffStatus iStuffStatus;
     HBufC* iTitle;                          // owned; writable copy for WrapToArrayL
     CArrayFixFlat<TPtrC>* iTitleLines;      // owned; point into iTitle

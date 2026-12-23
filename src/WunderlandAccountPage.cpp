@@ -32,9 +32,7 @@ namespace
     _LIT(KButtonText, "Sign in or register");
     _LIT(KStuffTitle, "My stuff");
     _LIT(KSeeAll, "See all");
-    _LIT(KOneUpdate, "1 update");
-    _LIT(KUpdates, "%d updates");
-    _LIT(KOtherVersion, "Other version");
+    _LIT(KUpdates, "Updates (%d)");
     _LIT(KStuffFailed, "Loading failed. Select to retry");
     _LIT(KStuffEmpty, "No store apps installed");
     const TInt KAccountRows = 4;   // Settings to Copyright
@@ -88,7 +86,7 @@ void CWunderlandAccountPage::ConstructL(const CCoeControl& aParent)
     iList = CWunderlandCategoryList::NewL(*this);
     iList->SetObserver(this);
     iList->SetHeader(this);
-    iList->SetTitleL(KStuffTitle);   // the first section's heading
+    iList->SetTitleL(KNullDesC);   // the sections have theirs; the Updates row is above them
     SetRowsL();
     }
 
@@ -96,26 +94,21 @@ void CWunderlandAccountPage::ConstructL(const CCoeControl& aParent)
 void CWunderlandAccountPage::SetRowsL()
     {
     iList->Reset();
+    if (iStuffUpdates > 0)
+        {
+        TBuf<32> updates;
+        updates.Format(KUpdates, iStuffUpdates);
+        iList->AppendL(updates, KNullDesC, CWunderlandCategoryList::ERowUpdateIcon);
+        }
+    iList->AppendHeadingL(KStuffTitle);
     const TInt apps = iStuffNames->Count();
     if (apps > 0)
         {
         for (TInt i = 0; i < apps; ++i)
             {
-            const TUint flags = iStuffFlags[i];
-            const TDesC& detail = (flags & CWunderlandCategoryList::ERowAccentDetail)
-                ? KOtherVersion() : KNullDesC();
-            iList->AppendL(iStuffNames->MdcaPoint(i), detail, flags);
+            iList->AppendL(iStuffNames->MdcaPoint(i), KNullDesC, iStuffFlags[i]);
             }
-        TBuf<32> updates;
-        if (iStuffUpdates == 1)
-            {
-            updates.Copy(KOneUpdate);
-            }
-        else if (iStuffUpdates > 1)
-            {
-            updates.Format(KUpdates, iStuffUpdates);
-            }
-        iList->AppendL(KSeeAll, updates);
+        iList->AppendL(KSeeAll);
         }
     else
         {
@@ -174,25 +167,23 @@ void CWunderlandAccountPage::SetSignedOutL()
 
 // The same kind of row keeps the highlight (the same app, or the first);
 // a kind that's gone gives it to the first row. No highlight stays none.
-void CWunderlandAccountPage::SetRowsKeepingHighlightL()
+void CWunderlandAccountPage::SetRowsKeepingHighlightL(TRow aKind, TInt aStuff)
     {
     const TInt old = Highlighted();
-    TInt stuff = 0;
-    const TRow kind = RowAt(old, stuff);
     SetRowsL();
     if (old < 0 || iButtonHighlighted)
         {
         iList->DrawDeferred();
         return;
         }
-    TInt index = IndexOf(kind);
+    TInt index = IndexOf(aKind);
     if (index < 0)
         {
         index = 1;   // the first list row
         }
-    else if (kind == ERowStuff && stuff < iStuffNames->Count())
+    else if (aKind == ERowStuff && aStuff < iStuffNames->Count())
         {
-        index += stuff;
+        index += aStuff;
         }
     SetHighlighted(index);
     iList->DrawDeferred();
@@ -200,10 +191,12 @@ void CWunderlandAccountPage::SetRowsKeepingHighlightL()
 
 void CWunderlandAccountPage::SetStuffStatusL(TStuffStatus aStatus)
     {
+    TInt stuff = 0;
+    const TRow kind = RowAt(Highlighted(), stuff);
     iStuffNames->Reset();
     iStuffUpdates = 0;
     iStuffStatus = aStatus;
-    SetRowsKeepingHighlightL();
+    SetRowsKeepingHighlightL(kind, stuff);
     }
 
 CWunderlandAccountPage::TStuffStatus CWunderlandAccountPage::StuffStatus() const
@@ -215,25 +208,23 @@ CWunderlandAccountPage::TStuffStatus CWunderlandAccountPage::StuffStatus() const
 void CWunderlandAccountPage::SetStuffL(const CWunderlandMyStuff& aStuff)
     {
     const TInt updates = aStuff.UpdateCount();
-    const TInt count = Min(TInt(KStuffPreviewRows), updates > 0 ? updates : aStuff.Count());
+    const TInt count = Min(TInt(KStuffPreviewRows), aStuff.RecentCount());
     CDesCArrayFlat* names = new (ELeave) CDesCArrayFlat(KStuffPreviewRows);
     CleanupStack::PushL(names);
     TUint flags[KStuffPreviewRows];
     for (TInt i = 0; i < count; ++i)
         {
-        const CWunderlandMyStuff::CEntry& entry = aStuff.At(i);
+        const CWunderlandMyStuff::CEntry& entry = aStuff.RecentAt(i);
         names->AppendL(*entry.iTitle);
         flags[i] = CWunderlandCategoryList::ERowNoChevron;
-        if (entry.iUpdate == CWunderlandMyStuff::EUpdateNewer)
+        if (entry.iUpdate != CWunderlandMyStuff::EUpdateNone)
             {
             flags[i] |= CWunderlandCategoryList::ERowUpdateBadge;
             }
-        else if (entry.iUpdate == CWunderlandMyStuff::EUpdateDifferent)
-            {
-            flags[i] |= CWunderlandCategoryList::ERowAccentDetail;
-            }
         }
     CleanupStack::Pop(names);
+    TInt stuff = 0;
+    const TRow kind = RowAt(Highlighted(), stuff);
     delete iStuffNames;
     iStuffNames = names;
     for (TInt i = 0; i < count; ++i)
@@ -241,7 +232,7 @@ void CWunderlandAccountPage::SetStuffL(const CWunderlandMyStuff& aStuff)
         iStuffFlags[i] = flags[i];
         }
     iStuffUpdates = updates;
-    SetRowsKeepingHighlightL();
+    SetRowsKeepingHighlightL(kind, stuff);
     }
 
 TInt CWunderlandAccountPage::StuffRows() const
@@ -256,6 +247,14 @@ CWunderlandAccountPage::TRow CWunderlandAccountPage::RowAt(TInt aIndex, TInt& aS
     if (row < 0 || row >= iList->Count())
         {
         return ERowSignIn;
+        }
+    if (iStuffUpdates > 0)
+        {
+        if (row == 0)
+            {
+            return ERowUpdates;
+            }
+        --row;
         }
     if (row < StuffRows())
         {
@@ -297,18 +296,21 @@ CWunderlandAccountPage::TRow CWunderlandAccountPage::RowAt(TInt aIndex, TInt& aS
 TInt CWunderlandAccountPage::IndexOf(TRow aRow) const
     {
     const TBool apps = iStuffNames->Count() > 0;
-    const TInt account = 1 + StuffRows() + (apps ? 1 : 0);   // My account's first row
+    const TInt first = 1 + (iStuffUpdates > 0 ? 1 : 0);     // My stuff's first row
+    const TInt account = first + StuffRows() + (apps ? 1 : 0);   // My account's first row
     const TInt settings = account + (iUsername ? 3 : 0);    // after My ratings, My devices and Change password
     switch (aRow)
         {
         case ERowSignIn:
             return iUsername ? KErrNotFound : 0;
+        case ERowUpdates:
+            return iStuffUpdates > 0 ? 1 : KErrNotFound;
         case ERowStuff:
-            return apps ? 1 : KErrNotFound;
+            return apps ? first : KErrNotFound;
         case ERowStuffStatus:
-            return apps ? KErrNotFound : 1;
+            return apps ? KErrNotFound : first;
         case ERowSeeAllStuff:
-            return apps ? 1 + StuffRows() : KErrNotFound;
+            return apps ? first + StuffRows() : KErrNotFound;
         case ERowMyRatings:
             return iUsername ? account : KErrNotFound;
         case ERowMyDevices:

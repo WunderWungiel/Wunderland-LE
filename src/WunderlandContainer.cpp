@@ -130,6 +130,8 @@ namespace
     _LIT(KDeletingRating, "Deleting");
     _LIT(KRatingDeleted, "Rating deleted");
     _LIT(KDeleteRatingFailed, "Can't delete the rating now. Try again later.");
+    _LIT(KMyStuffTitle, "My stuff");
+    _LIT(KUpdatesTitle, "Updates");
     _LIT(KMyRatingsTitle, "My ratings");
     _LIT(KNoRatings, "You haven't rated anything yet");
     _LIT(KReviewHidden, "Review hidden by a moderator");
@@ -341,7 +343,6 @@ void CWunderlandContainer::ConstructL(const TRect& aRect)
     iListPage->List().SetObserver(this);
     iMyStuffPage = CWunderlandContentListPage::NewL(*this);
     iMyStuffPage->MakeVisible(EFalse);
-    _LIT(KMyStuffTitle, "My stuff");
     iMyStuffPage->SetTitleL(KMyStuffTitle);
     iMyStuffPage->List().SetObserver(this);
     iMyRatingsPage = CWunderlandContentListPage::NewL(*this);
@@ -1900,12 +1901,19 @@ void CWunderlandContainer::CloseSettingsL()
     }
 
 // Covers the tab bar and the tab pages; the Account tab stays active
-// underneath with "See all" highlighted, ready for Back.
-void CWunderlandContainer::OpenMyStuffL()
+// underneath with "See all" or Updates highlighted, ready for Back.
+void CWunderlandContainer::OpenMyStuffL(TBool aUpdatesOnly)
     {
     if (iOverlay != EOverlayNone)
         {
         return;
+        }
+    if (aUpdatesOnly != iStuffUpdatesOnly)
+        {
+        iMyStuffPage->SetTitleL(aUpdatesOnly ? KUpdatesTitle() : KMyStuffTitle());
+        iStuffUpdatesOnly = aUpdatesOnly;
+        iStuffIcons->RemoveFrom(0);   // the loaded icons stay cached
+        FillMyStuffPageL();
         }
     SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_BACK);
     iOverlay = EOverlayMyStuff;
@@ -1913,6 +1921,7 @@ void CWunderlandContainer::OpenMyStuffL()
     iMyStuffPage->MakeVisible(ETrue);
     iMyStuffPage->List().ScrollToTop();
     iMyStuffPage->SetHighlighted(iMyStuffPage->Count() > 0 ? 0 : -1);
+    StartNextRequest();   // its icons; one on the way may have been cancelled
     DrawDeferred();
     }
 
@@ -1927,8 +1936,9 @@ void CWunderlandContainer::CloseMyStuffL()
     iMyStuffPage->SetHighlighted(-1);
     iOverlay = EOverlayNone;
     iTabBar->SetBarFocused(EFalse);
-    const TInt seeAll = iAccountPage->IndexOf(CWunderlandAccountPage::ERowSeeAllStuff);
-    iAccountPage->SetHighlighted(seeAll >= 0 ? seeAll : 1);   // gone meanwhile: the first list row
+    const TInt row = iAccountPage->IndexOf(iStuffUpdatesOnly
+        ? CWunderlandAccountPage::ERowUpdates : CWunderlandAccountPage::ERowSeeAllStuff);
+    iAccountPage->SetHighlighted(row >= 0 ? row : 1);   // gone meanwhile: the first list row
     DrawDeferred();
     }
 
@@ -2541,20 +2551,39 @@ void CWunderlandContainer::StuffFailed()
         }
     }
 
-// The My stuff page gets every app (an update's subtitle says so, its icon
-// has the badge); the Account tab the first three updates or, with none,
-// the first three apps: the list is sorted with the updates first.
+// The Account tab gets the number of updates and the most recently installed
+// apps; the page the whole list, sorted with the updates first.
 void CWunderlandContainer::ShowMyStuffL()
+    {
+    const TInt highlighted = iMyStuffPage->Highlighted();
+    iStuffIcons->Reset();
+    FillMyStuffPageL();
+    const TInt rows = iMyStuffPage->Count();
+    if (iOverlay == EOverlayMyStuff && rows > 0)
+        {
+        iMyStuffPage->SetHighlighted(highlighted < 0 ? 0 : Min(highlighted, rows - 1));
+        }
+
+    if (iMyStuff->Count() == 0)
+        {
+        iAccountPage->SetStuffStatusL(CWunderlandAccountPage::EStuffEmpty);
+        return;
+        }
+    iAccountPage->SetStuffL(*iMyStuff);
+    }
+
+// Every app (an update has the update sign and a subtitle that says so), or
+// as the Updates page only the updates. They're the list's first ones, so a
+// row's number is its entry's index either way. No highlight afterwards.
+void CWunderlandContainer::FillMyStuffPageL()
     {
     _LIT(KUpdateTo, "Update: ");
     _LIT(KOtherVersion, "Other version: ");
     const TInt KSubtitleLength = 40;   // as the list keeps it
 
     CWunderlandAppList& list = iMyStuffPage->List();
-    const TInt highlighted = list.Highlighted();
-    iStuffIcons->Reset();
     list.Reset();
-    const TInt count = iMyStuff->Count();
+    const TInt count = iStuffUpdatesOnly ? iMyStuff->UpdateCount() : iMyStuff->Count();
     TBuf<KSubtitleLength> subtitle;
     for (TInt i = 0; i < count; ++i)
         {
@@ -2574,17 +2603,6 @@ void CWunderlandContainer::ShowMyStuffL()
         }
     list.SetMoreAvailable(EFalse);
     iStuffIcons->Resume();
-    if (iOverlay == EOverlayMyStuff && count > 0)
-        {
-        list.SetHighlighted(highlighted < 0 ? 0 : Min(highlighted, count - 1));
-        }
-
-    if (count == 0)
-        {
-        iAccountPage->SetStuffStatusL(CWunderlandAccountPage::EStuffEmpty);
-        return;
-        }
-    iAccountPage->SetStuffL(*iMyStuff);
     }
 
 // A drive that isn't in the phone now (a card taken out) is still shown by
@@ -2849,10 +2867,9 @@ void CWunderlandContainer::OpenAccountRowL(TInt aIndex)
                 }
             break;
         case CWunderlandAccountPage::ERowStuff:
-            // The rows are the list's first ones
-            if (stuff < iMyStuff->Count())
+            if (stuff < iMyStuff->RecentCount())
                 {
-                const CWunderlandMyStuff::CEntry& entry = iMyStuff->At(stuff);
+                const CWunderlandMyStuff::CEntry& entry = iMyStuff->RecentAt(stuff);
                 OpenItemL(entry.iId, *entry.iTitle);
                 }
             break;
@@ -2862,8 +2879,11 @@ void CWunderlandContainer::OpenAccountRowL(TInt aIndex)
                 LoadMyStuff();   // the failure row retries
                 }
             break;
+        case CWunderlandAccountPage::ERowUpdates:
+            OpenMyStuffL(ETrue);
+            break;
         case CWunderlandAccountPage::ERowSeeAllStuff:
-            OpenMyStuffL();
+            OpenMyStuffL(EFalse);
             break;
         case CWunderlandAccountPage::ERowMyRatings:
             OpenMyRatingsL();
@@ -3816,7 +3836,8 @@ void CWunderlandContainer::CloseItemL()
             break;
         case EOverlayMyStuff:
             iMyStuffPage->MakeVisible(ETrue);
-            iMyStuffPage->SetHighlighted(iItemReturnRow);
+            // Fewer rows if an app was updated or removed meanwhile
+            iMyStuffPage->SetHighlighted(Min(iItemReturnRow, iMyStuffPage->Count() - 1));
             break;
         case EOverlayMyRatings:
             iMyRatingsPage->MakeVisible(ETrue);
@@ -3838,6 +3859,10 @@ void CWunderlandContainer::CloseItemL()
         default:   // a tab
             SetSoftkeysL(R_AVKON_SOFTKEYS_OPTIONS_EXIT);
             iTabBar->SetBarFocused(EFalse);
+            if (iTabBar->Active() == CWunderlandTabBar::ETabAccount && iAccountPage->Highlighted() >= 0)
+                {
+                break;   // it kept its highlight through any change of its rows
+                }
             Page().SetHighlighted(iItemReturnRow);
             break;
         }

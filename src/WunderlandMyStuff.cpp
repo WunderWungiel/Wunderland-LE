@@ -16,8 +16,17 @@ namespace
 
     // The kept list: always C:, like the account and settings files
     _LIT(KFileName, "mystuff.dat");
-    const TUint8 KFileVersion = 2;      // 2 adds the package UID
-    const TUint8 KFileVersionNoUid = 1; // still read: the UIDs are 0 until a load
+    const TUint8 KFileVersion = 3;      // 3 adds the install time
+    const TUint8 KFileVersionNoTime = 2; // still read: the times are 0 until a load
+    const TUint8 KFileVersionNoUid = 1; // still read: the UIDs and the times are 0 until a load
+
+    // TTime Swi::RSisRegistryEntry::TrustTimeStampL() const: when the
+    // package's trust was established, which is when it was installed. By
+    // ordinal (WunderlandSisRegistry.h), so a phone without it only loses
+    // the order. A const member function is called like this one (EABI).
+    _LIT(KRegistryDll, "sisregistryclient.dll");
+    const TInt KTimeStampOrdinal = 152;
+    typedef TTime (*TTimeStampFunctionL)(const Swi::RSisRegistryEntry* aThis);
     // Limits for reading a damaged file
     const TInt KMaxEntries = 4096;
     const TInt KMaxPlatformLength = 32;
@@ -55,6 +64,8 @@ namespace
             stream.WriteInt8L(entry.iUpdate);
             stream.WriteInt8L(entry.iSelf ? 1 : 0);
             stream.WriteUint32L(entry.iUid);
+            stream.WriteUint32L(I64HIGH(entry.iInstalled));
+            stream.WriteUint32L(I64LOW(entry.iInstalled));
             }
         stream.CommitL();
         CleanupStack::PopAndDestroy(&stream);
@@ -92,12 +103,21 @@ CWunderlandMyStuff::~CWunderlandMyStuff()
     iLists[0].ResetAndDestroy();
     iLists[1].ResetAndDestroy();
     delete iVersions;
+    iTimes.Close();
     iUids.Close();
     iInstalled.Close();
+    CloseRegistry();
+    }
+
+void CWunderlandMyStuff::CloseRegistry()
+    {
     if (iRegistryOpen)
         {
         iRegistry.Close();
+        iRegistryOpen = EFalse;
         }
+    iTimeStampL = NULL;
+    iRegistryLib.Close();   // no-op if it isn't open
     }
 
 void CWunderlandMyStuff::StartScanL()
@@ -106,21 +126,38 @@ void CWunderlandMyStuff::StartScanL()
     iNext = 0;
     iUids.Reset();
     iVersions->Reset();
+    iTimes.Reset();
     iInstalled.Reset();
     iScanNext = 0;
     if (!iRegistryOpen)
         {
         User::LeaveIfError(iRegistry.Connect());
         iRegistryOpen = ETrue;
+        if (iRegistryLib.Load(KRegistryDll) == KErrNone)
+            {
+            iTimeStampL = iRegistryLib.Lookup(KTimeStampOrdinal);
+            }
         }
     TRAPD(err, iRegistry.InstalledUidsL(iInstalled));
     if (err != KErrNone)
         {
         iInstalled.Reset();
-        iRegistry.Close();
-        iRegistryOpen = EFalse;
+        CloseRegistry();
         User::Leave(err);
         }
+    }
+
+// 0 if it can't be read
+TInt64 CWunderlandMyStuff::InstallTime(const Swi::RSisRegistryEntry& aEntry) const
+    {
+    if (!iTimeStampL)
+        {
+        return 0;
+        }
+    const TTimeStampFunctionL timeStampL = reinterpret_cast<TTimeStampFunctionL>(iTimeStampL);
+    TTime time(0);
+    TRAPD(err, time = timeStampL(&aEntry));
+    return err == KErrNone ? time.Int64() : 0;
     }
 
 TBool CWunderlandMyStuff::ScanStepL()
@@ -138,6 +175,7 @@ TBool CWunderlandMyStuff::ScanStepL()
             }
         TVersion version;
         TRAPD(err, version = entry.VersionL());
+        const TInt64 time = InstallTime(entry);
         entry.Close();
         if (err != KErrNone)
             {
@@ -145,10 +183,18 @@ TBool CWunderlandMyStuff::ScanStepL()
             }
         WunderlandInstalled::FormatVersion(version, text);
         iVersions->AppendL(text);
-        const TInt appended = iUids.Append(uid.iUid);
+        TInt appended = iUids.Append(uid.iUid);
+        if (appended == KErrNone)
+            {
+            appended = iTimes.Append(time);
+            if (appended != KErrNone)
+                {
+                iUids.Remove(iUids.Count() - 1);
+                }
+            }
         if (appended != KErrNone)
             {
-            iVersions->Delete(iVersions->Count() - 1);   // keeps the two in step
+            iVersions->Delete(iVersions->Count() - 1);   // keeps the three in step
             User::Leave(appended);
             }
         }
@@ -157,8 +203,7 @@ TBool CWunderlandMyStuff::ScanStepL()
         return ETrue;
         }
     iInstalled.Reset();
-    iRegistry.Close();
-    iRegistryOpen = EFalse;
+    CloseRegistry();
     return EFalse;
     }
 
@@ -228,6 +273,8 @@ void CWunderlandMyStuff::AddResultsL(const CWunderlandApiResponse& aResponse)
                 }
             }
         entry->iUid = uid;
+        const TInt sent = iUids.Find(uid);
+        entry->iInstalled = sent >= 0 ? iTimes[sent] : 0;
         entry->iSelf = (uid == static_cast<TUint32>(KUidWunderlandApp.iUid));
         Pending().AppendL(entry);
         CleanupStack::Pop(entry);
@@ -239,6 +286,46 @@ void CWunderlandMyStuff::Finish()
     Pending().Sort(TLinearOrder<CEntry>(CWunderlandMyStuff::Compare));
     iLists[iShown].ResetAndDestroy();
     iShown = 1 - iShown;   // the results are the list; the old one's array collects the next
+    FindRecent();
+    }
+
+// The latest few, by insertion; equal times keep the list's order
+void CWunderlandMyStuff::FindRecent()
+    {
+    const RPointerArray<CEntry>& entries = Entries();
+    const TInt count = entries.Count();
+    TInt found = 0;
+    for (TInt i = 0; i < count; ++i)
+        {
+        TInt at = found;
+        while (at > 0 && entries[i]->iInstalled > entries[iRecent[at - 1]]->iInstalled)
+            {
+            --at;
+            }
+        if (at >= KMaxRecent)
+            {
+            continue;
+            }
+        if (found < KMaxRecent)
+            {
+            ++found;
+            }
+        for (TInt j = found - 1; j > at; --j)
+            {
+            iRecent[j] = iRecent[j - 1];
+            }
+        iRecent[at] = i;
+        }
+    }
+
+TInt CWunderlandMyStuff::RecentCount() const
+    {
+    return Min(TInt(KMaxRecent), Count());
+    }
+
+const CWunderlandMyStuff::CEntry& CWunderlandMyStuff::RecentAt(TInt aIndex) const
+    {
+    return At(iRecent[aIndex]);
     }
 
 TBool CWunderlandMyStuff::Load(RFs& aFs, const TDesC& aPlatform)
@@ -256,7 +343,8 @@ TBool CWunderlandMyStuff::Load(RFs& aFs, const TDesC& aPlatform)
 
 // The file: version (uint8), platform ID, count (int32), then each entry:
 // id (int32), title, category, version, icon URL, rating, update and self
-// (int8 each), the package UID (uint32; not in version 1).
+// (int8 each), the package UID (uint32; not in version 1), the install time
+// (two uint32, high half first; from version 3).
 void CWunderlandMyStuff::ReadL(RFs& aFs, const TDesC& aPlatform)
     {
     TFileName path;
@@ -265,7 +353,7 @@ void CWunderlandMyStuff::ReadL(RFs& aFs, const TDesC& aPlatform)
     User::LeaveIfError(stream.Open(aFs, path, EFileRead | EFileShareReadersOnly));
     CleanupClosePushL(stream);
     const TUint8 version = stream.ReadUint8L();
-    if (version != KFileVersion && version != KFileVersionNoUid)
+    if (version != KFileVersion && version != KFileVersionNoTime && version != KFileVersionNoUid)
         {
         User::Leave(KErrCorrupt);
         }
@@ -298,6 +386,12 @@ void CWunderlandMyStuff::ReadL(RFs& aFs, const TDesC& aPlatform)
         entry->iUpdate = static_cast<TUpdate>(update);
         entry->iSelf = (stream.ReadInt8L() != 0);
         entry->iUid = (version == KFileVersionNoUid) ? 0 : stream.ReadUint32L();
+        if (version == KFileVersion)
+            {
+            const TUint32 high = stream.ReadUint32L();
+            const TUint32 low = stream.ReadUint32L();
+            entry->iInstalled = MAKE_TINT64(high, low);
+            }
         Pending().AppendL(entry);
         CleanupStack::Pop(entry);
         }

@@ -65,7 +65,9 @@ with typed views in `inc/WunderlandApiTypes.h`.
   `Uninstall` with `x-epoc/x-sisx-app`, ordinals 14, 23, 25 of `lib/swinstcliu.def`; no capability):
   it asks "Remove ...?", shows its progress and errors. Then My stuff reloads and the item page reads
   the install state again. My stuff rows know their package UID (`CEntry::iUid`, `mystuff.dat`
-  version 2; a version 1 list still reads, with no Uninstall until it's reloaded). The description shows five lines; only when it's cut does ">>" show and the description
+  version 2; a version 1 list still reads, with no Uninstall until it's reloaded) and their install
+  time (`CEntry::iInstalled`, version 3, UTC): the registry's `TrustTimeStampL`, ordinal 152, looked up
+  at run time (`RLibrary`) so a phone without it still starts the app and only loses the order. The description shows five lines; only when it's cut does ">>" show and the description
   take the highlight: OK or a tap opens the whole text (`CWunderlandDescriptionPage`, over the item page
   like the screenshot viewer: the item's name as header, a "Description" heading, a white box; line
   breaks kept; Up/Down or a drag scroll it, Back returns). OK or a tap on the reviews row opens
@@ -96,11 +98,17 @@ with typed views in `inc/WunderlandApiTypes.h`.
   with its platform ID (`CWunderlandMyStuff::SaveL`/`Load`) and shown at start-up until the load
   replaces it.
   Order: Wunderland Store itself first if it has an update, then updates (`numeric`), then
-  "Other version" (`string` comparison), then the rest, by title. The tab shows the first three
-  updates, or with none the first three apps (fewer if there are fewer), without "»", "Update" /
-  "Other version" in blue on the right; then "See all" with "n updates", which opens the My stuff
+  "Other version" (`string` comparison), then the rest, by title. "Other version" counts as an
+  update everywhere. With updates, an "Updates (n)" row with the large update sign comes above the
+  "My stuff" heading and opens the Updates page: the My stuff page with only the updates
+  (`iStuffUpdatesOnly`; they're the list's first rows, so row numbers are the same). The tab shows
+  the three most recently installed apps (`RecentAt`; fewer if there are fewer), without "»",
+  an update with the update sign (`WunderlandDraw::DrawUpdateBadge`: a blue square frame
+  with an arrow into it from its top right corner, drawn with `DrawRect` rows because `DrawPolygon`
+  leaves a gap to the frame) on the right; then "See all", which opens the My stuff
   page (a `CWunderlandContentListPage`, Options / Back): every app with its icon, an update's
-  subtitle "Update: <version>" and a blue up-arrow badge on its icon. Before the first load ends,
+  subtitle "Update: <version>" or "Other version: <version>" and the update sign in the row's top
+  right corner. Before the first load ends,
   one status row instead ("Loading...", a failure that retries when opened, "No store apps
   installed"). Any app row opens its item page. Then "My account": My ratings, My devices and Change password
   (signed in only), Settings, Terms of use, Privacy policy, Copyright. My ratings opens a `CWunderlandContentListPage`

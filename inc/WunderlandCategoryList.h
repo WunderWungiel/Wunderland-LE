@@ -37,9 +37,12 @@ public:
 // A row can carry a detail ("1.2 GB free"), drawn right-aligned in a
 // smaller grey font. As a choice list (SetChoiceMode) the rows have no "»";
 // the chosen row has a dot on the right instead.
-// A row can go without its "»" and show its detail in blue (Update).
+// A row can go without its "»", or have the blue update sign in its place
+// or, larger, left of its name.
 // More headings can split the rows into sections (AppendHeadingL): each is
 // drawn like the first one, on one line, above the next row appended.
+// Without a heading of its own (SetTitleL(KNullDesC)) the page starts with
+// the first row, or with that row's section heading.
 class CWunderlandCategoryList : public CCoeControl, public MWunderlandPage
     {
 public:
@@ -47,8 +50,8 @@ public:
     enum TRowFlag
         {
         ERowNoChevron = 0x01,     // no "»" on the right
-        ERowAccentDetail = 0x02,  // the detail in blue, not grey
-        ERowUpdateBadge = 0x04    // a blue update arrow in the top-right corner
+        ERowUpdateBadge = 0x02,   // the update sign on the right, instead of the "»"
+        ERowUpdateIcon = 0x04     // the update sign, larger, left of the name
         };
 
     static CWunderlandCategoryList* NewL(const CCoeControl& aParent);
@@ -63,7 +66,7 @@ public:
     void AppendHeadingL(const TDesC& aTitle);
     void SetChoiceMode(TBool aChoice);   // EFalse (rows with "»") by default
     void SetChosen(TInt aIndex);         // the dotted row; -1: none
-    void SetTitleL(const TDesC& aTitle);              // the heading; "Categories" by default
+    void SetTitleL(const TDesC& aTitle);              // the heading; "Categories" by default, empty: none
     void SetHeader(MWunderlandListHeader* aHeader);   // not owned; NULL: none
     void ScrollToTop();
 

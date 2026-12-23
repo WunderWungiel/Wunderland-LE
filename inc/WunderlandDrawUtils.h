@@ -59,6 +59,10 @@ namespace WunderlandDraw
     // the lighter one is for the dark highlighted rows.
     TRgb AccentColor();
     TRgb HiAccentColor();
+    // The update sign: a square frame with a thick arrow running from its top
+    // right corner (joined to it) down-left into it, in the accent blue. aRect is square; the
+    // drawing scales with it. Leaves the pen solid, brush null.
+    void DrawUpdateBadge(CWindowGc& aGc, const TRect& aRect, TBool aHighlighted);
     _LIT(KChevron, "\x00BB");   // » on the right of a row that opens a page
 
     // Status rows and texts shared by the pages

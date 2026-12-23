@@ -23,6 +23,8 @@
 //   74  RSisRegistrySession::InstalledUidsL(RArray<TUid>&)   (in the first freeze, so on 9.1 too)
 //       needs ReadUserData (KErrPermissionDenied without)
 //   77  RSisRegistrySession::Connect()
+//  152  RSisRegistryEntry::TrustTimeStampL() const   (not declared here: a phone without it
+//       couldn't start the app; CWunderlandMyStuff looks it up at run time)
 //
 // Only InstalledUidsL needs a capability. RSisRegistrySession has no data members of its
 // own and doesn't override Close(): RSessionBase::Close() closes it.

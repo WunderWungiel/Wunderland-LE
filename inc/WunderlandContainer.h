@@ -75,10 +75,12 @@ class MWunderlandPage;
 // The Account tab's My stuff section lists the store's apps installed on
 // the phone (CWunderlandMyStuff: the SIS registry, then POST /updates in
 // batches of 100), loaded the first time the tab is shown and again after
-// an install or a new platform. It shows the first three updates (or, with
-// none, the first three apps); "See all" opens the My stuff page
+// an install or a new platform. It shows the three most recently
+// installed; "See all" opens the My stuff page
 // full-screen (a CWunderlandContentListPage, "Options" / "Back"): all of
-// them, updates first with a badge on the icon. A row opens its item page.
+// them, updates first with the update sign. The "Updates (n)" row above the
+// section, there only with updates, opens the same page as "Updates", with
+// only those. A row opens its item page.
 // Signed in, the Account tab's My ratings row opens the My ratings page
 // full-screen (a CWunderlandContentListPage, "Options" / "Back"): the
 // items the user has rated (GET /me/ratings, page by page) with their own
@@ -238,7 +240,8 @@ private:
     void CloseSignUpL();                // back to the sign-in page
     void OpenSettingsL();               // from the Account tab's Settings row
     void CloseSettingsL();              // back to the Account tab
-    void OpenMyStuffL();                // from the Account tab's My stuff "See all" row
+    // From the Account tab's "See all" row, or its Updates row (aUpdatesOnly)
+    void OpenMyStuffL(TBool aUpdatesOnly);
     void CloseMyStuffL();               // back to the Account tab
     void OpenMyRatingsL();              // from the Account tab's My ratings row; loads it again
     void CloseMyRatingsL();             // back to the Account tab; the caller starts what waits
@@ -265,6 +268,7 @@ private:
     void StuffFinished();               // all batches answered
     void StuffFailed();
     void ShowMyStuffL();                // the Account tab's rows and the My stuff page
+    void FillMyStuffPageL();            // the page's rows, all or only the updates
     void ShowSettingsL();               // the Settings page's values from the settings file
     void ChangeSettingL(TInt aRow);     // a CWunderlandSettingsPage::TRow: opens its choices
     void OpenChoiceL(TInt aRow);        // a setting's choices, over the Settings page
@@ -411,6 +415,7 @@ private:
     CWunderlandSearchResultsPage* iResultsPage;     // owned
     CWunderlandContentListPage* iListPage;          // owned
     CWunderlandContentListPage* iMyStuffPage;       // owned
+    TBool iStuffUpdatesOnly;         // iMyStuffPage is the Updates page: iMyStuff's first UpdateCount() rows
     CWunderlandMyStuff* iMyStuff;    // owned; what iMyStuffPage and the Account tab show
     CWunderlandIconLoader* iStuffIcons;   // owned; icons of iMyStuffPage
     // My ratings (GET /me/ratings, page by page), signed in only

@@ -33,8 +33,8 @@ namespace
     const TInt KMinThumbHeight = 8;
     const TInt KDragThreshold = 8;     // pixels before a tap becomes a drag
     const TInt KMaxDrawnText = 40;     // matches TItem's buffers
-    const TInt KBadgePercent = 50;     // the badge's diameter, of the icon's side
-    const TInt KBadgeRing = 1;         // white ring around it (real pixels)
+    const TInt KBadgeSize = 20;        // the update sign
+    const TInt KBadgeInset = 6;        // from the row's top and right edges
     // Ask for the next page when its loading row is this many rows (or
     // fewer) below the bottom of the screen, so it's usually there before
     // the user gets to it.
@@ -57,9 +57,6 @@ namespace
     const TRgb KHiNameColor()       { return KRgbWhite; }
     const TRgb KHiSubtitleColor()   { return TRgb(0xE0, 0xE0, 0xE0); }
     const TRgb KIconTextColor()     { return KRgbWhite; }
-    const TRgb KBadgeColor()        { return TRgb(0x1E, 0x6E, 0xD2); }   // the buttons' blue
-    const TRgb KBadgeRingColor()    { return KRgbWhite; }
-    const TRgb KBadgeArrowColor()   { return KRgbWhite; }
     const TRgb KTrackColor()        { return TRgb(0xDC, 0xDC, 0xDC); }
     const TRgb KThumbColor()        { return TRgb(0x8A, 0x8A, 0x8A); }
 
@@ -786,14 +783,18 @@ void CWunderlandAppList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& aRow)
     const TRect iconRect(TPoint(aRow.iTl.iX + Px(KIconPad), aRow.iTl.iY + Px(KIconPad)),
                          TSize(iconSize, iconSize));
     DrawIcon(aGc, aIndex, iconRect);
-    if (item.iBadge)
-        {
-        DrawBadge(aGc, iconRect);
-        }
 
     // Name, subtitle and stars under each other, centred vertically as a block
     const TInt textLeft = iconRect.iBr.iX + Px(KTextHPad);
-    const TInt textWidth = aRow.iBr.iX - Px(KTextHPad) - textLeft;
+    TInt textRight = aRow.iBr.iX - Px(KTextHPad);
+    if (item.iBadge)
+        {
+        const TInt size = Px(KBadgeSize);
+        const TPoint badge(aRow.iBr.iX - Px(KBadgeInset) - size, aRow.iTl.iY + Px(KBadgeInset));
+        WunderlandDraw::DrawUpdateBadge(aGc, TRect(badge, TSize(size, size)), highlighted);
+        textRight = badge.iX - Px(KBadgeInset);
+        }
+    const TInt textWidth = textRight - textLeft;
     if (textWidth <= 0)
         {
         return;
@@ -886,46 +887,6 @@ void CWunderlandAppList::DrawIcon(CWindowGc& aGc, TInt aIndex, const TRect& aRec
     const TInt baseline = WunderlandDraw::CentredBaseline(*font, aRect.Height());
     aGc.DrawText(aItem.iName.Left(1), aRect, baseline, CGraphicsContext::ECenter);
     aGc.DiscardFont();
-    }
-
-// A blue disc in a white ring, inside the icon's top right corner, with a
-// white arrow pointing up: a triangle on a stem.
-void CWunderlandAppList::DrawBadge(CWindowGc& aGc, const TRect& aIcon) const
-    {
-    const TInt d = aIcon.Width() * KBadgePercent / 100;
-    if (d < 8)
-        {
-        return;   // too small to read
-        }
-    const TRect disc(TPoint(aIcon.iBr.iX - d, aIcon.iTl.iY), TSize(d, d));
-    aGc.SetPenStyle(CGraphicsContext::ENullPen);
-    aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-    aGc.SetBrushColor(KBadgeRingColor());
-    aGc.DrawEllipse(disc);
-    TRect inner(disc);
-    inner.Shrink(KBadgeRing, KBadgeRing);
-    aGc.SetBrushColor(KBadgeColor());
-    aGc.DrawEllipse(inner);
-
-    const TPoint c(disc.Center());
-    const TInt r = d / 2;
-    const TInt head = r * 55 / 100;    // the tip above the centre
-    const TInt halfW = r / 2;          // half the triangle's width
-    const TInt stemW = r / 5 > 1 ? r / 5 : 1;   // half the stem's width
-    const TInt foot = r * 55 / 100;    // the stem's end below the centre
-    const TPoint arrow[] =
-        {
-        TPoint(c.iX, c.iY - head),
-        TPoint(c.iX + halfW, c.iY),
-        TPoint(c.iX + stemW, c.iY),
-        TPoint(c.iX + stemW, c.iY + foot),
-        TPoint(c.iX - stemW, c.iY + foot),
-        TPoint(c.iX - stemW, c.iY),
-        TPoint(c.iX - halfW, c.iY)
-        };
-    aGc.SetBrushColor(KBadgeArrowColor());
-    aGc.DrawPolygon(arrow, sizeof(arrow) / sizeof(arrow[0]), CGraphicsContext::EWinding);
-    aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     }
 
 TInt CWunderlandAppList::StarsWidth() const

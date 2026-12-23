@@ -169,6 +169,48 @@ TRgb WunderlandDraw::HiAccentColor()
     return TRgb(0xA8, 0xD0, 0xFF);
     }
 
+// Designed on a 20 x 20 grid, with the proportions of the Ovi Store's own
+// sign at the two nHD sizes (20 and 36 pixels). The arrow is filled row by row with DrawRect:
+// DrawPolygon leaves out edge pixels, which left a gap to the frame.
+void WunderlandDraw::DrawUpdateBadge(CWindowGc& aGc, const TRect& aRect, TBool aHighlighted)
+    {
+    const TInt KGrid = 20;
+    const TInt size = aRect.Width();
+    const TInt stroke = Max(1, (2 * size + KGrid / 2) / KGrid);
+    const TInt tip = (5 * size + KGrid / 2) / KGrid;     // the arrow's tip, from the left and the bottom
+    const TInt head = (10 * size + KGrid / 2) / KGrid;   // the head's two straight sides
+    const TInt half = (22 * size + 50) / 100;            // half the shaft's width, along a row
+    const TInt left = aRect.iTl.iX;
+    const TInt top = aRect.iTl.iY;
+    const TInt right = left + size;
+    const TInt bottom = top + size;
+
+    aGc.SetPenStyle(CGraphicsContext::ENullPen);
+    aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+    aGc.SetBrushColor(aHighlighted ? HiAccentColor() : AccentColor());
+    aGc.DrawRect(TRect(left, top, right, top + stroke));
+    aGc.DrawRect(TRect(left, bottom - stroke, right, bottom));
+    aGc.DrawRect(TRect(left, top, left + stroke, bottom));
+    aGc.DrawRect(TRect(right - stroke, top, right, bottom));
+
+    // From the tip's row up to the top edge
+    const TInt tipX = left + tip;
+    for (TInt up = 0; up < size - tip; ++up)
+        {
+        const TInt y = bottom - tip - 1 - up;
+        if (up < head)
+            {
+            aGc.DrawRect(TRect(tipX, y, tipX + head - up, y + 1));
+            }
+        // The shaft: a band along the diagonal, ending in the frame's corner
+        const TInt from = tipX + Max(0, up - half);
+        const TInt to = Min(right, tipX + up + half + 1);
+        aGc.DrawRect(TRect(from, y, to, y + 1));
+        }
+    aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
+    aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+    }
+
 TRgb WunderlandDraw::Blend(const TRgb& aFrom, const TRgb& aTo, TInt aNum, TInt aDen)
     {
     if (aDen <= 0)

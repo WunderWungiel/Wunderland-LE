@@ -22,7 +22,8 @@ class RFs;
 // next start shows it at once (Load) while it's checked again.
 // Order: Wunderland Store itself first when it has an update, then the
 // other updates, then the different versions (versions the store can't
-// compare), then the rest; by title within each.
+// compare), then the rest; by title within each. RecentAt() gives the most
+// recently installed ones.
 class CWunderlandMyStuff : public CBase
     {
 public:
@@ -46,6 +47,7 @@ public:
         TInt iRating;        // 0-5 whole stars
         TUpdate iUpdate;
         TBool iSelf;         // Wunderland Store itself
+        TInt64 iInstalled;   // when it was installed (a TTime, UTC); 0: not known
         TUint32 iUid;        // the installed package's UID; 0: not known (an old kept list)
         };
 
@@ -77,6 +79,11 @@ public:
     TInt Count() const;
     const CEntry& At(TInt aIndex) const;
     TInt UpdateCount() const;     // entries with an update (newer or different)
+    // The most recently installed entries, the latest first. Those whose
+    // time isn't known come last, in the list's order.
+    enum { KMaxRecent = 3 };
+    TInt RecentCount() const;     // KMaxRecent, or fewer if the list is shorter
+    const CEntry& RecentAt(TInt aIndex) const;
 
 private:
     CWunderlandMyStuff();
@@ -84,6 +91,9 @@ private:
     static TInt Compare(const CEntry& aFirst, const CEntry& aSecond);
     static TInt Rank(const CEntry& aEntry);
     TBool HasPending(TInt aId) const;
+    void FindRecent();                              // iRecent for the list now
+    TInt64 InstallTime(const Swi::RSisRegistryEntry& aEntry) const;
+    void CloseRegistry();
     void ReadL(RFs& aFs, const TDesC& aPlatform);   // into Pending()
     RPointerArray<CEntry>& Pending();
     const RPointerArray<CEntry>& Entries() const;
@@ -92,16 +102,20 @@ private:
     // While scanning: the registry and every installed package's UID
     Swi::RSisRegistrySession iRegistry;
     TBool iRegistryOpen;
+    RLibrary iRegistryLib;       // open along with iRegistry; for the install times
+    TLibraryFunction iTimeStampL;   // NULL: this phone doesn't have it
     RArray<TUid> iInstalled;
     TInt iScanNext;              // the first one in iInstalled not read yet
     // From the last scan, the packages whose version was read: parallel
     RArray<TUint32> iUids;
     CDesCArrayFlat* iVersions;   // owned
+    RArray<TInt64> iTimes;       // CEntry::iInstalled
     TInt iNext;                  // the first package not sent yet
     // Both owned. iLists[iShown] is the list; the other one collects the
     // results of this scan (Pending()). Finish() swaps them.
     RPointerArray<CEntry> iLists[2];
     TInt iShown;
+    TInt iRecent[KMaxRecent];    // indexes into the list; the first RecentCount() are set
     };
 
 #endif // __WUNDERLANDMYSTUFF_H__

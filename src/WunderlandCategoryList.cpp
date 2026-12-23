@@ -9,6 +9,7 @@
 
 using WunderlandDraw::AccentColor;
 using WunderlandDraw::DrawMenuRow;
+using WunderlandDraw::DrawUpdateBadge;
 using WunderlandDraw::HiAccentColor;
 using WunderlandDraw::KChevron;
 using WunderlandDraw::MenuRowTextColor;
@@ -34,8 +35,9 @@ namespace
     const TInt KMaxDrawnText = 64;
     const TInt KDetailGap = 10;        // between the name and its detail
     const TInt KDotSize = 10;          // the chosen row's dot
-    const TInt KUpdateBadgeSize = 20;
-    const TInt KUpdateBadgeInset = 6;
+    const TInt KUpdateBadgeSize = 20;  // the update sign on the right
+    const TInt KUpdateIconSize = 36;   // and left of the name
+    const TInt KUpdateIconGap = 10;    // between that one and the name
 
     _LIT(KHeading, "Categories");
 
@@ -46,39 +48,6 @@ namespace
     const TRgb KHiDetailColor()      { return TRgb(0xDD, 0xDF, 0xE2); }
     const TRgb KTrackColor()         { return TRgb(0xE8, 0xE8, 0xE8); }
     const TRgb KThumbColor()         { return TRgb(0x8A, 0x8A, 0x8A); }
-
-    void DrawUpdateBadge(CWindowGc& aGc, const TRect& aBadge, const TRgb& aColor)
-        {
-        const TInt left = aBadge.iTl.iX;
-        const TInt top = aBadge.iTl.iY;
-        const TInt right = aBadge.iBr.iX;
-        const TInt bottom = aBadge.iBr.iY;
-        const TInt stroke = Px(2);
-        const TInt corner = Px(1);
-        aGc.SetPenStyle(CGraphicsContext::ENullPen);
-        aGc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-        aGc.SetBrushColor(aColor);
-        aGc.DrawRect(TRect(left + corner, top, right - corner, top + stroke));
-        aGc.DrawRect(TRect(left + corner, bottom - stroke, right - corner, bottom));
-        aGc.DrawRect(TRect(left, top + corner, left + stroke, bottom - corner));
-        aGc.DrawRect(TRect(right - stroke, top + corner, right, bottom - corner));
-
-        // The diagonal arrow points into the frame from its upper-right corner.
-        const TPoint arrow[] =
-            {
-            TPoint(left + Px(12), top + stroke),
-            TPoint(right - stroke, top + stroke),
-            TPoint(right - stroke, top + Px(8)),
-            TPoint(left + Px(12), top + Px(13)),
-            TPoint(left + Px(15), top + Px(15)),
-            TPoint(left + Px(5), top + Px(15)),
-            TPoint(left + Px(5), top + Px(5)),
-            TPoint(left + Px(8), top + Px(8))
-            };
-        aGc.DrawPolygon(arrow, sizeof(arrow) / sizeof(arrow[0]));
-        aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
-        aGc.SetPenStyle(CGraphicsContext::ESolidPen);
-        }
     }
 
 CWunderlandCategoryList* CWunderlandCategoryList::NewL(const CCoeControl& aParent)
@@ -218,9 +187,9 @@ void CWunderlandCategoryList::WrapTitleL()
     {
     iTitleLines->Reset();
     const TInt width = Rect().Width() - 2 * Px(KMargin);
-    if (width <= 0)
+    if (width <= 0 || iTitle->Length() == 0)
         {
-        return;   // no size yet: drawn on one line until SizeChanged()
+        return;   // no size yet (drawn on one line until SizeChanged()), or no heading
         }
     TPtr text(iTitleWrap->Des());
     text.Copy(*iTitle);
@@ -317,6 +286,10 @@ TInt CWunderlandCategoryList::HeaderHeight() const
 
 TInt CWunderlandCategoryList::HeadingHeight() const
     {
+    if (iTitle->Length() == 0)
+        {
+        return StartsSection(0) ? 0 : Px(KMargin);   // a section heading has its own space
+        }
     const TInt lines = iTitleLines->Count() > 0 ? iTitleLines->Count() : 1;
     return Px(KHeadingVPad) + lines * HeadingFont()->HeightInPixels()
         + (lines - 1) * Px(KHeadingLineGap) + Px(KHeadingVPad);
@@ -562,7 +535,7 @@ void CWunderlandCategoryList::Draw(const TRect& /*aRect*/) const
     gc.SetPenStyle(CGraphicsContext::ESolidPen);
     gc.SetPenColor(KHeadingColor());
     const TInt headingTop = pageTop + HeaderHeight() + Px(KHeadingVPad);
-    if (iTitleLines->Count() == 0)
+    if (iTitleLines->Count() == 0 && iTitle->Length() > 0)
         {
         gc.DrawText(*iTitle, TPoint(left, headingTop + headingFont->AscentInPixels()));
         }
@@ -628,8 +601,8 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
         + WunderlandDraw::CentredBaseline(*font, aRow.Height());
 
     const TUint flags = aIndex < iFlags.Count() ? iFlags[aIndex] : 0;
-    // On the right: an update badge, "»", or in a choice list the chosen row's dot (the
-    // space is kept on the other rows, so the details line up)
+    // On the right: "»", the update sign, or in a choice list the chosen
+    // row's dot (the space is kept on the other rows, so the details line up)
     TInt rightX;
     if (iChoice)
         {
@@ -648,10 +621,9 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
     else if (flags & ERowUpdateBadge)
         {
         const TInt size = Px(KUpdateBadgeSize);
-        const TInt inset = Px(KUpdateBadgeInset);
-        rightX = aRow.iBr.iX - inset - size;
-        const TRect badge(TPoint(rightX, aRow.iTl.iY + inset), TSize(size, size));
-        DrawUpdateBadge(aGc, badge, highlighted ? HiAccentColor() : AccentColor());
+        rightX = aRow.iBr.iX - Px(KRowTextPad) - size;
+        const TPoint badge(rightX, aRow.iTl.iY + (aRow.Height() - size) / 2);
+        DrawUpdateBadge(aGc, TRect(badge, TSize(size, size)), highlighted);
         }
     else if (flags & ERowNoChevron)
         {
@@ -675,22 +647,22 @@ void CWunderlandCategoryList::DrawRow(CWindowGc& aGc, TInt aIndex, const TRect& 
         rightX -= Px(KDetailGap) + detailW;   // the detail's left edge
         aGc.DiscardFont();
         aGc.UseFont(detailFont);
-        const TBool accent = flags & ERowAccentDetail;
-        if (accent)
-            {
-            aGc.SetPenColor(highlighted ? HiAccentColor() : AccentColor());
-            }
-        else
-            {
-            aGc.SetPenColor(highlighted ? KHiDetailColor() : KDetailColor());
-            }
+        aGc.SetPenColor(highlighted ? KHiDetailColor() : KDetailColor());
         aGc.DrawText(detail, TPoint(rightX, baseline));
         aGc.DiscardFont();
         aGc.UseFont(font);
         aGc.SetPenColor(MenuRowTextColor(highlighted));
         }
 
-    const TInt textLeft = aRow.iTl.iX + Px(KRowTextPad);
+    TInt textLeft = aRow.iTl.iX + Px(KRowTextPad);
+    if (flags & ERowUpdateIcon)
+        {
+        const TInt size = Px(KUpdateIconSize);
+        const TPoint icon(textLeft, aRow.iTl.iY + (aRow.Height() - size) / 2);
+        DrawUpdateBadge(aGc, TRect(icon, TSize(size, size)), highlighted);
+        aGc.SetPenColor(MenuRowTextColor(highlighted));
+        textLeft += size + Px(KUpdateIconGap);
+        }
     const TInt textWidth = rightX - Px(KRowTextPad) - textLeft;
     if (textWidth > 0)
         {
