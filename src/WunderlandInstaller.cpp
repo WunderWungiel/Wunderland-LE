@@ -23,6 +23,7 @@ namespace
     _LIT(KNoSpaceQuery, "Not enough space on %S. Choose another memory?");
     _LIT(KSaveFolder, "download\\");   // under the drive's user root, for save-only downloads
     _LIT(KSaved, "Saved to %S");
+    _LIT(KInstalled, "%S installed");
     _LIT(KSisExtension, ".sis");
     _LIT(KSisxExtension, ".sisx");
 
@@ -90,6 +91,7 @@ CWunderlandInstaller::~CWunderlandInstaller()
     delete iDownloader;      // cancels a download and deletes its partial file
     delete iDocHandler;      // closes an open installer
     DeleteFile();
+    delete iTitle;
     iFs.Close();
     }
 
@@ -172,7 +174,7 @@ TBool CWunderlandInstaller::ChooseDriveL(TInt64 aNeeded, TChar& aDrive)
     }
 
 TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, TBool aExternal,
-                                   TInt aSize, TBool aSaveOnly)
+                                   TInt aSize, TBool aSaveOnly, const TDesC& aTitle)
     {
     if (IsBusy())
         {
@@ -216,7 +218,11 @@ TBool CWunderlandInstaller::StartL(const TDesC& aUrl, const TDesC& aFileName, TB
 
     // Into the private folder either way: a partial file never shows in
     // \download\, and leftovers are deleted at start-up
+    HBufC* title = aTitle.AllocLC();
     iDownloader->StartL(aUrl, path);
+    CleanupStack::Pop(title);
+    delete iTitle;
+    iTitle = title;
     iPath.Copy(path);
     iSaveOnly = aSaveOnly;
     iState = EDownloading;
@@ -359,11 +365,23 @@ void CWunderlandInstaller::RunL()
     if (result == KErrNone)
         {
         Finish(KErrNone);
+        TRAP_IGNORE(ShowInstalledL());   // done: a failed note can't undo it
         return;
         }
     // The installer with its questions says what's wrong, or installs it
     // after all (a package the silent install refuses)
     OpenInstallerL();
+    }
+
+// The silent install shows nothing itself, and the item page can't tell
+// for an item without a UID (or once it's closed)
+void CWunderlandInstaller::ShowInstalledL()
+    {
+    HBufC* text = HBufC::NewLC(KInstalled().Length() + iTitle->Length());
+    text->Des().Format(KInstalled, iTitle);
+    CAknConfirmationNote* note = new (ELeave) CAknConfirmationNote(ETrue);
+    note->ExecuteLD(*text);
+    CleanupStack::PopAndDestroy(text);
     }
 
 void CWunderlandInstaller::DoCancel()

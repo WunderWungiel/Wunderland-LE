@@ -35,7 +35,7 @@ public:
 // twice that free, the user is asked to choose another drive.
 // A SIS is installed silently (RSWInstSilentLauncher, needs TrustedUI): no
 // questions, onto that drive, unsigned packages and their
-// capabilities allowed. If that can't start or fails, or for any other
+// capabilities allowed; a note says when it's installed. If that can't start or fails, or for any other
 // file, it's opened with the system's handler for it, embedded
 // (CDocumentHandler): the software installer, which asks the user its usual
 // questions. The file is deleted once the install is over. One at a time.
@@ -57,10 +57,11 @@ public:
     // may need a TLS the phone doesn't have). aSize: the file's size in
     // bytes (download.size), KErrNotFound if unknown: no space check then.
     // aSaveOnly: keep the file in download\ (C:\Data\download\, E:\download\) instead of installing it.
+    // aTitle: the item's name, for the "installed" note (copied).
     // Returns EFalse if the user said no to any question (nothing started,
     // the observer isn't called). Leaves KErrInUse while an install runs.
     TBool StartL(const TDesC& aUrl, const TDesC& aFileName, TBool aExternal, TInt aSize,
-                 TBool aSaveOnly);
+                 TBool aSaveOnly, const TDesC& aTitle);
     TBool IsBusy() const;
     // Stops a running download and deletes its file; the observer gets
     // HandleInstallDoneL() before this returns. Nothing once the installer is open.
@@ -98,6 +99,7 @@ private:
     void InstallL();
     void SaveL();                 // a save-only download into download\ (C:\Data\download\, E:\download\) (moved there)
     void ShowSavedL(const TDesC& aPath);
+    void ShowInstalledL();        // after a silent install
     TBool StartSilent();          // EFalse: not a SIS, or the launcher can't start
     void OpenInstallerL();        // the installer with its questions
     void CloseLauncher();
@@ -118,6 +120,7 @@ private:
     RFile iFile;                          // the file given to the installer
     TBool iFileOpen;
     TFileName iPath;                      // the download's file; empty: none
+    HBufC* iTitle;                        // owned; the item's name, set by StartL
     TBool iSaveOnly;                      // this download is kept, not installed
     };
 

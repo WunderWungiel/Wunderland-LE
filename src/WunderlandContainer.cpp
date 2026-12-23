@@ -4161,7 +4161,7 @@ void CWunderlandContainer::StartInstallL(TBool aSaveOnly)
         return;
         }
     if (iInstaller->StartL(*iDownloadUrl, *iDownloadName, iDownloadExternal, iDownloadSize,
-                           aSaveOnly))
+                           aSaveOnly, iItemPage->Title()))
         {
         iInstallItem = id;
         iInstallDownloading = ETrue;

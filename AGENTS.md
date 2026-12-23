@@ -40,7 +40,8 @@ with typed views in `inc/WunderlandApiTypes.h`.
   when opened. One at a time (another Download gets a note). Then a SIS is installed silently
   (`SwiUI::RSWInstSilentLauncher`, TrustedUI; the box says "Installing", its bar full of light stripes moving
   right, redrawn alone on a timer): no
-  questions, unsigned packages and their capabilities allowed, onto the same drive. The
+  questions, unsigned packages and their capabilities allowed, onto the same drive; once it succeeds a
+  "<name> installed" note says so (an item without a `uid` shows nothing else). The
   9.1 SDK has neither its header nor its import library: `inc/WunderlandSwInst.h` declares what
   we use, and `lib/swinstcli.dso` is made by `elf2e32` from `lib/swinstcliu.def` (the frozen EABI
   def from the Symbian Foundation sources); build.bat copies it into the SDK, and the Qt SDK
