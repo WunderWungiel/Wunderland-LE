@@ -13,6 +13,7 @@
 #include "WunderlandInstaller.h"
 #include "WunderlandUninstaller.h"
 #include "WunderlandItemPage.h"
+#include "WunderlandLink.h"
 #include "WunderlandPage.h"
 #include "WunderlandPlatform.h"
 #include "WunderlandSearchBar.h"
@@ -133,9 +134,11 @@ public:
     // Closes every full-screen page (the item history too) and shows the
     // Home tab with its first row highlighted.
     void GoHomeL();
-    // Opens item aId from a wunderland:// link, over the page that is open
-    // (Back returns to it) or over Home. Does nothing if it's already shown.
-    void OpenLinkedItemL(TInt aId);
+    // Opens a wunderland:// link's page; nothing if it's already shown. An
+    // item opens over the page that is open (Back returns to it) or over
+    // Home; a content type's or category's page as if opened from the
+    // Categories tab, once the content types are loaded.
+    void OpenLinkL(const TWunderlandLink& aLink);
     // A "Signing in" or similar note runs, even if it isn't on screen yet.
     TBool IsWaitNoteOpen() const;
     // The sign-in page's "Sign in" softkey: signs in with its fields.
@@ -240,6 +243,11 @@ private:
     // for 0, all of them, under the title aTitle.
     void OpenContentListL(TInt aType, TInt aCategory, const TDesC& aTitle);
     void CloseContentListL();           // back to where it was opened from
+    // Links (OpenLinkL)
+    void OpenLinkedItemL(TInt aId);
+    void OpenLinkedContentL(const TWunderlandLink& aLink);
+    void OpenWaitingContentL();         // iWaitingContent, once the content types are loaded
+    void NameLinkedCategoryL();         // the list's title, once the type's categories are loaded
     void OpenSearchResultsL(const TDesC& aQuery);
     void CloseSearchResultsL();         // back to the Search tab
     void OpenSignInL();                 // from the Account tab's sign-in button
@@ -535,6 +543,8 @@ private:
     TInt iListType;
     TInt iListCategory;
     TBool iListFromType;
+    TBool iListNameWanted;           // opened from a link: the title is the type's until its categories load
+    TWunderlandLink iWaitingContent; // a link waiting for the content types; ENone: none
     CWunderlandTooltip* iTooltip;    // owned
     CPeriodic* iTooltipTimer;        // owned; hides the tooltip
     TFeed iHomeFeed;

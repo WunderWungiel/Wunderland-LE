@@ -206,9 +206,11 @@ with typed views in `inc/WunderlandApiTypes.h`.
   `RApaLsSession::StartDocument("4 <url>", uid)`. The app stays open behind it. They come from
   the Account list and the sign-up page's links. They're never shown inside the app: the web
   copy is the current one.
-- Links: `wunderland://item/<id>` (or `wunderland:item/<id>`; the scheme and `item` in any case, one
-  trailing `/` allowed, the id decimal, 1 to 2147483647; `WunderlandLink::ItemId`) opens that item;
-  any other `wunderland:` link only starts the app or brings it forward. The scheme handler is an ECom
+- Links use the web store's own paths (`TWunderlandLink`): `wunderland://item/<id>` opens that item,
+  `wunderland://content/<type>` (`apps`) all of a content type's entries,
+  `wunderland://content/<type>?category_id=<id>` a category's, `wunderland://content/<type>/browse` the
+  type's categories (`wunderland:` without `//` too; letters in any case, one trailing `/` allowed, ids
+  decimal, 1 to 2147483647; other parameters ignored). Any other `wunderland:` link only starts the app or brings it forward. The scheme handler is an ECom
   plug-in in the same SIS (`WunderlandScheme.mmp`, `CWunderlandSchemeHandler`: interface `0x101F8534`,
   DLL UID `0xE4F76EAE`, implementation `0xE4F76EAF`, `default_data` "wunderland"). The browser loads
   it, so it has `ALL -TCB` to cover the browser's capabilities; `CSchemeHandler` is declared in our
@@ -219,7 +221,11 @@ with typed views in `inc/WunderlandApiTypes.h`.
   `CWunderlandContainer::OpenLinkedItemL` opens the item over a tab, a list or another item, and Back
   returns there; a full-screen screenshot, description or reviews close first; a content type
   page, Settings, My devices or a form closes, and Back then goes to Home. The item page's header is
-  empty until the details arrive. Any web page can send a link: it may only open a page, never
+  empty until the details arrive. A content link (`OpenLinkedContentL`) closes every page and opens its
+  own over the Categories tab as if browsed there: Back goes from a list to its type's categories (if
+  it has them), then to the tab. It waits on the tab for the content types if they aren't loaded
+  (dropped if the user goes elsewhere); an unknown type leaves the tab. A category's list is titled with
+  the type's name until the type's categories arrive (and stays so if the category isn't among them). Any web page can send a link: it may only open a page, never
   download, install or change anything.
 - Softkeys follow S60: Avkon's own sets wherever they fit, so the labels come translated. The tabs
   are Options / Exit, a page with a menu Options / Back (`R_AVKON_SOFTKEYS_OPTIONS_BACK`), a page

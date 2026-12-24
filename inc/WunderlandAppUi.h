@@ -4,6 +4,7 @@
 #define __WUNDERLANDAPPUI_H__
 
 #include <aknappui.h>
+#include "WunderlandLink.h"
 
 class CPeriodic;
 class CSendUi;
@@ -31,7 +32,7 @@ private:
     // The system's "Send" query, then the chosen service's editor with the
     // open item's name and web page.
     void SendItemL();
-    // Opens the link's item, now or once no menu, query or wait note is open.
+    // Opens the link's page, now or once no menu, query or wait note is open.
     // Does nothing if the link isn't valid.
     void OpenLinkL(const TDesC8& aLink);
     TBool OpenWaitingLinkL();   // EFalse: something is still open
@@ -40,7 +41,7 @@ private:
     CWunderlandContainer* iContainer;   // owned
     CSendUi* iSendUi;                   // owned; NULL until an item page's menu first opens
     CPeriodic* iLinkTimer;              // owned; runs while a link waits
-    TInt iLinkedItem;                   // the waiting link's item; 0: none
+    TWunderlandLink iLink;              // the waiting link; ENone: none
     };
 
 #endif // __WUNDERLANDAPPUI_H__

@@ -1166,6 +1166,10 @@ void CWunderlandContainer::ApiResponseL(CWunderlandApiResponse& aResponse)
                 iContentTypesFailed = ETrue;
                 iCategoryList->SetStatusL(KLoadFailedText, ETrue);
                 }
+            else
+                {
+                OpenWaitingContentL();
+                }
             break;
             }
         case EWunderlandApiCategories:
@@ -1335,8 +1339,8 @@ void CWunderlandContainer::ContentTypesLoadedL(const CWunderlandApiResponse& aRe
     iCategoryList->SetStatusL(iContentTypes.Count() > 0 ? KNullDesC() : KNoContentTypes());
     }
 
-// Fills the categories of iCategoriesLoading and, if its page is open, the
-// page. On a leave the type has no categories (iCategoryNames NULL).
+// Fills the categories of iCategoriesLoading and, if its page is open (also
+// under an entry list or an item), the page. On a leave the type has no categories (iCategoryNames NULL).
 void CWunderlandContainer::CategoriesLoadedL(const CWunderlandApiResponse& aResponse)
     {
     const TInt typeIndex = iCategoriesLoading;
@@ -1367,10 +1371,11 @@ void CWunderlandContainer::CategoriesLoadedL(const CWunderlandApiResponse& aResp
     type.iCategoryNames = names;
     type.iLoadedAt.UniversalTime();
 
-    if (iOverlay == EOverlayContentType && iOpenType == typeIndex)
+    if (iOpenType == typeIndex)
         {
         iContentTypePage->SetCategoriesL(*names);
         iContentTypePage->SetStatusL(names->MdcaCount() > 0 ? KNullDesC() : KNoCategories());
+        NameLinkedCategoryL();
         }
     }
 
@@ -1403,10 +1408,11 @@ void CWunderlandContainer::LoadCategoriesL(TInt aType)
     StartNextRequest();
     }
 
-// On the open content type page, unless its categories are on the way.
+// On the open content type page (also under an entry list or an item),
+// unless its categories are on the way.
 void CWunderlandContainer::ShowCategoriesFailedL()
     {
-    if (iOverlay == EOverlayContentType && iOpenType != iCategoriesLoading)
+    if (iOpenType >= 0 && iOpenType != iCategoriesLoading)
         {
         iContentTypePage->SetStatusL(KLoadFailedText, ETrue);
         }
@@ -1707,6 +1713,7 @@ void CWunderlandContainer::OpenContentListL(TInt aType, TInt aCategory, const TD
         }
     iListType = aType;
     iListCategory = aCategory;
+    iListNameWanted = EFalse;
     iOverlay = EOverlayContentList;
     iListPage->MakeVisible(ETrue);
     // No highlight until the first page arrives (FocusFirstRow)
@@ -1723,6 +1730,7 @@ void CWunderlandContainer::CloseContentListL()
         }
     // The entries stay until another list opens; a page or icon still on
     // the way just completes in the background.
+    iListNameWanted = EFalse;
     iListPage->SetHighlighted(-1);
     iListPage->MakeVisible(EFalse);
     if (iListFromType)
@@ -3698,6 +3706,112 @@ void CWunderlandContainer::OpenItemL(const CWunderlandAppList& aList, TInt aRow)
         }
     }
 
+void CWunderlandContainer::OpenLinkL(const TWunderlandLink& aLink)
+    {
+    iWaitingContent = TWunderlandLink();   // this link replaces it
+    switch (aLink.iKind)
+        {
+        case TWunderlandLink::EItem:
+            OpenLinkedItemL(aLink.iId);
+            break;
+        case TWunderlandLink::EContent:
+        case TWunderlandLink::EBrowse:
+            OpenLinkedContentL(aLink);
+            break;
+        default:
+            break;
+        }
+    }
+
+// Every page closes and the Categories tab opens, then the link's page over
+// it, so Back goes up as if the user had browsed there. If the content types
+// aren't loaded yet, the tab shows "Loading..." (or its retry line) and the
+// page opens once they are.
+void CWunderlandContainer::OpenLinkedContentL(const TWunderlandLink& aLink)
+    {
+    const TInt type = (iOverlay == EOverlayContentType) ? iOpenType
+                      : (iOverlay == EOverlayContentList) ? iListType : -1;
+    if (type >= 0 && type < iContentTypes.Count() && iContentTypes[type]->iId->CompareF(aLink.iType) == 0
+        && ((iOverlay == EOverlayContentType) ? aLink.iKind == TWunderlandLink::EBrowse
+            : aLink.iKind == TWunderlandLink::EContent && iListCategory == aLink.iId))
+        {
+        return;   // already shown
+        }
+    if (iOverlay != EOverlayNone)
+        {
+        GoHomeL();
+        }
+    iTabBar->SwitchTabL(CWunderlandTabBar::ETabCategories - iTabBar->Active());
+    iTabBar->SetBarFocused(EFalse);
+    UpdateTooltipL();   // hides it: the bar isn't focused
+    iWaitingContent = aLink;   // after the switch: UpdatePage drops a waiting one
+    if (iContentTypes.Count() > 0)
+        {
+        OpenWaitingContentL();
+        }
+    else if (iContentTypesFailed)
+        {
+        LoadContentTypes();
+        }
+    }
+
+// Dropped if the user has opened something else meanwhile. An unknown type
+// leaves the Categories tab.
+void CWunderlandContainer::OpenWaitingContentL()
+    {
+    const TWunderlandLink link(iWaitingContent);
+    iWaitingContent = TWunderlandLink();
+    if (link.iKind == TWunderlandLink::ENone || iOverlay != EOverlayNone
+        || iTabBar->Active() != CWunderlandTabBar::ETabCategories
+        || iAvkonAppUi->IsDisplayingMenuOrDialog() || IsWaitNoteOpen())
+        {
+        return;
+        }
+    TInt type = iContentTypes.Count() - 1;
+    while (type >= 0 && iContentTypes[type]->iId->CompareF(link.iType) != 0)
+        {
+        --type;
+        }
+    if (type < 0)
+        {
+        iCategoryList->SetHighlighted(0);
+        return;
+        }
+    OpenContentTypeL(type);   // a type without categories: its entries
+    if (link.iKind == TWunderlandLink::EBrowse || (iOverlay == EOverlayContentList && link.iId == 0))
+        {
+        return;
+        }
+    OpenContentListL(type, link.iId, *iContentTypes[type]->iName);
+    if (link.iId > 0)
+        {
+        iListNameWanted = ETrue;
+        if (HasFreshCategories(type))
+            {
+            NameLinkedCategoryL();
+            }
+        }
+    }
+
+// The link has only the category's id. One that isn't in the type's list
+// (nothing in it for this platform, or unknown) keeps the type's name.
+void CWunderlandContainer::NameLinkedCategoryL()
+    {
+    if (!iListNameWanted || iListType < 0 || iListType >= iContentTypes.Count()
+        || !iContentTypes[iListType]->iCategoryNames)
+        {
+        return;
+        }
+    iListNameWanted = EFalse;
+    const CContentType& type = *iContentTypes[iListType];
+    const TInt index = type.iCategoryIds.Find(iListCategory);
+    if (index >= 0 && index < type.iCategoryNames->MdcaCount())
+        {
+        iContentTypePage->SetHighlighted(index + 1);   // for Back; row 0 is "See all"
+        iListPage->SetTitleL(type.iCategoryNames->MdcaPoint(index));
+        }
+    }
+
 // From a wunderland:// link: over whatever is open, except the pages an item
 // page can't return to (OpenItemL), which close.
 void CWunderlandContainer::OpenLinkedItemL(TInt aId)
@@ -4857,6 +4971,7 @@ CCoeControl* CWunderlandContainer::PageControl() const
 void CWunderlandContainer::UpdatePage()
     {
     const TInt active = iTabBar->Active();
+    iWaitingContent = TWunderlandLink();   // the user went elsewhere (OpenLinkedContentL sets it after this)
     iAppList->MakeVisible(active == CWunderlandTabBar::ETabHome);
     iCategoryList->MakeVisible(active == CWunderlandTabBar::ETabCategories);
     iSearchPage->MakeVisible(active == CWunderlandTabBar::ETabSearch);

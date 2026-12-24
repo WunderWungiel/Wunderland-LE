@@ -11,7 +11,6 @@
 #include <ecom/ecom.h>
 #include "WunderlandAppUi.h"
 #include "WunderlandContainer.h"
-#include "WunderlandLink.h"
 #include "Wunderland.hrh"
 #include "WunderlandLE_0xE4F76EAD.rsg"
 
@@ -120,12 +119,12 @@ MCoeMessageObserver::TMessageResponse CWunderlandAppUi::HandleMessageL(
 
 void CWunderlandAppUi::OpenLinkL(const TDesC8& aLink)
     {
-    const TInt id = WunderlandLink::ItemId(aLink);
-    if (id <= 0)
+    const TWunderlandLink link(aLink);
+    if (link.iKind == TWunderlandLink::ENone)
         {
         return;
         }
-    iLinkedItem = id;   // replaces one that still waits
+    iLink = link;   // replaces one that still waits
     if (!OpenWaitingLinkL() && !iLinkTimer->IsActive())
         {
         iLinkTimer->Start(KLinkCheckInterval, KLinkCheckInterval,
@@ -140,10 +139,10 @@ TBool CWunderlandAppUi::OpenWaitingLinkL()
         {
         return EFalse;
         }
-    const TInt id = iLinkedItem;
-    iLinkedItem = 0;
+    const TWunderlandLink link(iLink);
+    iLink = TWunderlandLink();
     iLinkTimer->Cancel();
-    iContainer->OpenLinkedItemL(id);
+    iContainer->OpenLinkL(link);
     return ETrue;
     }
 
